@@ -50,6 +50,18 @@
       "--project",
       "-h"
     ],
+    "bug-hunt-current": [
+      "--help",
+      "--json",
+      "--project",
+      "-h"
+    ],
+    "bug-hunt-pairs": [
+      "--help",
+      "--json",
+      "--project",
+      "-h"
+    ],
     "bug-hunt-pending": [
       "--help",
       "--json",
@@ -374,8 +386,11 @@
     ],
     "record-bug-hunt": [
       "--assemble",
+      "--assemble-pairs",
+      "--chunks",
       "--help",
       "--lenses",
+      "--pair",
       "--part",
       "--project",
       "-h"

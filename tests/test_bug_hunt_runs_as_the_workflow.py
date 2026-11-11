@@ -7,7 +7,8 @@ own findings alone, and reported pass. The manifest it was handed also listed
 4 high-risk "modules" that are not files and one file twice.
 
 F1  bug-hunt-targets names every target as one project-relative existing file.
-F1b record-bug-hunt writes the report from workflow-judged findings, in parts.
+F1b record-bug-hunt writes the report from workflow-judged findings, in parts
+    (the workflow now checkpoints per pair: test_bug_hunt_reuse_and_checkpoint).
 F2  the generated P4 script dispatches scout, hunters and verifiers itself
     (control flow: scripts/workflowgen/js_src/sim_runner.test.mjs).
 """
@@ -190,7 +191,8 @@ def test_a_hunt_with_no_findings_is_a_valid_empty_report(tmp_path):
 def test_the_hunt_is_dispatched_by_the_workflow(name):
     text = (WORKFLOWS / name).read_text(encoding="utf-8")
     assert "you have the Agent tool" not in text
-    assert "await pipeline(huntPairs" in text
+    assert "await pipeline(huntTodo" in text
     assert "'hunt-' + i + '-' + j + '-' + role" in text
-    assert "record-bug-hunt --project ' + REPO + ' --part '" in text
-    assert "record-bug-hunt --project ' + REPO + ' --assemble '" in text
+    assert "bug-hunt-current --project ' + REPO" in text
+    assert "record-bug-hunt --project ' + REPO + ' --pair ' + key" in text
+    assert "record-bug-hunt --project ' + REPO + ' --assemble-pairs" in text

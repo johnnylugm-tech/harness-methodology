@@ -143,8 +143,17 @@ export const SIM_HUNT_TARGETS = {
   mutation_survivors: [],
 }
 
+// The pairs bug-hunt-pairs lists for SIM_HUNT_TARGETS, in the workflow's dispatch order, none done.
+export const simHuntPairs = (t = SIM_HUNT_TARGETS) => [
+  ...t.high_risk.flatMap((m) => ['correctness', 'concurrency', 'resilience'].map((lens) => ({ path: m.path, lens }))),
+  ...t.standard.map((m) => ({ path: m.path, lens: 'general' })),
+  ...(t.threat_model || []).filter((x) => x.path).map((x) => ({ path: x.path, lens: 'threat-model' })),
+].map((p, i) => ({ i, ...p, key: 'simkey' + i, done: false, findings: 0, confirmed: 0 }))
+
 export function makeHappyResponder(overrides = []) {
   return (call, events) => {
+    // A resolver round is the simulated fix: Gate 3's pending list is empty after it.
+    if (/^hunt-resolve-r/.test(call.label)) events.huntResolved = true
     for (const o of overrides) {
       if (o.match.test(call.label)) {
         const value = (typeof o.respond === 'function') ? o.respond(call, events) : o.respond
@@ -185,15 +194,20 @@ export function makeHappyResponder(overrides = []) {
         return { dim: m ? m[1] : '', challenge: 'simulated challenger critique citing src/app.py:1 '.repeat(3) }
       }
       if (has('pending') && has('test_dir')) {
-        // HUNT_PENDING_SCHEMA (Round 115 站2): nothing left for Gate 3 to block on.
-        return { rc: 0, test_dir: '03-development/tests', pending: [] }
+        // HUNT_PENDING_SCHEMA (Round 115 站2): what bug-hunt-pending reads from the recorded
+        // report — confirmed critical/high still open, until a resolver round has run.
+        const open = events.huntResolved ? [] : (events.huntRecorded || [])
+          .filter((f) => f.confirmed && (f.severity === 'critical' || f.severity === 'high'))
+          .map((f, k) => ({ id: f.id || String(f.module) + '#' + (k + 1), severity: f.severity, status: 'open', needs_adjudication: false }))
+        return { rc: open.length ? 1 : 0, test_dir: '03-development/tests', pending: open }
       }
+      if (has('pairs')) return { rc: 0, pairs: simHuntPairs() }
       if (has('rc') && has('findings') && has('confirmed')) {
         // HUNT_RECORD_SCHEMA: report back what record-bug-hunt would derive.
         // A part echoes its own findings; assemble echoes every part written so far.
-        const m = call.prompt.match(/<<<JSON\n([\s\S]*?)\nJSON>>>/)
-        if (m) {
-          const fs = JSON.parse(m[1]).findings
+        const blocks = [...call.prompt.matchAll(/<<<JSON\n([\s\S]*?)\nJSON>>>/g)]
+        if (blocks.length) {
+          const fs = blocks.flatMap((m) => JSON.parse(m[1]).findings)
           events.huntRecorded = (events.huntRecorded || []).concat(fs)
           return { rc: 0, findings: fs.length, confirmed: fs.filter((f) => f.confirmed).length,
                    first: fs.length ? fs[0].id : '-', last: fs.length ? fs[fs.length - 1].id : '-' }
@@ -209,6 +223,8 @@ export function makeHappyResponder(overrides = []) {
         return { is_real: false, refutation_attempt: 'guard at src/app.py:1', evidence: 'src/app.py:1', severity_agrees: true }
       }
       if (has('findings')) return { findings: [] }
+      // bug-hunt-current: no recorded hunt in a fresh sim, so it is stale and the hunt runs.
+      if (has('rc') && call.label === 'hunt-current') return { rc: 1 }
       if (has('rc')) {
         // RC family (RC_SCHEMA + ENV_CHECK_SCHEMA). ENV_CHECK_SCHEMA
         // (Round 23) adds a `ready` field for the Bug #127 cross-check;

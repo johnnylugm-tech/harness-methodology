@@ -290,51 +290,140 @@ def _read_hunt_part(project: Path, part: int) -> "tuple[list | None, str]":
     return findings, ""
 
 
-def cmd_record_bug_hunt(args: argparse.Namespace) -> int:
-    """Write .methodology/bug_hunt_report.json from a workflow-dispatched hunt.
+_PAIRS_DIR = _HUNT_PARTS_DIR / "pairs"
+_TARGETS_RELPATH = Path(".methodology") / "bug_hunt_targets.json"
+# Hunt-relevant manifest keys. `generated_at`, `git_sha` and `sources` change on
+# every regeneration without changing what is hunted.
+_TARGET_KEYS = ("high_risk", "standard", "threat_model")
 
-    The workflow fans out hunters and verifiers and decides each finding's
-    `confirmed` itself. It has no filesystem, so agents hand the findings over
-    in parts small enough for one tool call each (`--part I`, which echoes what
-    it read), and `--assemble N` stitches parts 1..N into the report. Every
-    count is derived here, not taken from the caller.
-    """
+
+def _sha256(payload: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _file_sha(project: Path, rel: str) -> str:
+    try:
+        return _sha256((project / rel).read_bytes())
+    except OSError as exc:
+        return f"<unreadable: {exc.__class__.__name__}>"
+
+
+def _load_manifest(project: Path) -> "dict | None":
+    try:
+        doc = json.loads((project / _TARGETS_RELPATH).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def _targets_digest(manifest: dict) -> str:
+    view = {k: manifest.get(k) or [] for k in _TARGET_KEYS}
+    return _sha256(json.dumps(view, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+
+
+def _hunt_pairs(project: Path, manifest: dict) -> list[dict]:
+    """The (target, lens) pairs the workflow hunts, in ITS dispatch order
+    (spec_phase4 `huntPairs`): high-risk x 3 lenses, standard x general, then
+    every threat that resolved to a file. The key binds a pair's checkpoint to
+    the entry the hunter was prompted with and to the file's content."""
+    out: list[dict] = []
+
+    def add(path: str, lens: str, entry: dict) -> None:
+        fsha = _file_sha(project, path)
+        # 16 hex chars: an agent transcribes every key, and 64 bits is ample for one manifest.
+        key = _sha256(json.dumps([lens, entry, fsha], sort_keys=True,
+                                 ensure_ascii=False).encode("utf-8"))[:16]
+        out.append({"i": len(out), "path": path, "lens": lens, "key": key})
+
+    for m in manifest.get("high_risk") or []:
+        for lens in ("correctness", "concurrency", "resilience"):
+            add(str(m.get("path")), lens, m)
+    for m in manifest.get("standard") or []:
+        add(str(m.get("path")), "general", m)
+    for t in manifest.get("threat_model") or []:
+        if t.get("path"):
+            add(str(t["path"]), "threat-model", t)
+    return out
+
+
+def _hunted_paths(manifest: dict) -> list[str]:
+    paths = [str(m.get("path")) for k in ("high_risk", "standard") for m in manifest.get(k) or []]
+    paths += [str(t["path"]) for t in manifest.get("threat_model") or [] if t.get("path")]
+    return sorted(set(paths))
+
+
+def _read_rows(path: Path, project: Path, required: tuple) -> "tuple[list | None, str]":
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return None, f"cannot read {path.relative_to(project)}: {exc}"
+    findings = doc.get("findings") if isinstance(doc, dict) else None
+    if not isinstance(findings, list) or not all(isinstance(f, dict) for f in findings):
+        return None, f"{path.relative_to(project)}: 'findings' must be a list of objects"
+    for f in findings:
+        missing = [k for k in required if k not in f]
+        if missing:
+            return None, f"{path.relative_to(project)}: {f.get('id', f.get('module', '?'))} is missing {missing}"
+    return findings, ""
+
+
+def _pair_rows(project: Path, key: str) -> "list | None":
+    from core.quality_gate.bug_hunt_verifier import _REQUIRED_FINDING_FIELDS
+
+    rows, _err = _read_rows(project / _PAIRS_DIR / f"{key}.json", project,
+                            tuple(k for k in _REQUIRED_FINDING_FIELDS if k != "id"))
+    return rows
+
+
+def _record_pair(project: Path, key: str, chunks: int) -> int:
+    """Check a pair's chunk files and store them as that pair's checkpoint."""
+    from core.quality_gate.bug_hunt_verifier import _REQUIRED_FINDING_FIELDS
+
+    manifest = _load_manifest(project)
+    if manifest is None or key not in {p["key"] for p in _hunt_pairs(project, manifest)}:
+        print(f"[record-bug-hunt] BLOCKED: {key} is not a pair of the current manifest and code")
+        return 1
+    required = tuple(k for k in _REQUIRED_FINDING_FIELDS if k != "id")
+    rows: list = []
+    for c in range(1, chunks + 1):
+        chunk, err = _read_rows(project / _PAIRS_DIR / f"{key}.part-{c}.json", project, required)
+        if chunk is None:
+            print(f"[record-bug-hunt] BLOCKED: {err}")
+            return 1
+        rows.extend(chunk)
+    (project / _PAIRS_DIR / f"{key}.json").write_text(
+        json.dumps({"key": key, "findings": rows}, ensure_ascii=False) + "\n", encoding="utf-8")
+    confirmed = sum(1 for f in rows if f.get("confirmed") is True)
+    print(f"[record-bug-hunt] PAIR {key} findings={len(rows)} confirmed={confirmed}")
+    return 0
+
+
+def _write_report(project: Path, findings: list, lenses: str) -> int:
     from datetime import datetime, timezone
 
     from core.quality_gate.bug_hunt_verifier import REPORT_RELPATH, verify_bug_hunt_report
     from core.utils.subprocess_group import run_isolated
 
-    project = Path(args.project).resolve()
-    if args.part is not None:
-        findings, err = _read_hunt_part(project, args.part)
-        if findings is None:
-            print(f"[record-bug-hunt] BLOCKED: {err}")
-            return 1
-        ids = [str(f.get("id", "")) for f in findings]
-        confirmed = sum(1 for f in findings if f.get("confirmed") is True)
-        print(f"[record-bug-hunt] PART {args.part} findings={len(findings)} confirmed={confirmed} "
-              f"first={ids[0] if ids else '-'} last={ids[-1] if ids else '-'}")
-        return 0
-
-    findings = []
-    for part in range(1, args.assemble + 1):
-        chunk, err = _read_hunt_part(project, part)
-        if chunk is None:
-            print(f"[record-bug-hunt] BLOCKED: {err}")
-            return 1
-        findings.extend(chunk)
     git_sha = run_isolated(["git", "rev-parse", "HEAD"], timeout=10, cwd=str(project)).stdout.strip()
+    manifest = _load_manifest(project)
     confirmed = sum(1 for f in findings if f.get("confirmed") is True)
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "git_sha": git_sha,
-        "targets_manifest": str(REPORT_RELPATH.parent / "bug_hunt_targets.json"),
-        "lenses": [s for s in (args.lenses or "").split(",") if s],
+        "targets_manifest": str(_TARGETS_RELPATH),
+        "lenses": [s for s in (lenses or "").split(",") if s],
         "raw_count": len(findings),
         "confirmed_count": confirmed,
         "refuted_count": len(findings) - confirmed,
         "findings": findings,
     }
+    if manifest is not None:
+        # What was hunted, for bug-hunt-current. No manifest → no key, and a
+        # report without the key is never read as current.
+        report["targets_digest"] = _targets_digest(manifest)
+        report["hunted_files"] = {p: _file_sha(project, p) for p in _hunted_paths(manifest)}
     out = project / REPORT_RELPATH
     out.parent.mkdir(parents=True, exist_ok=True)
     previous = out.read_bytes() if out.exists() else None
@@ -356,6 +445,146 @@ def cmd_record_bug_hunt(args: argparse.Namespace) -> int:
     print(f"[record-bug-hunt] RECORDED findings={len(findings)} confirmed={confirmed} "
           f"refuted={len(findings) - confirmed} → {REPORT_RELPATH}")
     return 0
+
+
+def cmd_record_bug_hunt(args: argparse.Namespace) -> int:
+    """Write .methodology/bug_hunt_report.json from a workflow-dispatched hunt.
+
+    The workflow fans out hunters and verifiers and decides each finding's
+    `confirmed` itself. It has no filesystem, so agents hand the findings over
+    in files small enough for one tool call each. `--pair KEY --chunks N`
+    checkpoints one (target, lens) pair as soon as its verifiers are done, so a
+    run that dies keeps every pair it finished; `--assemble-pairs` writes the
+    report from every pair's checkpoint, numbering findings per module in
+    dispatch order. `--part I` / `--assemble N` is the earlier whole-hunt form.
+    Every count is derived here, not taken from the caller.
+    """
+    project = Path(args.project).resolve()
+    if getattr(args, "pair", None):
+        return _record_pair(project, args.pair, getattr(args, "chunks", 1) or 1)
+    if getattr(args, "assemble_pairs", False):
+        manifest = _load_manifest(project)
+        if manifest is None:
+            print(f"[record-bug-hunt] BLOCKED: cannot read {_TARGETS_RELPATH}")
+            return 1
+        pairs = _hunt_pairs(project, manifest)
+        rows_by_pair = [_pair_rows(project, p["key"]) for p in pairs]
+        missing = [p for p, rows in zip(pairs, rows_by_pair) if rows is None]
+        if missing:
+            print(f"[record-bug-hunt] BLOCKED: {len(missing)} of {len(pairs)} pair(s) not recorded — "
+                  + ", ".join(f"{p['lens']}:{p['path']}" for p in missing[:5]))
+            return 1
+        numbered: list[dict] = []
+        seq: dict[str, int] = {}
+        for rows in rows_by_pair:
+            for r in rows or []:
+                m = str(r.get("module"))
+                seq[m] = seq.get(m, 0) + 1
+                numbered.append({"id": f"{m}#{seq[m]}", **r})
+        return _write_report(project, numbered, args.lenses)
+    if args.part is not None:
+        findings, err = _read_hunt_part(project, args.part)
+        if findings is None:
+            print(f"[record-bug-hunt] BLOCKED: {err}")
+            return 1
+        ids = [str(f.get("id", "")) for f in findings]
+        confirmed = sum(1 for f in findings if f.get("confirmed") is True)
+        print(f"[record-bug-hunt] PART {args.part} findings={len(findings)} confirmed={confirmed} "
+              f"first={ids[0] if ids else '-'} last={ids[-1] if ids else '-'}")
+        return 0
+
+    findings = []
+    for part in range(1, args.assemble + 1):
+        chunk, err = _read_hunt_part(project, part)
+        if chunk is None:
+            print(f"[record-bug-hunt] BLOCKED: {err}")
+            return 1
+        findings.extend(chunk)
+    return _write_report(project, findings, args.lenses)
+
+
+def cmd_bug_hunt_pairs(args: argparse.Namespace) -> int:
+    """List the hunt's pairs in dispatch order and which are already done.
+
+    A pair is done when its checkpoint exists for the key computed NOW — the
+    same entry and the same file content. The last line is the JSON the
+    workflow reads; it carries keys and counts only, never findings (those
+    stay on disk until --assemble-pairs).
+    """
+    project = Path(args.project).resolve()
+    manifest = _load_manifest(project)
+    if manifest is None:
+        print(f"[bug-hunt-pairs] BLOCKED: cannot read {_TARGETS_RELPATH}")
+        return 1
+    listed = []
+    for p in _hunt_pairs(project, manifest):
+        rows = _pair_rows(project, p["key"])
+        listed.append({**p, "done": rows is not None,
+                       "findings": len(rows or []),
+                       "confirmed": sum(1 for f in rows or [] if f.get("confirmed") is True)})
+    if not getattr(args, "json", False):
+        print(f"[bug-hunt-pairs] {sum(p['done'] for p in listed)} of {len(listed)} pair(s) done")
+    print(json.dumps({"pairs": listed}, ensure_ascii=False))
+    return 0
+
+
+def _hunt_currency(project: Path) -> "tuple[bool, str]":
+    from core.quality_gate.bug_hunt_verifier import REPORT_RELPATH, verify_bug_hunt_report
+    from core.utils.subprocess_group import run_isolated
+
+    try:
+        report = json.loads((project / REPORT_RELPATH).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False, "no readable bug_hunt_report.json"
+    manifest = _load_manifest(project)
+    if manifest is None:
+        return False, f"cannot read {_TARGETS_RELPATH}"
+    hunted = report.get("hunted_files")
+    if not isinstance(hunted, dict) or not report.get("targets_digest"):
+        return False, "the report predates the freshness key — no measurement of what it hunted"
+    if report["targets_digest"] != _targets_digest(manifest):
+        return False, "the target set changed since the hunt"
+    malformed = [r for r in verify_bug_hunt_report(str(project)).reasons if "is OPEN" not in r]
+    if malformed:
+        return False, "the report is malformed: " + malformed[0]
+    # A resolver MUST commit its fix to the finding's file, so a file the
+    # report's own fix commits changed is still the code that was hunted plus
+    # those fixes; any other change is code nobody hunted.
+    fixes = [str((f.get("resolution") or {}).get("fix_commit") or "")
+             for f in report.get("findings") or [] if isinstance(f, dict)]
+    fixes = [x for x in fixes if len(x) >= 7]
+    base = str(report.get("git_sha", ""))
+    for path, sha in sorted(hunted.items()):
+        if _file_sha(project, path) == sha:
+            continue
+        if run_isolated(["git", "diff", "--quiet", "HEAD", "--", path],
+                        timeout=10, cwd=str(project)).returncode != 0:
+            return False, f"{path} has an uncommitted change since the hunt"
+        log = run_isolated(["git", "log", "--format=%H", f"{base}..HEAD", "--", path],
+                           timeout=10, cwd=str(project))
+        commits = log.stdout.split()
+        if log.returncode != 0 or not commits:
+            return False, f"{path} changed since the hunt and git cannot say by what"
+        foreign = [c for c in commits if not any(c.startswith(x) or x.startswith(c) for x in fixes)]
+        if foreign:
+            return False, f"{path} changed since the hunt by {foreign[0][:12]}, not a fix commit of this report"
+    return True, "every hunted file is unchanged or changed only by this report's fix commits"
+
+
+def cmd_bug_hunt_current(args: argparse.Namespace) -> int:
+    """Exit 0 when the recorded hunt still describes the code on disk.
+
+    The workflow asks this before hunting: a hunt costs ~88 agents on a
+    mid-size project, and re-running one on unchanged code is the waste this
+    exists to stop. A report with no freshness key is never current.
+    """
+    project = Path(args.project).resolve()
+    current, reason = _hunt_currency(project)
+    if getattr(args, "json", False):
+        print(json.dumps({"current": current, "reason": reason}, ensure_ascii=False))
+    else:
+        print(f"[bug-hunt-current] {'CURRENT' if current else 'STALE'}: {reason}")
+    return 0 if current else 1
 
 
 def cmd_bug_hunt_pending(args: argparse.Namespace) -> int:
@@ -535,8 +764,29 @@ def register(sub) -> None:
                       help="check .sessi-work/bug_hunt/part-I.json and echo what it holds")
     mode.add_argument("--assemble", type=int, default=None,
                       help="write the report from parts 1..N")
-    rbh.add_argument("--lenses", default="", help="comma-separated lenses applied (with --assemble)")
+    mode.add_argument("--pair", default=None,
+                      help="checkpoint one pair from .sessi-work/bug_hunt/pairs/KEY.part-1..N.json")
+    mode.add_argument("--assemble-pairs", action="store_true",
+                      help="write the report from every pair's checkpoint")
+    rbh.add_argument("--chunks", type=int, default=1, help="chunk files for --pair (default: 1)")
+    rbh.add_argument("--lenses", default="", help="comma-separated lenses applied (with --assemble*)")
     rbh.set_defaults(func=cmd_record_bug_hunt)
+
+    bhc = sub.add_parser(
+        "bug-hunt-current",
+        help="Exit 0 if the recorded hunt still describes the code (unchanged, or changed only by its fix commits)",
+    )
+    bhc.add_argument("--project", default=".", help="Project root (default: .)")
+    bhc.add_argument("--json", action="store_true", help="print one JSON line for the workflow")
+    bhc.set_defaults(func=cmd_bug_hunt_current)
+
+    bhs = sub.add_parser(
+        "bug-hunt-pairs",
+        help="List the hunt's (target, lens) pairs in dispatch order and which are checkpointed",
+    )
+    bhs.add_argument("--project", default=".", help="Project root (default: .)")
+    bhs.add_argument("--json", action="store_true", help="print only the JSON line")
+    bhs.set_defaults(func=cmd_bug_hunt_pairs)
 
     bhp = sub.add_parser(
         "bug-hunt-pending",

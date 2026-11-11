@@ -148,7 +148,8 @@ def _render_coverage() -> str:
 # hunt_bugs.md run by the workflow itself. A workflow agent() child has no
 # Agent tool, so the scout, every hunter and both verifiers of each finding
 # are dispatched here; JS applies the strict confirmation rule and hands the
-# judged findings to `record-bug-hunt` in parts small enough for one Write.
+# judged findings to `record-bug-hunt` one pair at a time, as each is judged, so a
+# run that dies keeps what it finished; a recorded hunt that is still current is not re-run.
 _BUG_HUNT_JS = r'''log('Adversarial bug hunt (hunt_bugs.md): targets → scout → hunters → refute+confirm → record → resolve')
 // A workflow agent() child has no Agent tool, so one agent told to "spawn hunters" hunted and
 // verified alone (measured: 0 sub-agents in a real P4). The fan-out lives here instead.
@@ -165,18 +166,39 @@ try { huntTargets = JSON.parse(huntManifestText) } catch (e) { huntTargets = nul
 if (!huntTargets || !Array.isArray(huntTargets.high_risk) || !Array.isArray(huntTargets.standard)) {
   return halt('bug-hunt', { error: 'bug_hunt_targets.json was not relayed intact', owner: 'infra', detail: String(huntManifestText).slice(0, 200) })
 }
+const huntCited = (v) => /(:\d+|line\s*\d+|L\d+)/i.test(String(v.evidence) + ' ' + String(v.refutation_attempt))
+// A recorded hunt that still describes the code is not re-run (it cost ~250M tokens on a 45-file
+// project). Current = every hunted file unchanged or changed only by the report's own fix commits.
+const huntCur = await agent(
+  'Run EXACTLY this via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py bug-hunt-current --project ' + REPO + '; echo RC=$?`\n'
+  + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',
+  { label: 'hunt-current', phase: 'Bug Hunt', agentType: 'general-purpose', schema: RC_SCHEMA },
+)
+if (!(huntCur && (huntCur.rc === 0 || huntCur.rc === 1))) return halt('bug-hunt', { error: 'bug-hunt-current was not relayed', owner: 'infra', got: huntCur })
+if (huntCur.rc === 0) log('  recorded hunt is current — not re-hunted')
+if (huntCur.rc === 1) {
 const huntPairs = []
 for (const m of huntTargets.high_risk) for (const k of ['correctness', 'concurrency', 'resilience']) huntPairs.push({ kind: 'lens', lens: k, name: m.name, path: m.path, note: (m.reasons || []).join('; ') })
 for (const m of huntTargets.standard) huntPairs.push({ kind: 'lens', lens: 'general', name: m.name, path: m.path, note: m.survivors ? m.survivors + ' mutation survivor(s) — prioritise their functions' : '' })
 for (const t of (huntTargets.threat_model || [])) if (t.path) huntPairs.push({ kind: 'threat', lens: 'threat-model', name: t.threat_id, path: t.path, threat: t })
 log('  ' + huntPairs.length + ' hunters (' + huntTargets.high_risk.length + ' high-risk x3, ' + huntTargets.standard.length + ' standard x1, ' + (huntTargets.threat_model || []).filter((t) => t.path).length + ' threats)')
-const huntScout = await agent(
+// Each pair is checkpointed as soon as it is judged, so a run that dies keeps what it finished.
+const huntListed = await agent(
+  'Run EXACTLY this via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py bug-hunt-pairs --project ' + REPO + ' --json; echo RC=$?`\n'
+  + 'Report via the StructuredOutput tool: rc from the RC= line; pairs copied verbatim from the JSON line before it.',
+  { label: 'hunt-pairs', phase: 'Bug Hunt', agentType: 'general-purpose', schema: HUNT_PAIRS_SCHEMA })
+const huntDone = (huntListed && huntListed.rc === 0 && Array.isArray(huntListed.pairs) && huntListed.pairs.length === huntPairs.length
+  && huntListed.pairs.every((q, i) => q && q.i === i && q.path === huntPairs[i].path && q.lens === huntPairs[i].lens && typeof q.key === 'string')) ? huntListed.pairs : null
+if (!huntDone) return halt('bug-hunt', { error: 'bug-hunt-pairs was not relayed intact', owner: 'infra' })
+const huntTodo = huntPairs.map((_, i) => i).filter((i) => huntDone[i].done !== true)
+log('  ' + (huntPairs.length - huntTodo.length) + '/' + huntPairs.length + ' pair(s) checkpointed; hunting ' + huntTodo.length)
+const huntScout = huntTodo.length === 0 ? 'nothing left to hunt' : await agent(
   'YOU ARE THE CRG SCOUT for an adversarial bug hunt (hunt_bugs.md Phase 1). REPO: ' + REPO + '\n'
   + 'Targets: ' + REPO + '/.methodology/bug_hunt_targets.json (read it). For each target call CRG get_review_context (include_source, max_depth=2); for high_risk also tests_for / callers_of on key functions; then list_flows. Mark mutation-survivor functions and each threat owner module PRIORITY.\n'
   + 'Output markdown, at most 5000 words: per module key functions @line, callers, test coverage, suspicious patterns, PRIORITY marks; top flows. READ ONLY.',
   { label: 'hunt-scout', phase: 'Bug Hunt', agentType: 'Explore', model: HUNT_MODEL },
 )
-if (typeof huntScout !== 'string' || huntScout.length < 50) return halt('bug-hunt', { error: 'CRG scout returned nothing', owner: 'infra' })
+if (huntTodo.length && (typeof huntScout !== 'string' || huntScout.length < 50)) return halt('bug-hunt', { error: 'CRG scout returned nothing', owner: 'infra' })
 const huntPrompt = (p) => (p.kind === 'threat'
   ? 'YOU ARE A THREAT-MODEL HUNTER (hunt_bugs.md). Declared threat ' + p.threat.threat_id + ' (' + p.threat.category + '): ' + p.threat.description + '\nDeclared mitigation: ' + p.threat.mitigation + '\nOwner file: ' + REPO + '/' + p.path + '\n'
     + 'Try to carry out the attack against the code as written. Decide whether the declared mitigation actually blocks it (not merely whether defensive-looking code exists). Report one row: attack_vector, attempted_exploit, mitigation_effective, evidence (file:line), plus the finding fields (severity per the hunt_bugs.md rubric if the mitigation fails, else low).\n'
@@ -190,7 +212,6 @@ const huntVerify = async (f, i, j, role, sfx) => await agent(
     : 'Independently CONFIRM this bug finding (hunt_bugs.md Phase 3). Default is_real=false unless provable: trace the data flow to the line, check tests_for (a passing test on this path suggests it is handled), and confirm only with a concrete trigger + expected vs actual, citing line numbers.\n')
   + 'REPO: ' + REPO + '\nFINDING:\n' + JSON.stringify(f) + '\nREAD ONLY. Report ALL four fields: is_real, refutation_attempt, evidence (file:line), severity_agrees.',
   { label: 'hunt-' + i + '-' + j + '-' + role + (sfx || ''), phase: 'Bug Hunt', agentType: 'Explore', model: HUNT_MODEL, schema: VERIFY_SCHEMA })
-const huntCited = (v) => /(:\d+|line\s*\d+|L\d+)/i.test(String(v.evidence) + ' ' + String(v.refutation_attempt))
 // A verifier that returned nothing gave no verdict: it is re-dispatched once, and a finding
 // still missing either verdict is UNJUDGED — never "refuted" (Round 115 站1: `.filter(Boolean)`
 // recorded absence of evidence as a refutation, the one state Gate 3 does not block on).
@@ -212,56 +233,60 @@ const huntJudge = async (res, p, i) => {
   }
   return out
 }
-const huntRows = await pipeline(huntPairs, (p, _p, i) => huntHunt(p, i, ''), huntJudge)
-for (let i = 0; i < huntPairs.length; i++) {
-  if (huntRows[i] === null) huntRows[i] = await huntJudge(await huntHunt(huntPairs[i], i, '-retry'), huntPairs[i], i)
+const huntRowOf = (r) => Object.assign({}, r.f, { confirmed: r.confirmed, verify_evidence: r.evidence || '',
+  resolution: r.confirmed ? { status: 'open' } : { status: 'refuted', refute_evidence: r.refute } })
+// One Write per <=12 KB chunk: a pair can carry several findings (13 KB measured).
+const huntSave = async (i, rows, sfx) => {
+  const saved = rows.map(huntRowOf)
+  const chunks = []
+  for (const f of saved) {
+    const last = chunks[chunks.length - 1]
+    if (!last || JSON.stringify(last).length + JSON.stringify(f).length > 12000) chunks.push([f])
+    else last.push(f)
+  }
+  if (!chunks.length) chunks.push([])
+  const key = huntDone[i].key
+  const r = await agent(
+    'Write each JSON block between the markers, byte for byte, to the file named on the line above it (Write tool). Then run via Bash: `' + PY + ' ' + REPO + '/harness_cli.py record-bug-hunt --project ' + REPO + ' --pair ' + key + ' --chunks ' + chunks.length + '; echo RC=$?`\n'
+    + 'Report via the StructuredOutput tool: rc from the RC= line; findings and confirmed from its PAIR line.\n'
+    + chunks.map((c, k) => REPO + '/.sessi-work/bug_hunt/pairs/' + key + '.part-' + (k + 1) + '.json\n<<<JSON\n' + JSON.stringify({ findings: c }) + '\nJSON>>>').join('\n'),
+    { label: 'hunt-pair-record-' + i + sfx, phase: 'Bug Hunt', agentType: 'general-purpose', schema: HUNT_RECORD_SCHEMA })
+  return !!(r && r.rc === 0 && r.findings === saved.length && r.confirmed === saved.filter((f) => f.confirmed).length)
 }
-const huntMissing = huntPairs.filter((p, i) => huntRows[i] === null).map((p) => p.lens + ':' + p.path)
+// An unjudged row is never checkpointed: the pair is hunted again next launch (Round 115 站1).
+const huntUnsaved = []
+const huntKeep = async (rows, i) => {
+  if (rows && !rows.some((r) => r.unjudged) && !(await huntSave(i, rows, '')) && !(await huntSave(i, rows, '-retry'))) huntUnsaved.push(i)
+  return rows
+}
+const huntRows = await pipeline(huntTodo, (i) => huntHunt(huntPairs[i], i, ''), (res, i) => huntJudge(res, huntPairs[i], i), huntKeep)
+for (let k = 0; k < huntTodo.length; k++) {
+  const i = huntTodo[k]
+  if (huntRows[k] === null) huntRows[k] = await huntKeep(await huntJudge(await huntHunt(huntPairs[i], i, '-retry'), huntPairs[i], i), i)
+}
+const huntMissing = huntTodo.filter((i, k) => huntRows[k] === null).map((i) => huntPairs[i].lens + ':' + huntPairs[i].path)
 if (huntMissing.length) return halt('bug-hunt', { error: huntMissing.length + ' hunter(s) returned nothing after a retry — the hunt did not cover ' + huntMissing.slice(0, 5).join(', '), owner: 'infra' })
 const huntUnjudged = huntRows.flat().filter((r) => r.unjudged).map((r) => r.f.lens + ':' + r.f.file + ':' + r.f.line_start)
 if (huntUnjudged.length) return halt('bug-hunt', { error: huntUnjudged.length + ' finding(s) got no verdict from a verifier after a retry — ' + huntUnjudged.slice(0, 5).join(', '), owner: 'infra' })
-const huntSeq = {}
-const huntFindings = []
-for (const rows of huntRows) for (const r of rows) {
-  const m = String(r.f.module)
-  huntSeq[m] = (huntSeq[m] || 0) + 1
-  const row = Object.assign({}, r.f, { id: m + '#' + huntSeq[m], confirmed: r.confirmed, verify_evidence: r.evidence || '' })
-  row.resolution = r.confirmed ? { status: 'open' } : { status: 'refuted', refute_evidence: r.refute }
-  huntFindings.push(row)
-}
-const huntConfirmed = huntFindings.filter((f) => f.confirmed).length
-log('  hunt: ' + huntFindings.length + ' finding(s), ' + huntConfirmed + ' confirmed by adversarial verify')
-// One agent per part: a whole report through a single Write call would be one output of
-// tens of thousands of tokens on a large hunt. Each part echoes back what it holds.
-const huntParts = []
-for (const f of huntFindings) {
-  const last = huntParts[huntParts.length - 1]
-  if (!last || JSON.stringify(last).length + JSON.stringify(f).length > 12000) huntParts.push([f])
-  else last.push(f)
-}
-const huntPartOk = (k, r) => !!(r && r.rc === 0 && r.findings === huntParts[k].length
-  && r.confirmed === huntParts[k].filter((f) => f.confirmed).length && r.first === huntParts[k][0].id && r.last === huntParts[k][huntParts[k].length - 1].id)
-const huntWritePart = async (k, sfx) => await agent(
-  'Write the JSON between the markers to ' + REPO + '/.sessi-work/bug_hunt/part-' + (k + 1) + '.json with the Write tool, byte for byte (do not edit, reformat or summarise it). Then run via Bash: `' + PY + ' ' + REPO + '/harness_cli.py record-bug-hunt --project ' + REPO + ' --part ' + (k + 1) + '; echo RC=$?`\n'
-  + 'Report via the StructuredOutput tool: rc from the RC= line; findings, confirmed, first, last from its PART line.\n<<<JSON\n' + JSON.stringify({ findings: huntParts[k] }) + '\nJSON>>>',
-  { label: 'hunt-record-' + (k + 1) + sfx, phase: 'Bug Hunt', agentType: 'general-purpose', schema: HUNT_RECORD_SCHEMA })
-const huntPartRes = await parallel(huntParts.map((_, k) => () => huntWritePart(k, '')))
-for (let k = 0; k < huntParts.length; k++) if (!huntPartOk(k, huntPartRes[k])) huntPartRes[k] = await huntWritePart(k, '-retry')
-const huntBadParts = huntParts.map((_, k) => k + 1).filter((n) => !huntPartOk(n - 1, huntPartRes[n - 1]))
-if (huntBadParts.length) return halt('bug-hunt', { error: 'bug-hunt part(s) ' + huntBadParts.join(', ') + ' of ' + huntParts.length + ' were not recorded as dispatched', owner: 'infra' })
+if (huntUnsaved.length) return halt('bug-hunt', { error: huntUnsaved.length + ' judged pair(s) were not checkpointed as dispatched — ' + huntUnsaved.slice(0, 5).map((i) => huntPairs[i].lens + ':' + huntPairs[i].path).join(', '), owner: 'infra' })
+const huntNew = huntRows.flat()
+const huntPrior = huntDone.filter((q) => q.done === true)
+const huntTotal = huntNew.length + huntPrior.reduce((n, q) => n + q.findings, 0)
+const huntConfirmed = huntNew.filter((r) => r.confirmed).length + huntPrior.reduce((n, q) => n + q.confirmed, 0)
+log('  hunt: ' + huntTotal + ' finding(s), ' + huntConfirmed + ' confirmed by adversarial verify')
 const huntRec = await agent(
-  'Run EXACTLY this via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py record-bug-hunt --project ' + REPO + ' --assemble ' + huntParts.length + ' --lenses threat-model,correctness,concurrency,resilience,general; echo RC=$?`\n'
+  'Run EXACTLY this via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py record-bug-hunt --project ' + REPO + ' --assemble-pairs --lenses threat-model,correctness,concurrency,resilience,general; echo RC=$?`\n'
   + 'Report via the StructuredOutput tool: rc from the RC= line; findings and confirmed from its RECORDED line (0 and 0 if there is none).',
   { label: 'hunt-record-assemble', phase: 'Bug Hunt', agentType: 'general-purpose', schema: HUNT_RECORD_SCHEMA },
 )
-if (!(huntRec && huntRec.rc === 0 && huntRec.findings === huntFindings.length && huntRec.confirmed === huntConfirmed)) {
-  return halt('bug-hunt', { error: 'record-bug-hunt did not assemble the hunt as dispatched (expected ' + huntFindings.length + ' findings / ' + huntConfirmed + ' confirmed)', owner: 'infra', got: huntRec })
+if (!(huntRec && huntRec.rc === 0 && huntRec.findings === huntTotal && huntRec.confirmed === huntConfirmed)) {
+  return halt('bug-hunt', { error: 'record-bug-hunt did not assemble the hunt as dispatched (expected ' + huntTotal + ' findings / ' + huntConfirmed + ' confirmed)', owner: 'infra', got: huntRec })
 }
 await agent(
   'Write a concise markdown bug report in Traditional Chinese at ' + REPO + '/03-development/.audit/bug-report-hunt.md from ' + REPO + '/.methodology/bug_hunt_report.json (read it): summary table (module x severity), confirmed bugs by severity (location, problem, evidence, fix), refuted findings (one line each), fix priority, method. Cite file:line; at most 2000 words. Edit nothing else.',
   { label: 'hunt-report-md', phase: 'Bug Hunt', agentType: 'general-purpose' },
 )
-const huntBlocking = huntFindings.filter((f) => f.confirmed && (f.severity === 'critical' || f.severity === 'high'))
+}
 // Round 115 站2: when the resolver is done is Gate 3's own rule (`bug-hunt-pending`), not the
 // resolver's `pass`; a refutation of a confirmed finding is judged by two fresh verifiers, not
 // accepted from the party that wrote the code (a confirmed CRITICAL was once refuted in prose).
@@ -274,13 +299,15 @@ const huntAdjudicate = async (p, r, n, k) => await agent(
   'Two independent verifiers CONFIRMED this bug finding; the resolver, who wrote the code, now says it is NOT a defect. Decide whether that refutation holds against the code as written (hunt_bugs.md Phase 3). upheld=true ONLY if it proves the finding is not a defect — a guard the finding missed, an unreachable path — citing file:line. A refutation that concedes a requirement is unmet, calls the behaviour intended because a test asserts it, or defers the fix is NOT upheld: a test asserting a behaviour is not evidence the behaviour is right; only the requirement (SPEC.md / SRS.md) and the code decide.\n'
   + 'REPO: ' + REPO + '\nFINDING AND REFUTATION:\n' + JSON.stringify(p) + '\nREAD ONLY.',
   { label: 'hunt-adj-' + r + '-' + n + '-' + k, phase: 'Bug Hunt', agentType: 'Explore', model: HUNT_MODEL, schema: ADJUDICATE_SCHEMA })
-if (huntBlocking.length === 0) {
-  log('  no confirmed critical/high finding — nothing to resolve before Gate 3')
+// What still blocks is read from the report on disk (bug-hunt-pending), on a fresh hunt and on a
+// reused one alike — right after recording it is exactly the confirmed critical/high, all open.
+let huntPending = await huntPendingNow('0')
+if (!huntPendingOk(huntPending)) return halt('bug-hunt', { error: 'bug-hunt-pending was not relayed intact', owner: 'infra', got: huntPending })
+if (huntPending.pending.length === 0) {
+  log('  no confirmed critical/high finding pending')
 } else {
-  let huntPending = await huntPendingNow('0')
-  if (!huntPendingOk(huntPending)) return halt('bug-hunt', { error: 'bug-hunt-pending was not relayed intact', owner: 'infra', got: huntPending })
   const huntTestDir = huntPending.test_dir
-  let huntAsk = huntBlocking.map((f) => ({ id: f.id }))
+  let huntAsk = huntPending.pending.map((p) => ({ id: p.id }))
   for (let r = 1; r <= 2 && huntAsk.length; r++) {
     await agent(
       'YOU ARE THE BUG-HUNT RESOLVER (Step 4b, before Gate 3), ROUND ' + r + '. REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
@@ -386,7 +413,7 @@ def generate_phase4() -> str:
         "",
         B.WRITE_SCOPE_BLOCK,
         "",
-        B.render_schemas(["VERDICT_SCHEMA", "RC_SCHEMA", "FR_STEP_SCHEMA", "ENV_CHECK_SCHEMA", "CTX_SCHEMA", "DELTA_FAST_SCHEMA", "GATE_VERIFY_SCHEMA", "PHASE_SCHEMA", "HUNT_RESULT_SCHEMA", "THREAT_HUNT_SCHEMA", "VERIFY_SCHEMA", "HUNT_RECORD_SCHEMA", "HUNT_PENDING_SCHEMA", "ADJUDICATE_SCHEMA"]),
+        B.render_schemas(["VERDICT_SCHEMA", "RC_SCHEMA", "FR_STEP_SCHEMA", "ENV_CHECK_SCHEMA", "CTX_SCHEMA", "DELTA_FAST_SCHEMA", "GATE_VERIFY_SCHEMA", "PHASE_SCHEMA", "HUNT_RESULT_SCHEMA", "THREAT_HUNT_SCHEMA", "VERIFY_SCHEMA", "HUNT_RECORD_SCHEMA", "HUNT_PENDING_SCHEMA", "HUNT_PAIRS_SCHEMA", "ADJUDICATE_SCHEMA"]),
         B.render_change_review(),  # Round 114 站6
         B.render_load_file_via_python(),
         B.render_entry_preflight(

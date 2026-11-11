@@ -194,10 +194,15 @@ DISPATCH_REGISTRY: list[tuple[str, str, str, str]] = [
      "hunt_bugs.md hunters (HUNT_RESULT / THREAT_HUNT_SCHEMA) and the refute + "
      "confirm verifiers per finding (VERIFY_SCHEMA); the strict confirmation "
      "rule is applied in JS, never by an agent judging its own finding"),
-    (r"^hunt-record-$", "carrier", "schema",
-     "writes one <=12 KB part of the judged findings and transcribes "
-     "record-bug-hunt --part's echo (findings/confirmed/first/last), which JS "
-     "compares with what it sent"),
+    (r"^hunt-current$", "carrier", "schema",
+     "bug-hunt-current rc transcribed into RC_SCHEMA; rc 0 (every hunted file "
+     "unchanged or changed only by the report's fix commits) skips the hunt"),
+    (r"^hunt-pairs$", "carrier", "schema",
+     "bug-hunt-pairs --json transcribed into HUNT_PAIRS_SCHEMA; JS checks one "
+     "row per hunter in dispatch order (index, path, lens) before trusting done"),
+    (r"^hunt-pair-record-$", "carrier", "schema",
+     "writes one judged pair's <=12 KB chunks and transcribes record-bug-hunt "
+     "--pair's echo (findings/confirmed), which JS compares with what it sent"),
     (r"^hunt-record-assemble$", "carrier", "schema",
      "record-bug-hunt --assemble rc + totals, compared with the dispatched hunt"),
     (r"^hunt-report-md$", "judgment", "none",

@@ -376,6 +376,15 @@ const HUNT_PENDING_SCHEMA = {
   },
   required: ['rc', 'test_dir', 'pending'],
 }""",
+    "HUNT_PAIRS_SCHEMA": """\
+const HUNT_PAIRS_SCHEMA = {
+  type: 'object',
+  properties: {
+    rc: { type: 'integer', description: 'exit code on the RC= line' },
+    pairs: { type: 'array', description: 'pairs from the JSON line, every object verbatim', items: { type: 'object', properties: { i: { type: 'integer' }, path: { type: 'string' }, lens: { type: 'string' }, key: { type: 'string' }, done: { type: 'boolean' }, findings: { type: 'integer' }, confirmed: { type: 'integer' } }, required: ['i', 'path', 'lens', 'key', 'done', 'findings', 'confirmed'] } },
+  },
+  required: ['rc', 'pairs'],
+}""",
     "ADJUDICATE_SCHEMA": """\
 const ADJUDICATE_SCHEMA = {
   type: 'object',

@@ -16,7 +16,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
-import { runWorkflow, makeHappyResponder, nullResponder, throwingResponder, relayFrame, relayIndex } from './sim_runner.mjs'
+import { runWorkflow, makeHappyResponder, nullResponder, throwingResponder, relayFrame, relayIndex, simHuntPairs } from './sim_runner.mjs'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const WF = (name) => join(REPO, '.claude', 'workflows', name)
@@ -1651,8 +1651,9 @@ function huntResponder(over = []) {
   ])
 }
 const huntLabels = (ev) => ev.agents.map((a) => a.label)
-const huntRecord = (ev) => ({ findings: ev.agents.filter((x) => /^hunt-record-\d+$/.test(x.label))
-  .flatMap((a) => JSON.parse(a.prompt.match(/<<<JSON\n([\s\S]*?)\nJSON>>>/)[1]).findings) })
+const huntBlocks = (a) => [...a.prompt.matchAll(/<<<JSON\n([\s\S]*?)\nJSON>>>/g)].map((m) => m[1])
+const huntRecord = (ev) => ({ findings: ev.agents.filter((x) => /^hunt-pair-record-\d+$/.test(x.label))
+  .flatMap((a) => huntBlocks(a).flatMap((b) => JSON.parse(b).findings)) })
 
 for (const name of ['phase4-testing.js', 'run-all.js']) {
   test(`${name}: every (module, lens) pair and every threat gets its own hunter, after the scout`, async () => {
@@ -1710,7 +1711,10 @@ test('a hunter that fails once is retried; failing twice halts as infra before a
   assert.equal(twice.result.halt_step, 'bug-hunt')
   assert.equal(twice.result.owner, 'infra')
   assert.match(twice.result.error, /general:src\/app\.py/)
-  assert.ok(!huntLabels(twice.events).some((l) => /^hunt-record/.test(l)))
+  assert.ok(!huntLabels(twice.events).includes('hunt-record-assemble'))
+  const gi = huntLabels(twice.events).find((l) => /^hunt-\d+-general$/.test(l)).split('-')[1]
+  assert.ok(!huntLabels(twice.events).some((l) => l.startsWith(`hunt-pair-record-${gi}`)), 'the silent pair is not checkpointed')
+  assert.ok(huntLabels(twice.events).some((l) => /^hunt-pair-record-\d+$/.test(l)), 'the pairs that finished are kept')
 })
 
 // Round 115 站1: a verifier that returned nothing gave no verdict. `.filter(Boolean)`
@@ -1737,7 +1741,9 @@ test('a finding no verifier judged halts as infra; it is never recorded as refut
   assert.equal(result.halt_step, 'bug-hunt')
   assert.equal(result.owner, 'infra')
   assert.match(result.error, /no verdict/)
-  assert.ok(!huntLabels(events).some((l) => /^hunt-record/.test(l)))
+  assert.ok(!huntLabels(events).includes('hunt-record-assemble'))
+  const ci = huntLabels(events).find((l) => /^hunt-\d+-correctness$/.test(l)).split('-')[1]
+  assert.ok(!huntLabels(events).some((l) => l.startsWith(`hunt-pair-record-${ci}`)), 'an unjudged pair is never checkpointed')
   assert.ok(!huntLabels(events).some((l) => /^hunt-\d+-correctness-retry$/.test(l)), 'an unjudged finding is not a silent hunter')
 })
 
@@ -1793,27 +1799,80 @@ test('a refutation one adjudicator rejects is recorded as rejected and goes back
   assert.equal(result.owner, 'project')
 })
 
-test('a part that echoes something other than what was written is retried, then halts before assembling', async () => {
+test('a pair checkpoint that echoes something other than what was written is retried, then halts before assembling', async () => {
   const { result, events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
-    { match: /^hunt-record-\d+(-retry)?$/, respond: { rc: 0, findings: 99, confirmed: 0, first: 'x', last: 'y' } },
+    { match: /^hunt-pair-record-0(-retry)?$/, respond: { rc: 0, findings: 99, confirmed: 0 } },
   ]))
-  assert.ok(huntLabels(events).includes('hunt-record-1-retry'))
+  assert.ok(huntLabels(events).includes('hunt-pair-record-0-retry'))
   assert.equal(result.halt_step, 'bug-hunt')
-  assert.match(result.error, /part\(s\) 1 of 1/)
+  assert.match(result.error, /1 judged pair\(s\) were not checkpointed/)
   assert.ok(!huntLabels(events).includes('hunt-record-assemble'))
 })
 
-test('a large hunt is recorded in parts of at most ~12 KB, assembled in order, all of it', async () => {
+test('a large pair is checkpointed in chunks of at most ~12 KB, assembled in order, all of it', async () => {
   const many = Array.from({ length: 40 }, (_, n) => huntFinding({ severity: 'low', title: 't' + n, reasoning: 'r'.repeat(900) }))
   const { result, events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
     { match: /^hunt-\d+-correctness$/, respond: { findings: many } },
   ]))
-  const parts = events.agents.filter((a) => /^hunt-record-\d+$/.test(a.label))
-  assert.ok(parts.length >= 3, `expected several parts, got ${parts.length}`)
-  for (const a of parts) assert.ok(a.prompt.match(/<<<JSON\n([\s\S]*?)\nJSON>>>/)[1].length <= 12000 + 2000)
+  const ci = huntLabels(events).find((l) => /^hunt-\d+-correctness$/.test(l)).split('-')[1]
+  const save = events.agents.find((a) => a.label === `hunt-pair-record-${ci}`)
+  assert.ok(huntBlocks(save).length >= 3, `expected several chunks, got ${huntBlocks(save).length}`)
+  assert.match(save.prompt, new RegExp(`--chunks ${huntBlocks(save).length};`))
+  for (const b of huntBlocks(save)) assert.ok(b.length <= 12000 + 2000)
   assert.equal(huntRecord(events).findings.filter((f) => f.lens === 'correctness').length, 40)
   assert.ok(huntLabels(events).includes('hunt-record-assemble'))
   assert.notEqual(result.halt_step, 'bug-hunt', JSON.stringify(result).slice(0, 200))
+})
+
+// A recorded hunt that still describes the code is not re-run, and a hunt in progress
+// keeps every pair it finished (measured on taskq-retry: a complete 53-finding hunt was
+// thrown away and all 88 hunters re-ran, twice, dying on the usage window each time).
+for (const name of ['phase4-testing.js', 'run-all.js']) {
+  test(`${name}: a current hunt dispatches no hunter, and what still blocks comes from the report on disk`, async () => {
+    const { events } = await runWorkflow(WF(name), huntResponder([
+      { match: /^hunt-current$/, respond: { rc: 0 } },
+      { match: /^hunt-pending-0$/, respond: pendingReply([pendingRow()]) },
+    ]))
+    const ls = huntLabels(events)
+    assert.ok(ls.includes('hunt-current'))
+    assert.ok(!ls.some((l) => l === 'hunt-scout' || l === 'hunt-pairs' || /^hunt-\d+-/.test(l) || l === 'hunt-record-assemble'))
+    assert.ok(ls.includes('hunt-resolve-r1'), 'a pending finding of the reused hunt still goes to the resolver')
+    const r1 = events.agents.find((a) => a.label === 'hunt-resolve-r1')
+    assert.match(r1.prompt, /"id":"auth#1"/)
+  })
+
+  test(`${name}: checkpointed pairs are not hunted again; their counts join the assemble check`, async () => {
+    const done = (pairs) => pairs.map((q) => (q.i === 0 ? { ...q, done: true, findings: 2, confirmed: 1 } : q))
+    const { result, events } = await runWorkflow(WF(name), huntResponder([
+      { match: /^hunt-pairs$/, respond: () => ({ rc: 0, pairs: done(simHuntPairs()) }) },
+      { match: /^hunt-record-assemble$/, respond: (_c, ev) => ({ rc: 0, findings: (ev.huntRecorded || []).length + 2,
+        confirmed: (ev.huntRecorded || []).filter((f) => f.confirmed).length + 1 }) },
+    ]))
+    const ls = huntLabels(events)
+    assert.ok(!ls.some((l) => /^hunt-0-/.test(l)), 'pair 0 is checkpointed — not re-hunted')
+    assert.ok(ls.some((l) => /^hunt-1-/.test(l)) && ls.includes('hunt-scout'))
+    assert.ok(!ls.includes('hunt-pair-record-0'))
+    assert.ok(ls.includes('hunt-record-assemble'))
+    assert.notEqual(result.halt_step, 'bug-hunt', JSON.stringify(result).slice(0, 300))
+  })
+}
+
+test('every pair checkpointed: no scout, no hunter, straight to assemble', async () => {
+  const { events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
+    { match: /^hunt-pairs$/, respond: () => ({ rc: 0, pairs: simHuntPairs().map((q) => ({ ...q, done: true })) }) },
+  ]))
+  const ls = huntLabels(events)
+  assert.ok(!ls.includes('hunt-scout') && !ls.some((l) => /^hunt-\d+-/.test(l)))
+  assert.ok(ls.includes('hunt-record-assemble'))
+})
+
+test('a pair list that does not match the manifest halts as infra before any hunter', async () => {
+  const { result, events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
+    { match: /^hunt-pairs$/, respond: () => ({ rc: 0, pairs: simHuntPairs().slice(1) }) },
+  ]))
+  assert.equal(result.halt_step, 'bug-hunt')
+  assert.equal(result.owner, 'infra')
+  assert.ok(!huntLabels(events).some((l) => l === 'hunt-scout' || /^hunt-\d+-/.test(l)))
 })
 
 test('assemble reporting a different total than was dispatched halts', async () => {
