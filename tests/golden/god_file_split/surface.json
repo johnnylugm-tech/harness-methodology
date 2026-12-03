@@ -588,6 +588,14 @@
       "--project",
       "--stdin",
       "-h"
+    ],
+    "write-deferred-fixes": [
+      "--d4-threshold",
+      "--gate",
+      "--help",
+      "--phase",
+      "--project",
+      "-h"
     ]
   },
   "functions": {

@@ -1525,30 +1525,20 @@ def render_deferred_fixes_step(*, gate_num: int, phase: int, d4_threshold: float
     wasn't just a doc mismatch: Stage-5 debt-closure enforcement silently
     never engaged for a Gate 2 or Gate 4 halt.
     """
-    # String concatenation, not an f-string: the embedded Python one-liner
-    # (inside the `-c "..."` JS string) is dense with literal `{}` (empty-
-    # dict fallbacks) that an f-string would require doubling to `{{}}` —
-    # easy to miscount and silently corrupt the generated Python one-liner's
-    # syntax. Concatenation lets the literal braces stay literal.
+    # 2026-12-03: the file is written by `write-deferred-fixes` from
+    # finalize-gate's recorded block reasons and verify-gate's checks. The
+    # agent that used to compose it wrote two passing checks (D4 100%, CRG
+    # rc=0) as open `- [ ]` items on taskq-retry's Gate 3 — told "only if
+    # RC != 0" for CRG — and advance-phase exits 17 on any open item.
     g = str(gate_num)
     return (
-        "  log('  Gate " + g + " exhausted 3 rounds — generating deferred_fixes.md')\n"
-        "  const gate" + g + "StateCmd = PY + ' -c \"import json; g=(json.load(open(\\'' + REPO + '/.methodology/quality_manifest.json\\')).get(\\'gate_results\\',{}) or {}).get(\\'gate" + g + "\\') or {}; print(json.dumps({\\'score\\': g.get(\\'score\\'), \\'qc\\': g.get(\\'quality_complete\\'), \\'dims\\': g.get(\\'dimensions\\',{})}))\"'\n"
-        "  await agent(\n"
-        "    'YOU ARE THE DEFERRED-FIX RECORDER. Gate " + g + " failed to reach PASS in 3 rounds.\\n'\n"
-        "    + 'REPO: ' + REPO + '\\nPYTHON: ' + PY + '\\n\\n'\n"
-        "    + '1. Get the last-known Gate " + g + " state:\\n`' + gate" + g + "StateCmd + '`\\n'\n"
-        "    + '2. Run `' + PY + ' ' + REPO + '/harness_cli.py spec-coverage-check --project ' + REPO + ' --threshold " + str(d4_threshold) + "; echo \"RC=$?\"` for the D4 status.\\n'\n"
-        "    + '3. Run `' + PY + ' ' + REPO + '/harness_cli.py crg-arch-check --project ' + REPO + '; echo \"RC=$?\"` for the CRG architecture status.\\n'\n"
-        "    + '4. Write `' + REPO + '/.methodology/deferred_fixes.md` with:\\n'\n"
-        "    + '   - A brief header: \"Gate " + g + " — deferred fixes\" + date + last-known composite score\\n'\n"
-        "    + '   - Each failing dimension (score below its threshold) as a `- [ ]` checkbox item\\n'\n"
-        "    + '   - D4 as a `- [ ]` checkbox item (spec-coverage < 80%)\\n'\n"
-        "    + '   - CRG architecture as a `- [ ]` checkbox item if RC != 0 (architecture score < 80%)\\n'\n"
-        "    + '   - Each item MUST cite the current score AND the required threshold\\n'\n"
-        "    + '   - A final \"Next step:\" line: \"Resolve every item → re-run Phase " + str(phase) + " Gate " + g + " → advance-phase\"',\n"
-        "    { label: 'deferred-fixes-g" + g + "', phase: 'Gate " + g + "', agentType: 'general-purpose' },\n"
+        "  log('  Gate " + g + " exhausted 3 rounds — writing deferred_fixes.md (write-deferred-fixes)')\n"
+        "  const gate" + g + "Deferred = await agent(\n"
+        "    'Run EXACTLY this via the Bash tool:\\n`' + PY + ' ' + REPO + '/harness_cli.py write-deferred-fixes --project ' + REPO + ' --gate " + g + " --phase " + str(phase) + " --d4-threshold " + str(d4_threshold) + "; echo RC=$?`\\n'\n"
+        "    + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',\n"
+        "    { label: 'deferred-fixes-g" + g + "', phase: 'Gate " + g + "', agentType: 'general-purpose', schema: RC_SCHEMA },\n"
         "  )\n"
+        "  if (!(gate" + g + "Deferred && gate" + g + "Deferred.rc === 0)) log('  WARNING: write-deferred-fixes did not exit 0 — .methodology/deferred_fixes.md may be missing')\n"
     )
 
 

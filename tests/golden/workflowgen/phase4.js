@@ -1167,23 +1167,13 @@ if (gate3Blocked) {
   return { session_limit_blocked: true, gate: 3, message: 'Agent hit session/rate limit during Gate 3 evaluation. Resume after quota reset — GUARD checks will skip completed FRs.' }
 }
 if (!gate3Pass) {
-  log('  Gate 3 exhausted 3 rounds — generating deferred_fixes.md')
-  const gate3StateCmd = PY + ' -c "import json; g=(json.load(open(\'' + REPO + '/.methodology/quality_manifest.json\')).get(\'gate_results\',{}) or {}).get(\'gate3\') or {}; print(json.dumps({\'score\': g.get(\'score\'), \'qc\': g.get(\'quality_complete\'), \'dims\': g.get(\'dimensions\',{})}))"'
-  await dispatch(
-    'YOU ARE THE DEFERRED-FIX RECORDER. Gate 3 failed to reach PASS in 3 rounds.\n'
-    + 'REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
-    + '1. Get the last-known Gate 3 state:\n`' + gate3StateCmd + '`\n'
-    + '2. Run `' + PY + ' ' + REPO + '/harness_cli.py spec-coverage-check --project ' + REPO + ' --threshold 80.0; echo "RC=$?"` for the D4 status.\n'
-    + '3. Run `' + PY + ' ' + REPO + '/harness_cli.py crg-arch-check --project ' + REPO + '; echo "RC=$?"` for the CRG architecture status.\n'
-    + '4. Write `' + REPO + '/.methodology/deferred_fixes.md` with:\n'
-    + '   - A brief header: "Gate 3 — deferred fixes" + date + last-known composite score\n'
-    + '   - Each failing dimension (score below its threshold) as a `- [ ]` checkbox item\n'
-    + '   - D4 as a `- [ ]` checkbox item (spec-coverage < 80%)\n'
-    + '   - CRG architecture as a `- [ ]` checkbox item if RC != 0 (architecture score < 80%)\n'
-    + '   - Each item MUST cite the current score AND the required threshold\n'
-    + '   - A final "Next step:" line: "Resolve every item → re-run Phase 4 Gate 3 → advance-phase"',
-    { label: 'deferred-fixes-g3', phase: 'Gate 3', agentType: 'general-purpose' },
+  log('  Gate 3 exhausted 3 rounds — writing deferred_fixes.md (write-deferred-fixes)')
+  const gate3Deferred = await dispatch(
+    'Run EXACTLY this via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py write-deferred-fixes --project ' + REPO + ' --gate 3 --phase 4 --d4-threshold 80.0; echo RC=$?`\n'
+    + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',
+    { label: 'deferred-fixes-g3', phase: 'Gate 3', agentType: 'general-purpose', schema: RC_SCHEMA },
   )
+  if (!(gate3Deferred && gate3Deferred.rc === 0)) log('  WARNING: write-deferred-fixes did not exit 0 — .methodology/deferred_fixes.md may be missing')
   return halt('gate3', { error: 'Gate 3 did not PASS in 3 rounds (HR-08); deferred_fixes.md written to .methodology/ (advance-phase exit 17 until resolved)', owner: 'project', raw: String(gate3Report ?? '').slice(-600) })
 }
 

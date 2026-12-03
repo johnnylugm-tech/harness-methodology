@@ -547,14 +547,15 @@ class TestDeferredFixesStepAllGates:
             assert str(d4) in text
 
     def test_all_three_gate_phases_write_deferred_fixes_on_exhaustion(self):
-        for phase in (3, 4, 6):
+        for phase, gate in ((3, 2), (4, 3), (6, 4)):
             text = generate(phase)
-            assert "DEFERRED-FIX RECORDER" in text, (
+            assert f"write-deferred-fixes --project ' + REPO + ' --gate {gate} --phase {phase}" in text, (
                 f"phase {phase}'s generated workflow has no deferred-fix "
                 f"recorder — its on_fail_error_msg still promises a file "
                 f"render_gate_loop never wires a writer for"
             )
-            assert ".methodology/deferred_fixes.md` with" in text
+            # the file is written by the CLI from recorded data, never composed by the agent
+            assert "DEFERRED-FIX RECORDER" not in text
 
     def test_runall_inlines_all_three_gates_deferred_fixes_writers(self):
         from scripts.workflowgen.spec_runall import generate_runall

@@ -232,12 +232,12 @@ DISPATCH_REGISTRY: list[tuple[str, str, str, str]] = [
      r"cleanup-r)$", "judgment", "text-token",
      "doc/artifact authoring steps; SAB/ACI/etc. verdicts come from "
      "follow-up carrier or CLI checks where they exist"),
-    (r"^deferred-fixes-g[234]$", "judgment", "text-token",
+    (r"^deferred-fixes-g[234]$", "carrier", "schema",
      "exhausted-retries deferred-fix recorder, shared by gates 2/3/4 via "
      "js_blocks.render_deferred_fixes_step (gate-qualified label so "
      "run-all.js's three inlined copies aren't indistinguishable in a "
-     "trace); same doc-authoring shape as the row above, no CLI-verified "
-     "verdict exists for 'did the recorder write a good file'"),
+     "trace); relays write-deferred-fixes' rc (RC_SCHEMA) — the file is "
+     "written by the CLI from last_block.json + gate_verify.jsonl, not by the agent"),
     # ── mixed: fixed command skeleton + fix-on-output loops ──
     (r"^(preflight|preflight-|preflight-a)$", "mixed", "text-token",
      "runs fixed command menu, fixes what run-phase reports; P3-8 use "

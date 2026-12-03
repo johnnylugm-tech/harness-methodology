@@ -338,6 +338,70 @@ def cmd_check_constraint_config(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_write_deferred_fixes(args: argparse.Namespace) -> int:
+    """Write .methodology/deferred_fixes.md for a gate that exhausted its rounds.
+
+    Every open `- [ ]` item comes from a record the framework wrote itself:
+    finalize-gate's block reasons for THIS gate (last_block.json) and
+    verify-gate's last checks for it (gate_verify.jsonl). A check that passed
+    is listed without a checkbox, because advance-phase treats every open item
+    as debt; one that was never measured stays open (no measurement is not a pass).
+    """
+    from datetime import date
+
+    project = Path(args.project).resolve()
+    meth = project / ".methodology"
+    gate = args.gate
+    block = None
+    try:
+        doc = json.loads((meth / "last_block.json").read_text(encoding="utf-8"))
+        if isinstance(doc, dict) and doc.get("gate") == gate and not doc.get("fr_id"):
+            block = doc
+    except (OSError, json.JSONDecodeError):
+        pass
+    checks: dict = {}
+    try:
+        rows = [json.loads(ln) for ln in (meth / "gate_verify.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+        mine = [r for r in rows if isinstance(r, dict) and r.get("gate") == gate]
+        checks = (mine[-1].get("checks") or {}) if mine else {}
+    except (OSError, json.JSONDecodeError):
+        pass
+
+    opened: list[str] = []
+    if block and block.get("reasons"):
+        for r in block["reasons"]:
+            items = "; ".join(str(i) for i in r.get("items") or [])
+            opened.append(f"- [ ] **{r.get('kind')}** — {r.get('headline')}"
+                          + (f" ({items})" if items else "") + f". Fix: {r.get('remediation')}")
+    else:
+        opened.append(f"- [ ] **gate{gate}-unrecorded** — Gate {gate} did not PASS and there are no recorded block "
+                      f"reasons for it (.methodology/last_block.json is missing or names another gate); "
+                      f"see .methodology/gate_verify.jsonl")
+    info: list[str] = []
+    for name, key, need in (("D4 spec-coverage", "spec_coverage_rc", f">= {args.d4_threshold}%"),
+                            ("CRG architecture", "crg_rc", "architecture score >= 80")):
+        rc = checks.get(key)
+        if rc is None:
+            opened.append(f"- [ ] **{name}** — not measured by verify-gate for Gate {gate} (required: {need})")
+        elif rc != 0:
+            opened.append(f"- [ ] **{name}** — verify-gate rc={rc} (required: {need})")
+        else:
+            info.append(f"- {name}: verify-gate rc=0 — passing ({need}), nothing to fix")
+
+    score = block.get("score") if block else None
+    lines = [f"# Gate {gate} — deferred fixes", "",
+             f"Date: {date.today().isoformat()} | Gate {gate} did not PASS in its rounds"
+             + (f" | last composite score: {score}" if score is not None else ""), "",
+             "## Open items", "", *opened, ""]
+    if info:
+        lines += ["## Informational (passing, no checkbox)", "", *info, ""]
+    lines += [f"Next step: Resolve every item → re-run Phase {args.phase} Gate {gate} → advance-phase", ""]
+    meth.mkdir(parents=True, exist_ok=True)
+    (meth / "deferred_fixes.md").write_text("\n".join(lines), encoding="utf-8")
+    print(f"[write-deferred-fixes] {len(opened)} open item(s) → .methodology/deferred_fixes.md")
+    return 0
+
+
 def register(sub) -> None:
     """Wire the gate/CI subcommands onto the main subparser action.
 
@@ -447,3 +511,14 @@ def register(sub) -> None:
                     dest="drift_threshold",
                     help="Maximum CRG structural drift vs the P4 baseline")
     vg.set_defaults(func=cmd_verify_gate)
+
+    wdf = sub.add_parser(
+        "write-deferred-fixes",
+        help="Write .methodology/deferred_fixes.md from the gate's recorded block reasons and verify checks",
+    )
+    wdf.add_argument("--project", default=".", help="Project root (default: .)")
+    wdf.add_argument("--gate", type=int, required=True, help="Gate number (2/3/4)")
+    wdf.add_argument("--phase", type=int, required=True, help="Phase being exited")
+    wdf.add_argument("--d4-threshold", type=float, required=True, dest="d4_threshold",
+                     help="Spec-coverage threshold for this gate (named in the D4 item)")
+    wdf.set_defaults(func=cmd_write_deferred_fixes)

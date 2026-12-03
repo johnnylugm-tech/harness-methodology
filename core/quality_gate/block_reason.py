@@ -448,3 +448,27 @@ def _result_level_reasons(gate_num: int, result: Any) -> list[BlockReason]:
             items=[f"composite={score_txt}"],
         ))
     return reasons
+
+
+def write_block_json(project: Any, *, gate_num: int, phase: int, fr_id: "str | None",
+                     result: Any, reasons: "list[BlockReason]") -> None:
+    """Persist a BLOCKED event's reasons as data, beside last_block.md.
+
+    last_block.md is for reading; this is for `write-deferred-fixes`, which
+    must not re-derive from prose which items are open (an agent recording
+    them wrote two passing checks as open on taskq-retry's Gate 3).
+    """
+    import json
+    from pathlib import Path
+
+    from core.utils.timefmt import utc_now_iso
+
+    doc = {
+        "gate": gate_num, "phase": phase, "fr_id": fr_id, "generated": utc_now_iso(),
+        "score": getattr(result, "score", None), "rounds": getattr(result, "rounds_used", None),
+        "reasons": [{"kind": r.kind, "headline": r.headline, "items": list(r.items),
+                     "remediation": r.remediation} for r in reasons],
+    }
+    out = Path(project) / ".methodology" / "last_block.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

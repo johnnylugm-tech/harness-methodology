@@ -30,7 +30,7 @@ from core.harness_config import get_timeout, get_value
 from core.phase_topology import EXIT_GATE_MAP
 from core.quality_gate import env_contract
 from core.quality_gate import gate1_evidence
-from core.quality_gate.block_reason import derive_block_reasons
+from core.quality_gate.block_reason import derive_block_reasons, write_block_json
 from core.quality_gate.quality_report_verify import verify_quality_report
 from core.degradation_ledger import record_degradation
 from cli.exit_codes import (
@@ -3325,6 +3325,7 @@ def _format_block_diagnostic(
         report_path = project / ".methodology" / "last_block.md"
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text("\n".join(report_lines), encoding="utf-8")
+        write_block_json(project, gate_num=gate_num, phase=phase, fr_id=fr_id, result=exc.result, reasons=reasons)
         lines.append(f"  Full report → {report_path}")
     except Exception as _write_exc:  # pylint: disable=broad-exception-caught
         print(f"[WARN] finalize-gate: could not write last_block.md: {_write_exc}", file=sys.stderr)
