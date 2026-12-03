@@ -84,6 +84,28 @@ def _git(root: Path, *args: str) -> "subprocess.CompletedProcess[str]":
     return run_isolated(["git", "-C", str(root), *args], timeout=30)
 
 
+def canonical_finding_file(root: "str | Path", raw: str) -> "str | None":
+    """A finding's file as the one project-root-relative path it names, or None.
+
+    Hunters are told the target's path but spell the finding's file their own
+    way: on taskq-retry 15 of 48 wrote `src/...` (relative to 03-development/)
+    and the rest `03-development/src/...`. A path that is a file is kept; any
+    other is matched by suffix against the files git sees, and only a single
+    match counts — an ambiguous or unknown path is not guessed.
+    """
+    root = Path(root)
+    raw = str(raw or "").strip().removeprefix("./")
+    if not raw:
+        return None
+    if (root / raw).is_file():
+        return raw
+    listed = _git(root, "ls-files", "-co", "--exclude-standard")
+    if listed.returncode != 0:
+        return None
+    matches = [p for p in listed.stdout.splitlines() if p.endswith("/" + raw)]
+    return matches[0] if len(matches) == 1 else None
+
+
 def _resolution_defects(root: Path, finding: dict, resolution: dict, *,
                         blocking: bool) -> list[str]:
     """Why a `resolved` claim is not evidence, measured against the repository.
@@ -116,7 +138,8 @@ def _resolution_defects(root: Path, finding: dict, resolution: dict, *,
         if _git(root, "merge-base", "--is-ancestor", sha, "HEAD").returncode != 0:
             return [f"fix_commit {sha} is not on HEAD's history — the delivered tree does not contain it"]
         changed = set(_git(root, "show", "--format=", "--name-only", sha).stdout.split())
-        if blocking and str(finding.get("file", "")) not in changed:
+        named = str(finding.get("file", ""))
+        if blocking and (canonical_finding_file(root, named) or named) not in changed:
             defects.append(f"fix_commit {sha[:12]} does not change {finding.get('file')}, the file the finding is in")
     if repro:
         from core.utils.project_layout import ProjectLayout

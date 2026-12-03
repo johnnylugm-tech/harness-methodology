@@ -406,6 +406,11 @@ def _write_report(project: Path, findings: list, lenses: str) -> int:
     from core.quality_gate.bug_hunt_verifier import REPORT_RELPATH, verify_bug_hunt_report
     from core.utils.subprocess_group import run_isolated
 
+    from core.quality_gate.bug_hunt_verifier import canonical_finding_file
+
+    # One coordinate system for every reader: the project-root-relative path, when it names one file.
+    findings = [{**f, "file": canonical_finding_file(project, str(f.get("file", ""))) or f.get("file")}
+                for f in findings]
     git_sha = run_isolated(["git", "rev-parse", "HEAD"], timeout=10, cwd=str(project)).stdout.strip()
     manifest = _load_manifest(project)
     confirmed = sum(1 for f in findings if f.get("confirmed") is True)
