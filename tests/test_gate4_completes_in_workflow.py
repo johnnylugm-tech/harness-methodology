@@ -279,7 +279,7 @@ def test_gate4_challengers_are_dispatched_by_the_workflow(name):
     text = (WORKFLOWS / name).read_text(encoding="utf-8")
     g4 = text[text.index("YOU ARE THE GATE-4 ORCHESTRATOR") - 4000:]
     assert "you have the Agent tool" not in g4
-    assert re.search(r"await parallel\(DA_DIMS\.map", text)
+    assert re.search(r"await __fanout\(\(\) => parallel\(DA_DIMS\.map", text)
     assert "'gate4-da-' + dim + '-r' + round" in text
     assert "schema: DA_CHALLENGE_SCHEMA" in text
     assert "JSON.stringify(daChallenges)" in text

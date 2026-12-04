@@ -2112,3 +2112,36 @@ test('round114: a change review that could not be bound stops the run', async ()
     { review_status: 'APPROVE', reason: 'consistent with the rest of the architecture document', citations: ['x:1'] }, 1))
   assert.equal(result.halt_step, 'change-review')
 })
+
+// The runtime caches agent() on (prompt, opts). The dispatch wrapper's bookkeeping preamble
+// carried the records buffered since the previous dispatch — inside pipeline()/parallel() that
+// depends on which agents finished first. Measured on taskq-retry: a resume served 79 of 185
+// cached results and re-ran the rest, because hunt-pair-record-1's preamble listed one record
+// in the first run and several on resume (cached calls return instantly).
+async function promptsUnderOrder(name, over, slowFirst) {
+  const base = huntResponder(over)
+  const rank = (l) => { const m = /^(?:hunt-(?:pair-record-)?(\d+)|gate4-da-([a-z_]+)-r)/.exec(l); return m ? (m[1] !== undefined ? +m[1] : m[2].length) : null }
+  const { events } = await runWorkflow(WF(name), (call, ev) => {
+    const r = rank(call.label)
+    const ms = r === null ? 0 : 1 + (slowFirst ? 30 - r : r)
+    return new Promise((res) => setTimeout(() => res(base(call, ev)), ms))
+  })
+  return new Map(events.agents.map((a) => [a.label, a.prompt]))
+}
+for (const [name, over] of [
+  ['phase4-testing.js', [{ match: /^hunt-\d+-(correctness|general)$/, respond: { findings: [huntFinding({ severity: 'medium' })] } }]],
+  ['phase6-quality.js', [{ match: /^phase-cursor/, respond: { current_phase: 6 } }, { match: /^gate4-precheck$/, respond: { pass: false, reason: 'not finalized' } }]],
+]) {
+  test(`${name}: every prompt is the same whichever concurrent agent finishes first`, async () => {
+    const a = await promptsUnderOrder(name, over, false)
+    const b = await promptsUnderOrder(name, over, true)
+    assert.deepEqual([...a.keys()].sort(), [...b.keys()].sort())
+    const differ = [...a.keys()].filter((k) => a.get(k) !== b.get(k))
+    assert.deepEqual(differ, [], 'prompt text depends on completion order')
+    const batches = [...a.values()].map((p) => (p.match(/--batch ("(?:[^"\\]|\\.)*")/) || [])[1]).filter(Boolean)
+    const roles = batches.flatMap((b) => JSON.parse(JSON.parse(b)).map((r) => r.role))
+    assert.equal(roles.length, new Set(roles).size, 'no record is flushed twice')
+    assert.ok(roles.length >= a.size - 1, `records were dropped: ${roles.length} of ${a.size}`)
+    assert.ok(batches.every((b) => JSON.parse(JSON.parse(b)).length <= 40), 'one flush carries at most 40 records')
+  })
+}

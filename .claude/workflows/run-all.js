@@ -135,8 +135,8 @@ function halt(step, shape) {
 
 // ── Round 26: workflow-substrate dispatch observability ────────────────────
 // Buffered because this sandbox has no filesystem, no shell and no clock; the
-// records ride along on the NEXT dispatch's prompt, so no agent reports its own
-// outcome and no extra dispatch is spent. See docs/OBSERVABILITY.md.
+// records ride along on the next top-level dispatch's prompt, so no agent reports
+// its own outcome and no extra dispatch is spent. See docs/OBSERVABILITY.md.
 const __dispatchLog = []
 
 // Round 79 站2: cache-buster key. The runtime caches agent() on (prompt, opts),
@@ -150,9 +150,16 @@ const __RUN_TAG = (args && typeof args === 'object'
   && typeof args.run_tag === 'string' && args.run_tag.trim())
   ? '[run ' + args.run_tag.trim().slice(0, 32) + '] ' : ''
 
+// agent() is cached on (prompt, opts): no flush inside a fan-out, where the buffer
+// depends on finish order (a measured resume re-ran 106 of 185). docs/OBSERVABILITY.md
+let __fanoutDepth = 0
+async function __fanout(run) { __fanoutDepth++; try { return await run() } finally { __fanoutDepth-- } }
+
 function __dispatchFlushPreamble() {
-  if (__dispatchLog.length === 0) return ''
-  const batch = JSON.stringify(__dispatchLog.splice(0, __dispatchLog.length))
+  if (__dispatchLog.length === 0 || __fanoutDepth > 0) return ''
+  const k = (r) => JSON.stringify(r)
+  __dispatchLog.sort((a, b) => (k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0))
+  const batch = JSON.stringify(__dispatchLog.splice(0, 40))
   return '[BOOKKEEPING — not part of your task]\n'
     + 'Run this once via Bash, then continue with the task below:\n'
     + '  ' + PY + ' ' + REPO + '/harness_cli.py log-dispatch --project ' + REPO
@@ -3465,7 +3472,7 @@ const huntJudge = async (res, p, i) => {
     const f = Object.assign({}, raw[j], { lens: p.lens, module: raw[j].module || p.name })
     if (p.kind === 'threat' && f.mitigation_effective === true) { out.push({ f: f, confirmed: false, refute: String(f.evidence || '') }); continue }
     const roles = ['refute', 'confirm']
-    const vs = await parallel(roles.map((role) => () => huntVerify(f, i, j, role, '')))
+    const vs = await __fanout(() => parallel(roles.map((role) => () => huntVerify(f, i, j, role, ''))))
     for (let k = 0; k < roles.length; k++) if (!vs[k]) vs[k] = await huntVerify(f, i, j, roles[k], '-retry')
     if (!vs[0] || !vs[1]) { out.push({ f: f, unjudged: true }); continue }
     const real = vs.filter((v) => v.is_real)
@@ -3499,7 +3506,7 @@ const huntKeep = async (rows, i) => {
   if (rows && !rows.some((r) => r.unjudged) && !(await huntSave(i, rows, '')) && !(await huntSave(i, rows, '-retry'))) huntUnsaved.push(i)
   return rows
 }
-const huntRows = await pipeline(huntTodo, (i) => huntHunt(huntPairs[i], i, ''), (res, i) => huntJudge(res, huntPairs[i], i), huntKeep)
+const huntRows = await __fanout(() => pipeline(huntTodo, (i) => huntHunt(huntPairs[i], i, ''), (res, i) => huntJudge(res, huntPairs[i], i), huntKeep))
 for (let k = 0; k < huntTodo.length; k++) {
   const i = huntTodo[k]
   if (huntRows[k] === null) huntRows[k] = await huntKeep(await huntJudge(await huntHunt(huntPairs[i], i, '-retry'), huntPairs[i], i), i)
@@ -3558,7 +3565,7 @@ if (huntPending.pending.length === 0) {
     const huntToJudge = huntPending.pending.filter((p) => p.needs_adjudication === true)
     for (let n = 0; n < huntToJudge.length; n++) {
       const p = huntToJudge[n]
-      const vs = await parallel(['a', 'b'].map((k) => () => huntAdjudicate(p, r, n, k)))
+      const vs = await __fanout(() => parallel(['a', 'b'].map((k) => () => huntAdjudicate(p, r, n, k))))
       if (!vs[0] || !vs[1]) return halt('bug-hunt', { error: 'an adjudicator returned nothing for ' + p.id, owner: 'infra' })
       const upheld = vs.every((v) => v.upheld === true && huntCited({ evidence: v.evidence, refutation_attempt: '' }))
       const entry = { id: p.id, verdict: upheld ? 'upheld' : 'rejected', evidence: vs.map((v) => String(v.evidence)) }
@@ -4315,7 +4322,7 @@ if (!gate4Pass) for (let round = 1; round <= 3; round++) {
     + 'Read the source and ' + REPO + '/.methodology/gate_evidence/ for this dim; write the strongest critique of its design and of how it is measured (>=120 chars, cite file:line you read). StructuredOutput: dim = "' + dim + '", challenge = the critique. READ ONLY — edit nothing, run no git/gate commands, never touch harness/.'
   const daOk = (dim, r) => !!(r && r.dim === dim && String(r.challenge || '').trim().length >= 120)
   const daAsk = async (dim, sfx) => await dispatch(daPrompt(dim), { label: 'gate4-da-' + dim + '-r' + round + sfx, phase: 'P6 · Gate 4', agentType: 'general-purpose', schema: DA_CHALLENGE_SCHEMA })
-  const daRaw = await parallel(DA_DIMS.map((dim) => () => daAsk(dim, '')))
+  const daRaw = await __fanout(() => parallel(DA_DIMS.map((dim) => () => daAsk(dim, ''))))
   for (let i = 0; i < DA_DIMS.length; i++) if (!daOk(DA_DIMS[i], daRaw[i])) daRaw[i] = await daAsk(DA_DIMS[i], '-retry')
   const daMissing = DA_DIMS.filter((dim, i) => !daOk(dim, daRaw[i]))
   if (daMissing.length) return halt('gate4-da', { error: 'Gate 4 round ' + round + ': no valid DA challenge for ' + daMissing.join(', ') + ' after a retry — challenger dispatch failure, not a quality result; relaunch', owner: 'infra' })

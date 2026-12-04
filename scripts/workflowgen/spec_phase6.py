@@ -97,7 +97,7 @@ _GATE4_DA_PRELUDE = (
     "    + 'Read the source and ' + REPO + '/.methodology/gate_evidence/ for this dim; write the strongest critique of its design and of how it is measured (>=120 chars, cite file:line you read). StructuredOutput: dim = \"' + dim + '\", challenge = the critique. READ ONLY — edit nothing, run no git/gate commands, never touch harness/.'\n"
     "  const daOk = (dim, r) => !!(r && r.dim === dim && String(r.challenge || '').trim().length >= 120)\n"
     "  const daAsk = async (dim, sfx) => await agent(daPrompt(dim), { label: 'gate4-da-' + dim + '-r' + round + sfx, phase: 'Gate 4', agentType: 'general-purpose', schema: DA_CHALLENGE_SCHEMA })\n"
-    "  const daRaw = await parallel(DA_DIMS.map((dim) => () => daAsk(dim, '')))\n"
+    "  const daRaw = await __fanout(() => parallel(DA_DIMS.map((dim) => () => daAsk(dim, ''))))\n"
     "  for (let i = 0; i < DA_DIMS.length; i++) if (!daOk(DA_DIMS[i], daRaw[i])) daRaw[i] = await daAsk(DA_DIMS[i], '-retry')\n"
     "  const daMissing = DA_DIMS.filter((dim, i) => !daOk(dim, daRaw[i]))\n"
     "  if (daMissing.length) return halt('gate4-da', { error: 'Gate 4 round ' + round + ': no valid DA challenge for ' + daMissing.join(', ') + ' after a retry — challenger dispatch failure, not a quality result; relaunch', owner: 'infra' })\n"

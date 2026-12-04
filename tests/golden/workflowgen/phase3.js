@@ -74,8 +74,8 @@ function halt(step, shape) {
 
 // ── Round 26: workflow-substrate dispatch observability ────────────────────
 // Buffered because this sandbox has no filesystem, no shell and no clock; the
-// records ride along on the NEXT dispatch's prompt, so no agent reports its own
-// outcome and no extra dispatch is spent. See docs/OBSERVABILITY.md.
+// records ride along on the next top-level dispatch's prompt, so no agent reports
+// its own outcome and no extra dispatch is spent. See docs/OBSERVABILITY.md.
 const __dispatchLog = []
 
 // Round 79 站2: cache-buster key. The runtime caches agent() on (prompt, opts),
@@ -89,9 +89,16 @@ const __RUN_TAG = (args && typeof args === 'object'
   && typeof args.run_tag === 'string' && args.run_tag.trim())
   ? '[run ' + args.run_tag.trim().slice(0, 32) + '] ' : ''
 
+// agent() is cached on (prompt, opts): no flush inside a fan-out, where the buffer
+// depends on finish order (a measured resume re-ran 106 of 185). docs/OBSERVABILITY.md
+let __fanoutDepth = 0
+async function __fanout(run) { __fanoutDepth++; try { return await run() } finally { __fanoutDepth-- } }
+
 function __dispatchFlushPreamble() {
-  if (__dispatchLog.length === 0) return ''
-  const batch = JSON.stringify(__dispatchLog.splice(0, __dispatchLog.length))
+  if (__dispatchLog.length === 0 || __fanoutDepth > 0) return ''
+  const k = (r) => JSON.stringify(r)
+  __dispatchLog.sort((a, b) => (k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0))
+  const batch = JSON.stringify(__dispatchLog.splice(0, 40))
   return '[BOOKKEEPING — not part of your task]\n'
     + 'Run this once via Bash, then continue with the task below:\n'
     + '  ' + PY + ' ' + REPO + '/harness_cli.py log-dispatch --project ' + REPO

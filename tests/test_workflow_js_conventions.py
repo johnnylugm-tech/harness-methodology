@@ -386,6 +386,22 @@ def test_the_wrapper_is_declared_exactly_once(filename):
 
 
 @pytest.mark.parametrize("filename", GENERATED_FILES)
+def test_every_fanout_holds_back_the_bookkeeping(filename):
+    """Every parallel()/pipeline() runs inside `__fanout(`.
+
+    The runtime caches agent() on (prompt, opts). Inside a fan-out, the records
+    buffered since the previous dispatch depend on which agent finished first, so
+    a preamble flushed there made the prompt — and its cache key — timing-dependent
+    (measured: a taskq-retry resume re-ran 106 of 185 cached calls). `__fanout`
+    keeps the flush out of concurrent dispatches.
+    """
+    text = _read(filename)
+    calls = re.findall(r"(.{0,24})\b(parallel|pipeline)\(", text)
+    bare = [pre + fn for pre, fn in calls if "__fanout(() => " not in pre]
+    assert not bare, f"{filename}: fan-out outside __fanout: {bare}"
+
+
+@pytest.mark.parametrize("filename", GENERATED_FILES)
 def test_the_preamble_does_not_suppress_the_agent(filename):
     """The bookkeeping preamble rides on a prompt whose reply matters.
 

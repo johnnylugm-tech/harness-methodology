@@ -658,6 +658,15 @@ the cost model, not the observation.
 - **The final dispatch of a run is never flushed** — nothing follows it to carry
   the record. The phase-level `run_phase` trajectory spans remain the crash-safe
   floor.
+- **A prompt never depends on timing.** The runtime caches `agent()` on
+  (prompt, opts). Inside `parallel()`/`pipeline()` the buffer holds whichever
+  agents finished first, so a preamble flushed there gave the same call a
+  different prompt on resume, where cached calls return instantly (measured:
+  taskq-retry, a resume re-ran 106 of 185 cached calls from the first
+  `hunt-pair-record-*`). Every fan-out runs inside `__fanout()`, which holds the
+  flush back; the next top-level dispatch carries the records, sorted, at most
+  40 per preamble. Records from a fan-out at the very end of a run wait like the
+  final dispatch's.
 
 Guards: `tests/test_workflow_js_conventions.py` fails on a raw `await agent(`
 beyond the wrapper's own call, on a wrapper declared more than once, and on a

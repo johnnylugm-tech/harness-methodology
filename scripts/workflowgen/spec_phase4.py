@@ -223,7 +223,7 @@ const huntJudge = async (res, p, i) => {
     const f = Object.assign({}, raw[j], { lens: p.lens, module: raw[j].module || p.name })
     if (p.kind === 'threat' && f.mitigation_effective === true) { out.push({ f: f, confirmed: false, refute: String(f.evidence || '') }); continue }
     const roles = ['refute', 'confirm']
-    const vs = await parallel(roles.map((role) => () => huntVerify(f, i, j, role, '')))
+    const vs = await __fanout(() => parallel(roles.map((role) => () => huntVerify(f, i, j, role, ''))))
     for (let k = 0; k < roles.length; k++) if (!vs[k]) vs[k] = await huntVerify(f, i, j, roles[k], '-retry')
     if (!vs[0] || !vs[1]) { out.push({ f: f, unjudged: true }); continue }
     const real = vs.filter((v) => v.is_real)
@@ -259,7 +259,7 @@ const huntKeep = async (rows, i) => {
   if (rows && !rows.some((r) => r.unjudged) && !(await huntSave(i, rows, '')) && !(await huntSave(i, rows, '-retry'))) huntUnsaved.push(i)
   return rows
 }
-const huntRows = await pipeline(huntTodo, (i) => huntHunt(huntPairs[i], i, ''), (res, i) => huntJudge(res, huntPairs[i], i), huntKeep)
+const huntRows = await __fanout(() => pipeline(huntTodo, (i) => huntHunt(huntPairs[i], i, ''), (res, i) => huntJudge(res, huntPairs[i], i), huntKeep))
 for (let k = 0; k < huntTodo.length; k++) {
   const i = huntTodo[k]
   if (huntRows[k] === null) huntRows[k] = await huntKeep(await huntJudge(await huntHunt(huntPairs[i], i, '-retry'), huntPairs[i], i), i)
@@ -323,7 +323,7 @@ if (huntPending.pending.length === 0) {
     const huntToJudge = huntPending.pending.filter((p) => p.needs_adjudication === true)
     for (let n = 0; n < huntToJudge.length; n++) {
       const p = huntToJudge[n]
-      const vs = await parallel(['a', 'b'].map((k) => () => huntAdjudicate(p, r, n, k)))
+      const vs = await __fanout(() => parallel(['a', 'b'].map((k) => () => huntAdjudicate(p, r, n, k))))
       if (!vs[0] || !vs[1]) return halt('bug-hunt', { error: 'an adjudicator returned nothing for ' + p.id, owner: 'infra' })
       const upheld = vs.every((v) => v.upheld === true && huntCited({ evidence: v.evidence, refutation_attempt: '' }))
       const entry = { id: p.id, verdict: upheld ? 'upheld' : 'rejected', evidence: vs.map((v) => String(v.evidence)) }
