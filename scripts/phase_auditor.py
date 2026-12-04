@@ -989,7 +989,7 @@ class PhaseAuditor:
         content = self._content(["04-testing/TEST_PLAN.md"])
         if not content:
             return
-        tc_count = len(re.findall(r"TC-\d+", content))
+        tc_count = len(set(re.findall(r"\bTC-[A-Z]*\d+(?:-[A-Za-z0-9]+)*\b", content)))
         if tc_count >= 3:
             self.result.add(Finding(
                 check_id="C5",

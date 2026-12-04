@@ -6949,3 +6949,11 @@
 - test: tests/test_workflow_sim.py::test_sim_testbed_passes
   bug: "round118-7 sims: 站6 split rows by outcome and assumed the declared test is right — a writer's own skip or wrong assertion reached nobody allowed to edit it, a test first written in round 2 got one resolver round, and the resolver was told it could edit an existing test asserting the opposite of the row (FR tests included). Every row is now written first; then each of two rounds runs a test-only reviewer and the resolver, which may not edit any declared test"
   fixed_in: "Round 118 站7"
+
+- test: tests/test_phase_auditor_test_plan_tc_grammar.py::test_canonical_tc_ids_are_counted
+  bug: "C5 counted TEST_PLAN test cases with `TC-\\d+`, which never matches the framework's own canonical tc_id (`TC-FR01-01`, `TC-N09-01`): 231 cases read as 0 and P4 advance was blocked; corpus projects passed only by adding `TC-1/2/3` alias rows"
+  fixed_in: "C5 reads the canonical tc_id grammar"
+
+- test: tests/test_phase_auditor_test_plan_tc_grammar.py::test_one_case_mentioned_many_times_is_one_case
+  bug: "C5 counted TC mentions, not test cases: one ID repeated three times passed the minimum of 3"
+  fixed_in: "C5 reads the canonical tc_id grammar"
