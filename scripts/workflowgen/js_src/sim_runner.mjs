@@ -182,6 +182,8 @@ export function makeHappyResponder(overrides = []) {
     if (schema && typeof schema === 'object' && schema.properties) {
       const req = Array.isArray(schema.required) ? schema.required : []
       const has = (k) => k in schema.properties
+      // hunt-gate-done: a fresh sim has not finalized Gate 3, so the hunt runs.
+      if (has('pass') && call.label === 'hunt-gate-done') return { pass: false, reason: '{"qc": false, "last_gate": 2}' }
       if (has('pass') && has('reason')) {
         // VERDICT_SCHEMA family. reason carries the deterministic marker
         // strings some call sites startsWith()/regex on; the happy default

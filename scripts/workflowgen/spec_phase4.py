@@ -351,6 +351,20 @@ __HUNT_ADJ_GUARD__      const upheld = vs.every((v) => v.upheld === true && hunt
 '''
 
 
+# The hunt feeds one consumer, Gate 3's adversarial_review. Once Gate 3 is finalized (the predicate
+# its own pre-flight skips on), a re-hunt can only change code the gate will not re-score. Measured on
+# taskq-retry: Gate 3 had passed when a usage limit stopped Advance, and the next launch re-entered
+# the hunt because a Gate 3 round's own commit had touched a hunted file.
+_BUG_HUNT_GUARD = (
+    "const huntGateDone = await agent(\n"
+    "  'Run EXACTLY this via the Bash tool:\\n`' + " + B.gate_finalized_cmd(3) + " + '; echo RC=$?`\\n'\n"
+    "  + 'Report via the StructuredOutput tool: pass = true ONLY if the line starts with `{\"qc\": true`; reason = that line.',\n"
+    "  { label: 'hunt-gate-done', phase: 'Bug Hunt', agentType: 'general-purpose', schema: VERDICT_SCHEMA })\n"
+    "if (huntGateDone && huntGateDone.pass === true) log('Bug hunt skipped: Gate 3 is finalized (last_gate >= 3), the only gate it feeds')\n"
+    "else {\n"
+)
+
+
 _NO_REPLY = "bug-hunt agent(s) gave no reply after a retry (session/rate limit or terminal API error). Judged pairs are checkpointed; relaunch after the quota resets."
 
 
@@ -360,7 +374,7 @@ def _render_bug_hunt() -> str:
     )).replace("__HUNT_ADJ_GUARD__", S.render_session_block_guard(
         "huntAdjHeard", "bug-hunt", 4, payload="object", indent="      ", message="an adjudicator for ' + p.id + ' gave no reply (session/rate limit or terminal API error); relaunch after the quota resets.",
     ))
-    return B.render_phase_header("Bug Hunt") + body
+    return B.render_phase_header("Bug Hunt") + _BUG_HUNT_GUARD + body + "}\n"
 
 
 # The D4 spec-coverage floor for this phase. It is NOT a gate dimension —

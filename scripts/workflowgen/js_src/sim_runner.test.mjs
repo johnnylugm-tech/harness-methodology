@@ -2135,6 +2135,27 @@ test('an adjudicator that never replies is a session-limit block', async () => {
   assert.equal(result.step, 'bug-hunt')
 })
 
+// The hunt feeds exactly one consumer, Gate 3's adversarial_review. Measured on taskq-retry: Gate 3
+// had PASSED (last_gate 3) when a usage limit stopped Advance; the next launch re-entered the hunt
+// because a Gate 3 round's own commit had touched a hunted file.
+for (const name of ['phase4-testing.js', 'run-all.js']) {
+  test(`${name}: once Gate 3 is finalized the hunt and its resolver are not dispatched`, async () => {
+    const { events } = await runWorkflow(WF(name), huntResponder([{ match: /^hunt-gate-done$/, respond: { pass: true, reason: '{"qc": true, "last_gate": 3}' } }]))
+    const ls = huntLabels(events)
+    assert.deepEqual(ls.filter((l) => /^hunt/.test(l)), ['hunt-gate-done'])
+    const done = events.agents.find((a) => a.label === 'hunt-gate-done')
+    assert.match(done.prompt, /last_gate/)
+    assert.ok(ls.indexOf('hunt-gate-done') < ls.indexOf('gate3-precheck'))
+  })
+
+  test(`${name}: a Gate 3 that is not finalized, or a check that never replied, still hunts`, async () => {
+    for (const respond of [{ pass: false, reason: '{"qc": false, "last_gate": 2}' }, null]) {
+      const { events } = await runWorkflow(WF(name), huntResponder([{ match: /^hunt-gate-done$/, respond }]))
+      assert.ok(huntLabels(events).includes('hunt-scout'), JSON.stringify(respond))
+    }
+  })
+}
+
 // The runtime caches agent() on (prompt, opts). The dispatch wrapper's bookkeeping preamble
 // carried the records buffered since the previous dispatch — inside pipeline()/parallel() that
 // depends on which agents finished first. Measured on taskq-retry: a resume served 79 of 185

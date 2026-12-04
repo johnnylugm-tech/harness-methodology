@@ -902,6 +902,12 @@ if (!(coverageReport && coverageReport.pass === true)) {
 // ══════════════════════════════════════════════════════════════════════════
 
 phase('Bug Hunt')
+const huntGateDone = await dispatch(
+  'Run EXACTLY this via the Bash tool:\n`' + `${PY} -c "import json; lg=json.load(open('${REPO}/.methodology/state.json')).get('last_gate'); print(json.dumps({'qc': isinstance(lg,int) and lg >= 3, 'last_gate': lg}))"` + '; echo RC=$?`\n'
+  + 'Report via the StructuredOutput tool: pass = true ONLY if the line starts with `{"qc": true`; reason = that line.',
+  { label: 'hunt-gate-done', phase: 'Bug Hunt', agentType: 'general-purpose', schema: VERDICT_SCHEMA })
+if (huntGateDone && huntGateDone.pass === true) log('Bug hunt skipped: Gate 3 is finalized (last_gate >= 3), the only gate it feeds')
+else {
 log('Adversarial bug hunt (hunt_bugs.md): targets → scout → hunters → refute+confirm → record → resolve')
 // A workflow agent() child has no Agent tool, so one agent told to "spawn hunters" hunted and
 // verified alone (measured: 0 sub-agents in a real P4). The fan-out lives here instead.
@@ -1107,6 +1113,7 @@ if (huntPending.pending.length === 0) {
   if (huntAsk.length) {
     return halt('bug-hunt', { error: huntAsk.length + ' confirmed critical/high bug-hunt finding(s) still block Gate 3 after two resolver rounds: ' + huntAsk.map((p) => p.id + ' (' + p.status + ')').join(', '), owner: 'project' })
   }
+}
 }
 
 

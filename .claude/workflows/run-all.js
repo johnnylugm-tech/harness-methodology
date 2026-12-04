@@ -3407,6 +3407,12 @@ if (!(coverageReport && coverageReport.pass === true)) {
 
 
 phase('P4 · Bug Hunt')
+const huntGateDone = await dispatch(
+  'Run EXACTLY this via the Bash tool:\n`' + `${PY} -c "import json; lg=json.load(open('${REPO}/.methodology/state.json')).get('last_gate'); print(json.dumps({'qc': isinstance(lg,int) and lg >= 3, 'last_gate': lg}))"` + '; echo RC=$?`\n'
+  + 'Report via the StructuredOutput tool: pass = true ONLY if the line starts with `{"qc": true`; reason = that line.',
+  { label: 'hunt-gate-done', phase: 'P4 · Bug Hunt', agentType: 'general-purpose', schema: VERDICT_SCHEMA })
+if (huntGateDone && huntGateDone.pass === true) log('Bug hunt skipped: Gate 3 is finalized (last_gate >= 3), the only gate it feeds')
+else {
 log('Adversarial bug hunt (hunt_bugs.md): targets → scout → hunters → refute+confirm → record → resolve')
 const HUNT_LENSES = {"correctness": "Business logic errors, boundary conditions, null/empty handling, off-by-one, type mismatches, incorrect assumptions about input data.", "concurrency": "Race conditions, thread safety, async/await issues, shared mutable state, lock ordering, ordering of side effects, lifecycle of long-lived objects across awaits.", "resilience": "Error handling gaps, missing timeouts, broken fallbacks, resource leaks (files/sockets/connections/child procs), partial-failure handling, error swallowing, NFR compliance for degraded modes.", "general": "Any concrete, reachable bug — wrong return type, broken validation, dead branch, leaked resource, missing rollback, incorrect status code, log/PII leak, input size limit (DoS), wrong default. Skip stylistic nits and hypotheticals."}
 const htRc = await dispatch(
@@ -3595,6 +3601,7 @@ if (huntPending.pending.length === 0) {
   if (huntAsk.length) {
     return halt('bug-hunt', { error: huntAsk.length + ' confirmed critical/high bug-hunt finding(s) still block Gate 3 after two resolver rounds: ' + huntAsk.map((p) => p.id + ' (' + p.status + ')').join(', '), owner: 'project' })
   }
+}
 }
 
 

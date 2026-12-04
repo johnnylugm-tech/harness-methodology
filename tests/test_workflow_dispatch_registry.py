@@ -194,6 +194,9 @@ DISPATCH_REGISTRY: list[tuple[str, str, str, str]] = [
      "hunt_bugs.md hunters (HUNT_RESULT / THREAT_HUNT_SCHEMA) and the refute + "
      "confirm verifiers per finding (VERIFY_SCHEMA); the strict confirmation "
      "rule is applied in JS, never by an agent judging its own finding"),
+    (r"^hunt-gate-done$", "carrier", "schema",
+     "state.json last_gate >= 3 transcribed (VERDICT_SCHEMA), the gate3-precheck "
+     "predicate; pass skips the hunt, which only feeds Gate 3; null still hunts"),
     (r"^hunt-current$", "carrier", "schema",
      "bug-hunt-current rc transcribed into RC_SCHEMA; rc 0 (every hunted file "
      "unchanged or changed only by the report's fix commits) skips the hunt"),

@@ -1542,6 +1542,17 @@ def render_deferred_fixes_step(*, gate_num: int, phase: int, d4_threshold: float
     )
 
 
+def gate_finalized_cmd(gate_num: int) -> str:
+    """JS template literal of the command that proves Gate N is finalized.
+
+    Prints `{"qc": true, ...}` iff state.json `last_gate >= gate_num`, which only
+    finalize-gate writes, after Phase Truth passes (see render_gate_loop). The gate
+    loop's pre-flight and P4's bug hunt (which only feeds Gate 3) both skip on it.
+    """
+    return ("`${PY} -c \"import json; lg=json.load(open('${REPO}/.methodology/state.json')).get('last_gate'); "
+            f"print(json.dumps({{'qc': isinstance(lg,int) and lg >= {gate_num}, 'last_gate': lg}}))\"`")
+
+
 def render_gate_loop(
     *,
     gate_num: int,
@@ -1641,7 +1652,7 @@ def render_gate_loop(
         f"// Gate {gate_num} pre-flight GUARD: only state.json.last_gate >= {gate_num} proves this gate was\n"
         f"// truly finalized (SSI dims passed AND Phase Truth passed) — see harness_cli.py finalize-gate.\n"
         f"{{\n"
-        f"  const _precheckCmd = `${{PY}} -c \"import json; lg=json.load(open('${{REPO}}/.methodology/state.json')).get('last_gate'); print(json.dumps({{'qc': isinstance(lg,int) and lg >= {gate_num}, 'last_gate': lg}}))\"`\n"
+        f"  const _precheckCmd = {gate_finalized_cmd(gate_num)}\n"
         f"  try {{\n"
         f"    const _preVerdict = await agent(\n"
         f"      'Run EXACTLY this command via the Bash tool:\\n`' + _precheckCmd + '; echo RC=$?`\\n'\n"
