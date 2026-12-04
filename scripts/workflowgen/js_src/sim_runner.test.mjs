@@ -1704,13 +1704,16 @@ test('a threat whose mitigation fails goes through adversarial verify; an effect
   assert.ok(huntLabels(bad.events).includes(`hunt-${ti}-0-refute`) && huntLabels(bad.events).includes(`hunt-${ti}-0-confirm`))
 })
 
-test('a hunter that fails once is retried; failing twice halts as infra before anything is recorded', async () => {
+// agent() returns null only when the runtime gave up on the call (a usage limit, a terminal API
+// error, a skip) — measured: 60 such nulls on taskq-retry's weekly limit were recorded as an infra
+// halt. A no-reply is a session-limit block, the shape every other run-all step returns for null.
+test('a hunter that fails once is retried; failing twice is a session-limit block before anything is recorded', async () => {
   const once = await runWorkflow(WF('phase4-testing.js'), huntResponder([{ match: /^hunt-\d+-general$/, respond: null }]))
   assert.ok(huntLabels(once.events).some((l) => /^hunt-\d+-general-retry$/.test(l)))
   const twice = await runWorkflow(WF('phase4-testing.js'), huntResponder([{ match: /^hunt-\d+-general(-retry)?$/, respond: null }]))
-  assert.equal(twice.result.halt_step, 'bug-hunt')
-  assert.equal(twice.result.owner, 'infra')
-  assert.match(twice.result.error, /general:src\/app\.py/)
+  assert.equal(twice.result.session_limit_blocked, true)
+  assert.equal(twice.result.step, 'bug-hunt')
+  assert.match(twice.result.message, /no reply/)
   assert.ok(!huntLabels(twice.events).includes('hunt-record-assemble'))
   const gi = huntLabels(twice.events).find((l) => /^hunt-\d+-general$/.test(l)).split('-')[1]
   assert.ok(!huntLabels(twice.events).some((l) => l.startsWith(`hunt-pair-record-${gi}`)), 'the silent pair is not checkpointed')
@@ -1733,14 +1736,13 @@ test('a verifier that returns nothing once is re-dispatched, and its verdict is 
   assert.equal(f.confirmed, true)
 })
 
-test('a finding no verifier judged halts as infra; it is never recorded as refuted', async () => {
+test('a finding no verifier judged is a session-limit block; it is never recorded as refuted', async () => {
   const { result, events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
     { match: /^hunt-\d+-correctness$/, respond: { findings: [huntFinding()] } },
     { match: /-(refute|confirm)(-retry)?$/, respond: null },
   ]))
-  assert.equal(result.halt_step, 'bug-hunt')
-  assert.equal(result.owner, 'infra')
-  assert.match(result.error, /no verdict/)
+  assert.equal(result.session_limit_blocked, true)
+  assert.equal(result.step, 'bug-hunt')
   assert.ok(!huntLabels(events).includes('hunt-record-assemble'))
   const ci = huntLabels(events).find((l) => /^hunt-\d+-correctness$/.test(l)).split('-')[1]
   assert.ok(!huntLabels(events).some((l) => l.startsWith(`hunt-pair-record-${ci}`)), 'an unjudged pair is never checkpointed')
@@ -2111,6 +2113,26 @@ test('round114: a change review that could not be bound stops the run', async ()
   const { result } = await runWorkflow(WF('phase3-implementation.js'), p3WithChange(
     { review_status: 'APPROVE', reason: 'consistent with the rest of the architecture document', citations: ['x:1'] }, 1))
   assert.equal(result.halt_step, 'change-review')
+})
+
+test('a checkpoint agent that never replies is a session-limit block; one that replies rc!=0 stays infra', async () => {
+  const silent = await runWorkflow(WF('phase4-testing.js'), huntResponder([{ match: /^hunt-pair-record-/, respond: null }]))
+  assert.equal(silent.result.session_limit_blocked, true)
+  assert.equal(silent.result.step, 'bug-hunt')
+  const failed = await runWorkflow(WF('phase4-testing.js'), huntResponder([{ match: /^hunt-pair-record-/, respond: { rc: 1, findings: 0, confirmed: 0 } }]))
+  assert.equal(failed.result.halt_step, 'bug-hunt')
+  assert.equal(failed.result.owner, 'infra')
+  assert.match(failed.result.error, /not checkpointed/)
+})
+
+test('an adjudicator that never replies is a session-limit block', async () => {
+  const { result } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
+    ...huntConfirmedHigh,
+    { match: /^hunt-pending-1a$/, respond: pendingReply([pendingRow({ status: 'refuted', needs_adjudication: true, refute_evidence: 'guard at src/x.py:3' })]) },
+    { match: /^hunt-adj-1-0-[ab]$/, respond: null },
+  ]))
+  assert.equal(result.session_limit_blocked, true)
+  assert.equal(result.step, 'bug-hunt')
 })
 
 // The runtime caches agent() on (prompt, opts). The dispatch wrapper's bookkeeping preamble

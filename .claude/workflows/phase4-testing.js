@@ -1003,12 +1003,17 @@ const huntSave = async (i, rows, sfx) => {
     + 'Report via the StructuredOutput tool: rc from the RC= line; findings and confirmed from its PAIR line.\n'
     + chunks.map((c, k) => REPO + '/.sessi-work/bug_hunt/pairs/' + key + '.part-' + (k + 1) + '.json\n<<<JSON\n' + JSON.stringify({ findings: c }) + '\nJSON>>>').join('\n'),
     { label: 'hunt-pair-record-' + i + sfx, phase: 'Bug Hunt', agentType: 'general-purpose', schema: HUNT_RECORD_SCHEMA })
-  return !!(r && r.rc === 0 && r.findings === saved.length && r.confirmed === saved.filter((f) => f.confirmed).length)
+  if (!r) return null
+  return !!(r.rc === 0 && r.findings === saved.length && r.confirmed === saved.filter((f) => f.confirmed).length)
 }
 // An unjudged row is never checkpointed: the pair is hunted again next launch (Round 115 站1).
-const huntUnsaved = []
+const huntUnsaved = [], huntSilent = []
 const huntKeep = async (rows, i) => {
-  if (rows && !rows.some((r) => r.unjudged) && !(await huntSave(i, rows, '')) && !(await huntSave(i, rows, '-retry'))) huntUnsaved.push(i)
+  if (rows && !rows.some((r) => r.unjudged) && (await huntSave(i, rows, '')) !== true) {
+    const again = await huntSave(i, rows, '-retry')
+    if (again === null) huntSilent.push(i)
+    else if (!again) huntUnsaved.push(i)
+  }
   return rows
 }
 const huntRows = await __fanout(() => pipeline(huntTodo, (i) => huntHunt(huntPairs[i], i, ''), (res, i) => huntJudge(res, huntPairs[i], i), huntKeep))
@@ -1016,10 +1021,14 @@ for (let k = 0; k < huntTodo.length; k++) {
   const i = huntTodo[k]
   if (huntRows[k] === null) huntRows[k] = await huntKeep(await huntJudge(await huntHunt(huntPairs[i], i, '-retry'), huntPairs[i], i), i)
 }
-const huntMissing = huntTodo.filter((i, k) => huntRows[k] === null).map((i) => huntPairs[i].lens + ':' + huntPairs[i].path)
-if (huntMissing.length) return halt('bug-hunt', { error: huntMissing.length + ' hunter(s) returned nothing after a retry — the hunt did not cover ' + huntMissing.slice(0, 5).join(', '), owner: 'infra' })
-const huntUnjudged = huntRows.flat().filter((r) => r.unjudged).map((r) => r.f.lens + ':' + r.f.file + ':' + r.f.line_start)
-if (huntUnjudged.length) return halt('bug-hunt', { error: huntUnjudged.length + ' finding(s) got no verdict from a verifier after a retry — ' + huntUnjudged.slice(0, 5).join(', '), owner: 'infra' })
+// agent() returns null only when the runtime gave up on the call (usage limit, terminal API error):
+// a no-reply is a session-limit block like everywhere else in run-all; a wrong reply stays infra.
+const huntSilentN = huntRows.filter((r) => r === null).length + huntRows.flat().filter((r) => r && r.unjudged).length + huntSilent.length
+const huntHeard = huntSilentN ? null : huntRows
+if (huntHeard === null || huntHeard === undefined || typeof huntHeard !== 'object') {
+  log('  bug-hunt agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+  return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: '' + huntSilentN + ' bug-hunt agent(s) gave no reply after a retry (session/rate limit or terminal API error). Judged pairs are checkpointed; relaunch after the quota resets.' }
+}
 if (huntUnsaved.length) return halt('bug-hunt', { error: huntUnsaved.length + ' judged pair(s) were not checkpointed as dispatched — ' + huntUnsaved.slice(0, 5).map((i) => huntPairs[i].lens + ':' + huntPairs[i].path).join(', '), owner: 'infra' })
 const huntNew = huntRows.flat()
 const huntPrior = huntDone.filter((q) => q.done === true)
@@ -1076,7 +1085,11 @@ if (huntPending.pending.length === 0) {
     for (let n = 0; n < huntToJudge.length; n++) {
       const p = huntToJudge[n]
       const vs = await __fanout(() => parallel(['a', 'b'].map((k) => () => huntAdjudicate(p, r, n, k))))
-      if (!vs[0] || !vs[1]) return halt('bug-hunt', { error: 'an adjudicator returned nothing for ' + p.id, owner: 'infra' })
+      const huntAdjHeard = vs[0] && vs[1] ? vs : null
+      if (huntAdjHeard === null || huntAdjHeard === undefined || typeof huntAdjHeard !== 'object') {
+        log('  bug-hunt agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+        return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: 'an adjudicator for ' + p.id + ' gave no reply (session/rate limit or terminal API error); relaunch after the quota resets.' }
+      }
       const upheld = vs.every((v) => v.upheld === true && huntCited({ evidence: v.evidence, refutation_attempt: '' }))
       const entry = { id: p.id, verdict: upheld ? 'upheld' : 'rejected', evidence: vs.map((v) => String(v.evidence)) }
       const rec = await dispatch(
