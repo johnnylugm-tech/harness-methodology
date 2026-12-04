@@ -335,7 +335,7 @@ def _distribution_name(tool_id: str) -> "str | None":
     """The pip distribution that provides *tool_id*, from the install SSOT.
 
     `package_for_tool` answers for anything the framework installs by name
-    (`scancode-toolkit==32.4.1` → `scancode-toolkit`). Everything else comes
+    (`scancode-toolkit==33.0.0` → `scancode-toolkit`). Everything else comes
     from requirements.txt, where the distribution is named as the tool is
     (`mutmut`). Returns None when neither knows — a name this file must not
     guess at.

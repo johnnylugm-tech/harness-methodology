@@ -1380,7 +1380,7 @@ def test_issue_26_gate_check_hard_deps_and_mutmut_probe():
 
     workflow_content = _harness_workflow_template()
     assert "import-linter==2.5.2" in workflow_content
-    assert "scancode-toolkit==32.4.1" in workflow_content
+    assert "scancode-toolkit==33.0.0" in workflow_content
     assert "code-review-graph==2.3.6" in workflow_content
     assert "gitleaks" in workflow_content
 

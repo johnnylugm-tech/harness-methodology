@@ -133,7 +133,7 @@ EXTENDED_TOOLS = {
     # LOW priority
     "scancode": (
         "scancode --version",
-        "pip install scancode-toolkit==32.4.1",
+        "pip install scancode-toolkit==33.0.0",
         "License scanning",
     ),
     "syft": ("syft --version", "brew install syft", "SBOM generation"),

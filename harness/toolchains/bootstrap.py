@@ -100,7 +100,7 @@ RUNTIME_IMPORTS: tuple[str, ...] = ("yaml", "jsonschema")
 # requirements.txt — nowhere else.
 PINS: dict[str, str] = {
     "import-linter": "2.5.2",
-    "scancode-toolkit": "32.4.1",
+    "scancode-toolkit": "33.0.0",
     "code-review-graph": "2.3.6",
     # Isolated (see _ISOLATED_PACKAGE): it is NOT in requirements.txt any more.
     "semgrep": "1.165.0",
