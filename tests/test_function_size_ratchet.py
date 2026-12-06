@@ -294,7 +294,7 @@ _CEILINGS: dict[str, int] = {
     # templates/.gitleaks.toml the same way [2/11] delivers the CI workflow —
     # except never overwritten: three corpus projects already hand-author
     # this file with their own allowlist entries.
-    "cli/project_cmds.py::cmd_init_project": 436,  # 2026-10-06: 434 -> 436 — Round 114 站2: the shim it writes has one import per line (the framework-written file must pass the project's lint). # 2026-09-05: 432 -> 434 — Round 96 站1. Net +2: the `--gitleaks-only` early return (+14) minus the gitleaks write moving into `_write_gitleaks_config` (-12), so the repair path and the install path are one implementation.
+    "cli/project_cmds.py::cmd_init_project": 422,  # 2026-12-06: 436 -> 422 — step [2]'s body moved into `_write_ci_workflow` (shared with the `--ci-only` early return) and the dead `ci_only` hooks branch went. # 2026-10-06: 434 -> 436 — Round 114 站2: the shim it writes has one import per line (the framework-written file must pass the project's lint). # 2026-09-05: 432 -> 434 — Round 96 站1. Net +2: the `--gitleaks-only` early return (+14) minus the gitleaks write moving into `_write_gitleaks_config` (-12), so the repair path and the install path are one implementation.
     # 369 at Round 98 站4, from 322: +47 for SEC-R9 — every `verified_by` name
     # declared in SAD.md §6 must be a case in TEST_SPEC.md, from phase 3, the
     # same phase rule R1-R7 use. 12 lines are the check; the other 35 record

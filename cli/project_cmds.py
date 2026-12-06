@@ -33,6 +33,34 @@ from scripts.file_loader import RELAY_MAX_BYTES as _RELAY_MAX_BYTES
 from harness import tool_checks
 
 
+def _write_ci_workflow(project: Path, *, overwrite: bool) -> bool:
+    """Deploy the framework's CI workflow. True unless it could not be written.
+
+    Shared by init-project's step [2] and `--ci-only`, the repair doctor
+    names for a drifted copy, so the repair and the install are one
+    implementation.
+    """
+    workflow_path = deployed_ci_path(project)
+    workflow_path.parent.mkdir(parents=True, exist_ok=True)
+    if workflow_path.exists() and not overwrite:
+        # An existing copy may be an older template. Round 40: say so here
+        # rather than only in doctor — this is the moment someone is looking.
+        drift = ci_template_drift(project)
+        print(f"   SKIP: {workflow_path} already exists (use --overwrite to overwrite)")
+        if drift:
+            print("   WARN: the existing copy is not the template this harness ships")
+        return True
+    try:
+        workflow_path.write_text(_harness_workflow_template())
+    except FileNotFoundError as e:
+        print(f"   ERROR: Cannot write CI workflow — {e}")
+        print("   The template file is missing from the harness installation.")
+        print("   Re-run harness-init.sh or ensure templates/harness_quality_gate.yml exists.")
+        return False
+    print(f"   OK — wrote {workflow_path}")
+    return True
+
+
 def _write_gitleaks_config(project: Path) -> bool:
     """Deploy the framework's gitleaks scope config. True unless it could not.
 
@@ -103,6 +131,10 @@ def cmd_init_project(args: argparse.Namespace) -> int:
         project.mkdir(parents=True, exist_ok=True)
         print("Writing gitleaks scope config only (--gitleaks-only)...")
         return 0 if _write_gitleaks_config(project) else 1
+    # doctor's CI-drift repair (core.ci_template.REDEPLOY_COMMAND): it used to
+    # fall through to the full init — venv, attestation, branch protection.
+    if args.ci_only:
+        return 0 if _write_ci_workflow(project, overwrite=args.overwrite) else 1
 
     phase = args.phase
     # `__file__` = harness/cli/project_cmds.py → `__file__.parent` = harness/cli/.
@@ -212,24 +244,8 @@ def cmd_init_project(args: argparse.Namespace) -> int:
 
     # 2. Write CI workflow
     print("\n[2/11] Writing CI workflow...")
-    workflow_path = deployed_ci_path(project)
-    workflow_path.parent.mkdir(parents=True, exist_ok=True)
-    if workflow_path.exists() and not args.overwrite:
-        # An existing copy may be an older template. Round 40: say so here
-        # rather than only in doctor — this is the moment someone is looking.
-        drift = ci_template_drift(project)
-        print(f"   SKIP: {workflow_path} already exists (use --overwrite to overwrite)")
-        if drift:
-            print("   WARN: the existing copy is not the template this harness ships")
-    else:
-        try:
-            workflow_path.write_text(_harness_workflow_template())
-        except FileNotFoundError as e:
-            print(f"   ERROR: Cannot write CI workflow — {e}")
-            print("   The template file is missing from the harness installation.")
-            print("   Re-run harness-init.sh or ensure templates/harness_quality_gate.yml exists.")
-            return 1
-        print(f"   OK — wrote {workflow_path}")
+    if not _write_ci_workflow(project, overwrite=args.overwrite):
+        return 1
 
     # 2a. Write gitleaks scope config (Round 92).
     print("\n[2a/11] Writing gitleaks scope config...")
@@ -238,9 +254,7 @@ def cmd_init_project(args: argparse.Namespace) -> int:
     # 3. Git hooks
     print("\n[3/11] Git hooks...")
     hooks_script = harness_root / "scripts" / "setup-git-hooks.sh"
-    if args.ci_only:
-        print("   SKIP: --ci-only flag set (hooks not installed)")
-    elif not hooks_script.exists():
+    if not hooks_script.exists():
         print(f"   WARNING: {hooks_script} not found — skipping hooks")
     else:
         hooks_dir = project / ".git" / "hooks"
@@ -2105,7 +2119,9 @@ def register(sub) -> None:
                     help="JS/TS test runner (vitest or jest). Default: auto-detect "
                          "from package.json; required when detection is ambiguous")
     ip.add_argument("--ci-only", action="store_true",
-                    help="Write CI workflow only; skip git hooks")
+                    help="Write the CI workflow only and exit — the repair "
+                         "doctor's ci-template drift report names. Nothing "
+                         "else in the project is touched.")
     ip.add_argument("--gitleaks-only", action="store_true",
                     help="Write .gitleaks.toml only and exit — the repair for a "
                          "project created before the framework shipped it "

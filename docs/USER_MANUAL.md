@@ -962,8 +962,10 @@ python harness_cli.py init-project \
 **自動執行步驟**：
 1. 確認 harness 可匯入（`harness_cli.py` 與 `core/`/`harness/` 存在於目標路徑）
 2. 生成 `.github/workflows/harness_quality_gate.yml`（CI 配置）
-3. 執行 `setup-git-hooks.sh`（互動式；用 `--ci-only` 略過）
+3. 執行 `setup-git-hooks.sh`（自動回答提示）
 4. 初始化 `.methodology/state.json`（`current_phase = <N>`）
+
+> `--ci-only`：只寫 `.github/workflows/harness_quality_gate.yml` 後結束，不做其他任何步驟（doctor 的 CI 漂移修復指令 `--ci-only --overwrite` 即此用法）。
 
 > **與其他初始化入口的關係**：
 > - `setup-git-hooks.sh` — 僅安裝 git hooks，互動式提問 phase

@@ -782,9 +782,12 @@ class TestInitProjectRootWrapper:
             language=None,
             test_runner=None,
             overwrite=overwrite,
-            ci_only=True,
+            ci_only=False,
             setup_branch_protection=False,
         )
+        # Step [3] runs setup-git-hooks.sh; this class tests step [1b].
+        import subprocess as _sp
+        monkeypatch.setattr(_sp, "run", lambda *_a, **_k: _sp.CompletedProcess([], 0, "", ""))
         return hc.cmd_init_project(args)
 
     def test_writes_wrapper_for_submodule_layout(self, tmp_path, monkeypatch):

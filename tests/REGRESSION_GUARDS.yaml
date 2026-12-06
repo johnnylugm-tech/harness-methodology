@@ -6957,3 +6957,7 @@
 - test: tests/test_phase_auditor_test_plan_tc_grammar.py::test_one_case_mentioned_many_times_is_one_case
   bug: "C5 counted TC mentions, not test cases: one ID repeated three times passed the minimum of 3"
   fixed_in: "C5 reads the canonical tc_id grammar"
+
+- test: tests/test_ci_only_writes_only_the_workflow.py::test_ci_only_writes_the_workflow_and_touches_nothing_else
+  bug: "`init-project --ci-only --overwrite` — doctor's REDEPLOY_COMMAND for CI-template drift, documented as rewriting the workflow and nothing else — skipped only the git hooks and ran the rest of a full init: wrapper, templates, attestation rewrite, venv + pip round, and the step that PUTs GitHub branch protection"
+  fixed_in: "--ci-only returns after writing the workflow"
