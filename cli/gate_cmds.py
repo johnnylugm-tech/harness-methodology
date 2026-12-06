@@ -3132,11 +3132,24 @@ def _update_state_checkpoint(
         # Track Gate 1 score for inter-FR variance check (D2 extension)
         if gate_num == 1 and fr_id and gate_score is not None and phase is not None:
             gate1_evidence.record_gate1_score(project, phase, fr_id, gate_score)
-        existing["last_gate"] = gate_num
-        existing["last_fr"] = fr_id
+        _current_phase = int(existing.get("current_phase", phase or 0))
+        _exit_gate = EXIT_GATE_MAP.get(_current_phase)
+        # A Gate 1 catching an FR's record up after this phase's exit gate
+        # passed does not un-finalize that gate unless what it measured has
+        # changed since. taskq-retry P4, twice: Gate 3 PASS (1473f3b, 28c506d),
+        # then a resume re-ran FR-02's GATE1-DELTA — its record predated a fix
+        # Gate 3 had already measured — and last_gate=1 sent the hunt and a
+        # full Gate 3 round back over an unchanged 03-development.
+        _keep_exit = (
+            gate_num == 1 and _exit_gate is not None
+            and existing.get("last_gate") == _exit_gate
+            and gate1_evidence.exit_gate_still_covers(project, _exit_gate, _current_phase)
+        )
+        if not _keep_exit:
+            existing["last_gate"] = gate_num
+            existing["last_fr"] = fr_id
         existing["last_update"] = datetime.now(timezone.utc).isoformat()
         # Record phase_truth_passed when the phase exit gate completes
-        _current_phase = int(existing.get("current_phase", phase or 0))
         if gate_num == EXIT_GATE_MAP.get(_current_phase):
             existing["phase_truth_passed"] = True
         atomic_write_json(state_path, existing)

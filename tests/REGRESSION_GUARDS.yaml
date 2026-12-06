@@ -6989,3 +6989,11 @@
 - test: tests/test_a_passed_gate_leaves_no_block_data.py::test_deferred_fixes_do_not_reopen_a_cleared_reason
   bug: "last_block.json (write_block_json's data twin of last_block.md) was never cleared when its gate passed — taskq-retry's P8 FR-08 json outlived its pass — so write-deferred-fixes could list a reason a later finalize had cleared as open debt"
   fixed_in: "_clear_last_block_for also removes the matching last_block.json"
+
+- test: tests/test_a_receipt_bounds_the_search_by_its_time.py::test_an_earlier_same_day_commit_does_not_answer_for_a_later_receipt
+  bug: "fr_gate1_commit_sha handed the whole JSON finalize receipt (Round 32) to git log --since; git read it as the receipt's DATE (ts 10:24:04Z -> 00:27:58 local on taskq-retry), so an earlier same-day commit of another phase could answer for this one"
+  fixed_in: "receipt_timestamp reads the receipt's ts"
+
+- test: tests/test_a_caught_up_fr_does_not_unfinalize_the_exit_gate.py::test_catching_an_fr_up_keeps_the_exit_gate
+  bug: "_update_state_checkpoint wrote last_gate=1 for a Gate 1 that caught an FR up after Gate 3 passed over unchanged source/tests; gate_finalized_cmd read that as 'Gate 3 not finalized' and taskq-retry P4 re-ran the bug hunt entry and Gate 3 twice (1473f3b->3c0f4f3, 28c506d->b977fd7)"
+  fixed_in: "last_gate stays at this phase's exit gate while its own commit still covers the source and test roots"

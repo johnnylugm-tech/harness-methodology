@@ -775,6 +775,72 @@ def record_gate1_score(project: Path, phase: int, fr_id: str, score: float) -> N
 
 # --- Gate-1 change detection + live coverage (moved from harness_cli, S4e) ---
 
+def receipt_timestamp(path: Path) -> str | None:
+    """When the finalize receipt at *path* was written, as an ISO string.
+
+    Round 32 站1 made the sentinel a JSON receipt (`ts` among its fields);
+    `fr_gate1_commit_sha` kept passing the whole file to `git log --since`,
+    where git's approxidate read the JSON as the receipt's DATE alone —
+    measured on taskq-retry: `ts` 10:24:04Z, bound 00:27:58 local. A
+    pre-receipt sentinel holds the bare timestamp, which is returned as is.
+    """
+    try:
+        raw = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not raw.startswith("{"):
+        return raw or None
+    try:
+        doc = json.loads(raw)
+    except ValueError:
+        return None
+    ts = doc.get("ts") if isinstance(doc, dict) else None
+    return ts if isinstance(ts, str) and ts else None
+
+
+def exit_gate_still_covers(project: Path, gate: int, phase: int) -> bool:
+    """Is the tree the exit gate measured still the tree on disk, src and tests?
+
+    The gate's own commit is the first one after its finalize receipt whose
+    subject says `Gate{N} PASS` (harness/git_strategy.py writes it, receipt
+    first). That commit carries the round's own fixes — taskq-retry's
+    1473f3b holds an executor.py change Gate 3 measured — so the comparison
+    is from it, not from the receipt's time. True only when neither a later
+    commit nor the working tree touches the source or test root. Anything
+    unreadable or missing answers False, and the caller then does what it
+    did before this existed.
+    """
+    import subprocess as _sp
+
+    from core.utils.project_layout import ProjectLayout
+
+    since = receipt_timestamp(_finalize_sentinel_path(project, gate, None, phase=phase))
+    if since is None:
+        return False
+
+    def _git(*cmd: str) -> "str | None":
+        try:
+            r = _sp.run(["git", *cmd], capture_output=True, text=True,
+                        cwd=str(project), timeout=30)
+        except (OSError, _sp.SubprocessError):
+            return None
+        return r.stdout if r.returncode == 0 else None
+
+    log = _git("log", "--since", since, "--reverse", "--format=%H%x00%s")
+    if log is None:
+        return False
+    gate_sha = next((line.split("\0", 1)[0] for line in log.splitlines()
+                     if f"Gate{gate} PASS" in line.partition("\0")[2]), None)
+    if gate_sha is None:
+        return False
+    layout = ProjectLayout(project)
+    roots = [layout.get_relative_str(layout.active_src_dir),
+             layout.get_relative_str(layout.active_test_dir)]
+    changed = _git("diff", "--name-only", gate_sha, "HEAD", "--", *roots)
+    dirty = _git("status", "--porcelain", "--", *roots)
+    return changed == "" and dirty == ""
+
+
 def fr_gate1_commit_sha(fr_id: str, project: Path, phase: int | None = None) -> str | None:
     """Return the SHA of the most recent Gate 1 PASS commit for the given FR.
 
@@ -795,7 +861,9 @@ def fr_gate1_commit_sha(fr_id: str, project: Path, phase: int | None = None) -> 
         sentinel = _finalize_sentinel_path(project, 1, fr_id, phase=phase)
         if not sentinel.exists():
             return None
-        since = sentinel.read_text(encoding="utf-8").strip()
+        since = receipt_timestamp(sentinel)
+        if since is None:
+            return None
         r = _sp.run(
             ["git", "log", "--oneline", "--grep", pattern, "--since", since, "-1", "--format=%H"],
             capture_output=True, text=True, cwd=str(project),
