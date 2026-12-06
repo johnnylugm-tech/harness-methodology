@@ -56,12 +56,42 @@ def run_tool_check(
     the project's own .venv/bin instead of whatever's first on the
     harness's ambient PATH (same bug class as tool_runners.run_tool).
     """
-    result = subprocess.run(
+    return _probe(check_cmd, cwd, env).returncode == 0
+
+
+def _probe(check_cmd: str, cwd: str | None, env: dict[str, str] | None):
+    return subprocess.run(
         ["bash", "-c", check_cmd],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         timeout=10, text=True, cwd=cwd, env=env,
     )
-    return result.returncode == 0
+
+
+def _why_spec_failed(spec, cwd: str | None, env: dict[str, str] | None) -> str:
+    """Why run_spec_check said False: "not found" only when it is absent.
+
+    Absent means an isolated environment that is not built, or a shell that
+    could not find the command (exit 127).
+
+    Any other exit is a probe that ran and failed, reported with its exit code
+    and last output line — measured on CI 2026-12-04: scancode 32.4.1 crashed
+    on pluggy 1.7 and was reported "not found", so every advance round went
+    after an install that had already succeeded.
+    """
+    from harness.toolchains.bootstrap import env_for_spec, isolated_package_for_tool
+
+    package = isolated_package_for_tool(spec.tool_id)
+    if package is not None:
+        from core.utils.isolated_tools import executable
+
+        if executable(package) is None:
+            return "not found"
+    result = _probe(spec.check_cmd, cwd, env_for_spec(spec, env))
+    if result.returncode == 127:
+        return "not found"
+    tail = ((result.stdout or "") + (result.stderr or "")).strip().splitlines()[-1:]
+    return (f"check failed: `{spec.check_cmd}` exited {result.returncode}"
+            + (f": {tail[0][:200]}" if tail else ""))
 
 
 def run_spec_check(spec, cwd: str | None = None, env: dict[str, str] | None = None) -> bool:
@@ -120,9 +150,10 @@ def check_tool_for_dim(
     if spec is not None:
         try:
             ok = run_spec_check(spec, cwd=project_root, env=check_env)
-            return ok, (
-                "" if ok else f"{dim_name}: {spec.human_name} ({resolved}) not found"
-            )
+            if ok:
+                return True, ""
+            return False, (f"{dim_name}: {spec.human_name} ({resolved}) "
+                           + _why_spec_failed(spec, project_root, check_env))
         except Exception:
             return False, f"{dim_name}: {spec.human_name} ({resolved}) check failed"
 
