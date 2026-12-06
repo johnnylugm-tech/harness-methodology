@@ -697,7 +697,12 @@ def cmd_run_fr_step(args: argparse.Namespace) -> int:
             # prose line, which is why it could not tell `tool_evidence_missing`
             # from a sentence that happens to mention it.
             is_s3 = block_reason.kind == "tool_evidence_missing"
-            if not is_s3:
+            # The last GATE1 dispatch never reached the model (usage limit,
+            # dropped stream): there is no verdict, so there is nothing for
+            # CODE-FIX to fix — retry the evaluator, as for S3. taskq-retry P7
+            # FR-01 (2026-12-04): a 5-hour limit sent a fixer into the same wall.
+            _transport = _transport_failure(result)
+            if not is_s3 and not _transport:
                 # ── Pre-run tools at orchestration time ──────────────────────────
                 # Capture actual ruff + pytest output so fix agents target real errors.
                 tool_snapshot = _capture_tool_snapshot(project, src_dir, test_file)
@@ -999,6 +1004,9 @@ def cmd_run_fr_step(args: argparse.Namespace) -> int:
                               f"{_live_cov if _live_cov is not None else 'unmeasurable'}% "
                               f"< {_cov_min:.0f}% — human needs to add tests")
                     break
+            elif _transport:
+                print(f"[run-fr-step] {fr_id} GATE1 dispatch failed in transport "
+                      f"(round {fix_round}/{max_fix_rounds}) — retrying GATE1, no CODE-FIX")
             else:
                 print(f"[run-fr-step] {fr_id} GATE1 S3 block (round {fix_round}/{max_fix_rounds})"
                       f" — retrying GATE1 directly (no CODE-FIX needed for tool_evidence issue)")
@@ -1059,8 +1067,12 @@ def cmd_run_fr_step(args: argparse.Namespace) -> int:
             # agent sessions) instead of silently re-dispatching the fix rounds
             # that already failed — taskq-done FR-01's workflow re-dispatch
             # after RC=2 fired no sessions and moved on without saying why.
+            # A loop that ended on a dispatch that never reached the model did
+            # not judge the code: record that failure as itself (owner infra),
+            # not as a quality block the project has to answer for.
             step_memory.record_step_failure(
                 project, fr_id, step,
+                result if _transport_failure(result) else
                 {"error_class": "GATE1_BLOCKED", "status": "ERROR", "output": ""},
                 _tree,
             )
@@ -1281,6 +1293,15 @@ def fr_step_poll_plan(project: "str | Path") -> "tuple[int, int]":
 
     interval = _FR_STEP_POLL_INTERVAL_S
     return (budget + interval - 1) // interval, interval
+
+
+def _transport_failure(result: dict) -> bool:
+    """Did this dispatch fail before the model could be used?
+
+    `_classify_dispatch_error` stamps INFRA_ERROR only from transport text (the
+    CLI envelope and stderr — Round 41 站3), never from the agent's reply.
+    """
+    return result.get("status") == "ERROR" and result.get("error_class") == "INFRA_ERROR"
 
 
 def _classify_infra_or_harness_bug(out: str) -> "tuple[str, str] | None":

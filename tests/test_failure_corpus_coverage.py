@@ -41,6 +41,7 @@ CORPUS_DIR = Path(__file__).resolve().parent / "fixtures" / "failure_corpus"
 CORPORA: dict[str, str] = {
     "taskq_p3.jsonl": "taskq P3 (2026-07-24..26), 19 failed dispatches -> 6 shapes",
     "integration_test.jsonl": "integration-test harness E2E, 3 shapes",
+    "taskq_retry_p7.jsonl": "taskq-retry P7 (2026-12-04), the 5-hour usage-limit notice",
 }
 
 # The ratchet. 0 means every real failure shape on record is explained by some
@@ -80,6 +81,9 @@ EXPECTED_MODES: dict[str, list[str]] = {
         "dispatch_timeout",                     # subtype=error_max_turns
         "infra_precondition_blocked",           # GATE1, inner status INFRA_BLOCKED
         "commit_required_step_no_commit",       # GATE1, inner status <unset>
+    ],
+    "taskq_retry_p7.jsonl": [
+        "infra_error_transient",                # "You've hit your 5-hour limit"
     ],
 }
 

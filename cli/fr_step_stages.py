@@ -499,10 +499,10 @@ def _frstep_route_dispatch_error(_status, fr_id, phase, project, result, step) -
         # the CODE-FIX retry loop gets a chance to re-run with fresh context.
         # REJECT/BLOCKED/FAILED are hard-fail (non-turn issues).
         if step in ("GATE1", "GATE1-DELTA") and _status in {"ERROR", "TIMEOUT"}:
-            print(
-                f"[run-fr-step] {fr_id} GATE1 {_status} "
-                f"— treating as GATE1 FAIL, entering CODE-FIX retry"
-            )
+            _then = ("retrying the evaluator (transport failure, no CODE-FIX)"
+                     if result.get("error_class") == "INFRA_ERROR"
+                     else "entering CODE-FIX retry")
+            print(f"[run-fr-step] {fr_id} GATE1 {_status} — treating as GATE1 FAIL, {_then}")
         elif _status == "REGRESSION_GUARD":
             # Sub-agent made suspicious destructive edits — print
             # the captured flags so the operator can see what was caught

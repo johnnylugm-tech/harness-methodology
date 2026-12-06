@@ -6977,3 +6977,11 @@
 - test: tests/test_a_quoted_status_body_is_not_the_verdict.py::test_the_verdict_wins_over_a_status_body_quoted_after_it
   bug: "_extract_inner_result_json kept the LAST dict with a status: taskq-retry P7 FR-09's evaluator quoted /healthz's {\"status\": \"ok\"} after its verdict, so commit 028c004 was logged as 'returned empty commit (status=OK)', EXECUTION_ERROR"
   fixed_in: "the dict carrying the reply contract (commit/summary) is the verdict"
+
+- test: tests/test_a_usage_limit_is_not_a_code_defect.py::test_the_cli_limit_notices_are_transport_failures
+  bug: "_INFRA_ERROR_RE knew 'session limit' but not \"You've hit your 5-hour limit · ... out of usage credits\": taskq-retry P7 FR-01's GATE1-DELTA was classified EXECUTION_ERROR"
+  fixed_in: "the CLI's 'hit your <window> limit' / 'usage credits' notice is a transport failure"
+
+- test: tests/test_a_usage_limit_is_not_a_code_defect.py::test_a_gate_that_never_reached_the_model_gets_no_fixer
+  bug: "the GATE1 fix loop sent every failed evaluation to CODE-FIX regardless of error_class: on taskq-retry P7 a code fixer was dispatched into the same usage limit and the run left GATE1_BLOCKED owner=project for code nobody judged"
+  fixed_in: "a transport failure retries the evaluator (like S3), no CODE-FIX, and is recorded under its own class"

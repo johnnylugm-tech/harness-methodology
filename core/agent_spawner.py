@@ -53,6 +53,10 @@ _INFRA_ERROR_RE = re.compile(
     r"|unauthorized|authentication|invalid x-api-key|api[\s_-]?key|oauth"
     r"|stream closed|stream idle timeout|getoauthtoken|permission denied"
     r"|rate[\s_-]?limit|session limit|overloaded|quota|credit balance"
+    # taskq-retry P7 (2026-12-04): "You've hit your 5-hour limit · resets
+    # 2:40am (Asia/Taipei) · out of usage credits" — the same CLI notice as
+    # "You've hit your session limit", with the window named instead.
+    r"|hit your [^\n·]{0,40}limit|usage credits"
     r"|insufficient (?:credit|quota|balance)"
     r"|connector"
     r"|model\b.{0,30}(?:not found|does not exist|unavailable)",
