@@ -917,8 +917,11 @@ def fr_code_changed_since_last_gate1(fr_id: str, project: Path, phase: int | Non
         return True
 
     # 2. Check source files via AST diff overlap
+    from core.utils.project_layout import ProjectLayout
+    _layout = ProjectLayout(project)
     r_src = _sp.run(
-        ["git", "diff", "--name-only", sha, "HEAD", "--", "03-development/src"],
+        ["git", "diff", "--name-only", sha, "HEAD", "--",
+         _layout.get_relative_str(_layout.active_src_dir)],
         capture_output=True, text=True, cwd=str(project),
     )
     changed_src = [f for f in r_src.stdout.splitlines() if f.endswith(".py")]

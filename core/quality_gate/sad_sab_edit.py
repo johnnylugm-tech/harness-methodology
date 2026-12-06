@@ -29,13 +29,13 @@ from pathlib import Path
 
 from core.atomic_io import atomic_write_json, atomic_write_text
 from core.quality_gate.sab_amender import (
-    _DEFAULT_SRC_DIR,
     _MIN_REASON_CHARS,
     ArchitectureAmendmentError,
     _append_adr_amendment,
     _safe_load,
     discover_modules,
     normalize_sab_module_to_dotted,
+    src_root_of,
     unplaceable_modules,
 )
 
@@ -223,7 +223,7 @@ def _sad_view(spec) -> "tuple[set, dict]":
 
 
 def declare_module(project_root: Path, module: str, layer: str, reason: str,
-                   src_dir: str = _DEFAULT_SRC_DIR) -> str:
+                   src_dir: "str | None" = None) -> str:
     """Place an unplaceable module in a declared layer, in SAD.md §5 itself.
 
     The code -> SAB counterpart of `resolve_phantom`. A module whose name
@@ -240,6 +240,7 @@ def declare_module(project_root: Path, module: str, layer: str, reason: str,
     Order: ADR.md, SAD.md, SAB.json — a crash cannot leave a placement without
     its reason, and SAB.json is never ahead of the document it renders.
     """
+    src_dir = src_root_of(Path(project_root), src_dir)
     module = normalize_sab_module_to_dotted(module, src_dir) or module
     reason = (reason or "").strip()
     if len(reason) < _MIN_REASON_CHARS:

@@ -109,6 +109,25 @@ def normalize_sab_module_to_dotted(mod: object, src_dir: str = _DEFAULT_SRC_DIR)
     return stripped.replace("/", ".")
 
 
+def src_root_of(project_root: Path, src_dir: "str | None" = None) -> str:
+    """*src_dir* when given, else the source root the framework measures.
+
+    Round 116 decides that root by where the files are
+    (`ProjectLayout.active_src_dir`); a default of "03-development/src" here
+    answered for a project whose code lives in `src/` with a directory that
+    holds none of it.
+    """
+    from core.utils.project_layout import ProjectLayout
+
+    if src_dir:
+        return src_dir
+    layout = ProjectLayout(project_root)
+    try:
+        return str(layout.active_src_dir.relative_to(Path(project_root)))
+    except ValueError:
+        return _DEFAULT_SRC_DIR
+
+
 def discover_modules_at(src_path: Path) -> list[str]:
     """Return sorted list of dotted module names found directly under `src_path`.
 
@@ -154,11 +173,12 @@ def discover_modules_at(src_path: Path) -> list[str]:
     return sorted(set(found))
 
 
-def discover_modules(project_root: Path, src_dir: str = _DEFAULT_SRC_DIR) -> list[str]:
+def discover_modules(project_root: Path, src_dir: "str | None" = None) -> list[str]:
     """Return sorted list of dotted module names under `<project>/<src_dir>/`.
 
     See `discover_modules_at` for the actual scan + the two-call-site contract.
     """
+    src_dir = src_root_of(Path(project_root), src_dir)
     return discover_modules_at(project_root / src_dir)
 
 
@@ -291,8 +311,6 @@ def phantom_module_block(project_root: Path) -> list[str]:
     `_safe_load`'s WARN, because an unreadable declaration is a fact worth
     saying rather than an empty one.
     """
-    from core.utils.project_layout import ProjectLayout
-
     sab_path = Path(project_root) / ".methodology" / "SAB.json"
     if not sab_path.is_file():
         return []
@@ -300,11 +318,7 @@ def phantom_module_block(project_root: Path) -> list[str]:
     if not sab:
         return []
 
-    src_dir = ProjectLayout(project_root).active_src_dir
-    try:
-        src_rel = str(src_dir.relative_to(Path(project_root)))
-    except ValueError:
-        src_rel = _DEFAULT_SRC_DIR
+    src_rel = src_root_of(project_root)
     discovered = discover_modules(Path(project_root), src_rel)
     return phantom_modules(sab, discovered, src_rel)
 
@@ -323,7 +337,7 @@ def resolve_phantom(
     *,
     to: str | None,
     reason: str,
-    src_dir: str = _DEFAULT_SRC_DIR,
+    src_dir: "str | None" = None,
     drop: bool = False,
 ) -> str:
     """Retarget or drop a module SAB.json declares, and record why in ADR.md.
@@ -348,6 +362,7 @@ def resolve_phantom(
 
     Returns a human-readable summary. Raises PhantomResolutionError on refusal.
     """
+    src_dir = src_root_of(Path(project_root), src_dir)
     if not (to or drop) or (to and drop):
         raise PhantomResolutionError(
             "specify exactly one of --to <dotted> (retarget) or --drop (remove)"
@@ -647,7 +662,7 @@ def unplaceable_modules(sab: dict, discovered: Iterable[str],
             if layer_for_module(sab, m) is None]
 
 
-def amend_sab(project_root: Path, src_dir: str = _DEFAULT_SRC_DIR,
+def amend_sab(project_root: Path, src_dir: "str | None" = None,
               dry_run: bool = False) -> list[str]:
     """Discover missing modules, append them to the layer their own name
     states, atomically write SAB.json. Returns the list of added modules.
@@ -661,6 +676,7 @@ def amend_sab(project_root: Path, src_dir: str = _DEFAULT_SRC_DIR,
     Idempotent: running twice adds nothing on the second call.
     No-op (returns []) when SAB.json is absent or no modules are missing.
     """
+    src_dir = src_root_of(Path(project_root), src_dir)
     sab_path = project_root / ".methodology" / "SAB.json"
     if not sab_path.exists():
         return []

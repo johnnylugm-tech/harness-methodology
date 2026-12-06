@@ -656,7 +656,9 @@ class TestRunFrStep:
         )
         assert "[TEST COVERAGE FIX" not in prompt
         assert "Modifying test files" in prompt
-        assert "git add 03-development/src/" in prompt
+        # Round 116: a project with no phase directories measures src/, as its
+        # tests/ already shows — the prompt names the same root.
+        assert "git add src/" in prompt
 
     def test_prompt_code_fix_mixed_dims(self, tmp_path):
         """CODE-FIX with test_coverage + ruff → both sections, git add includes
@@ -698,7 +700,7 @@ class TestRunFrStep:
         assert "ruff check" in prompt
         assert "[TEST COVERAGE FIX" not in prompt
         assert "Deleting or modifying existing passing tests" in prompt
-        assert "git add 03-development/src/ tests/test_fr02.py" in prompt
+        assert "git add src/ tests/test_fr02.py" in prompt
 
     def test_prompt_coverage_fix_uses_fr_scoped_coverage_target(self, tmp_path):
         """Regression (P3 2026-07-12 FR-01/FR-02 GATE1 BLOCKED): COVERAGE-FIX's
@@ -748,7 +750,7 @@ class TestRunFrStep:
         """No fr_module_traceability entry and no resolvable imports → today's
         whole-tree fallback command is unchanged."""
         prompt = _build_fr_step_prompt("COVERAGE-FIX", "FR-01", 3, tmp_path, None)
-        assert "pytest tests/test_fr01.py --cov=03-development/src --cov-report=term-missing -q" in prompt
+        assert "pytest tests/test_fr01.py --cov=src --cov-report=term-missing -q" in prompt
         assert "--include=" not in prompt, (
             "the fallback has no FR scope to include — if it renders one, the "
             "scoped branch and this one are the same string again"

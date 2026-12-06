@@ -6997,3 +6997,7 @@
 - test: tests/test_a_caught_up_fr_does_not_unfinalize_the_exit_gate.py::test_catching_an_fr_up_keeps_the_exit_gate
   bug: "_update_state_checkpoint wrote last_gate=1 for a Gate 1 that caught an FR up after Gate 3 passed over unchanged source/tests; gate_finalized_cmd read that as 'Gate 3 not finalized' and taskq-retry P4 re-ran the bug hunt entry and Gate 3 twice (1473f3b->3c0f4f3, 28c506d->b977fd7)"
   fixed_in: "last_gate stays at this phase's exit gate while its own commit still covers the source and test roots"
+
+- test: tests/test_the_source_root_is_where_the_code_is.py::test_a_source_edit_reopens_the_fr_in_a_src_project
+  bug: "fr_code_changed_since_last_gate1 diffed the literal 03-development/src (Round 116 left it), so in a project whose code is in src/ a source edit never re-opened the FR's Gate 1; the TDD prompts and amend-sab's default named the same wrong root"
+  fixed_in: "every reader of the source root resolves ProjectLayout.active_src_dir"

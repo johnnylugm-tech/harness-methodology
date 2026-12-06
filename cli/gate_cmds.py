@@ -1377,7 +1377,7 @@ def _cmd_run_gate_impl(args: argparse.Namespace) -> int:
         _layout = ProjectLayout(project)
         _test_dir_str = _layout.get_relative_str(_layout.active_test_dir)
         _test_file = f"{_test_dir_str}/test_fr{_num_str}.py"
-        _src_dir = "03-development/src"
+        _src_dir = _layout.get_relative_str(_layout.active_src_dir)
 
         # Load quality_manifest for per-FR overrides (scope + non-code flag).
         _manifest_data = load_quality_manifest(project, lenient=True)

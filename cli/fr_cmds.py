@@ -242,8 +242,8 @@ def cmd_run_fr_step(args: argparse.Namespace) -> int:
     srs_path = Path(args.srs).resolve() if args.srs else None
 
     # Compute src_dir and test_file — used by GATE1 retry and _capture_tool_snapshot.
-    src_dir = "03-development/src"
     _layout = ProjectLayout(project)
+    src_dir = _layout.get_relative_str(_layout.active_src_dir)
     test_file = _layout.get_relative_str(_layout.fr_test_file(fr_id))
 
     # Per-FR config: read fr_config from quality_manifest.json.

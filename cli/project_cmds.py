@@ -1100,6 +1100,9 @@ def _cmd_amend_sab_impl(args: argparse.Namespace) -> tuple[int, str, Path]:
     exit-code / failure-mode signals.
     """
     project = Path(args.project).resolve()
+    if not getattr(args, "src_dir", None):
+        _layout = ProjectLayout(project)
+        args.src_dir = _layout.get_relative_str(_layout.active_src_dir)
     strict = getattr(args, "strict", False)
 
     # Round 26: --resolve-phantom is the SAB -> code direction and does not share
@@ -2240,8 +2243,9 @@ def register(sub) -> None:
              "missing from .methodology/SAB.json (recovers run-gate BLOCKED state)",
     )
     asab.add_argument("--project", required=True, help="Target project root path")
-    asab.add_argument("--src-dir", default="03-development/src",
-                    help="Source directory to scan (default: 03-development/src)")
+    asab.add_argument("--src-dir", default=None,
+                    help="Source directory to scan (default: the source root the "
+                         "framework measures — 03-development/src, or src/ when the code is there)")
     asab.add_argument("--dry-run", action="store_true",
                     help="List modules that would be added without writing SAB.json")
     asab.add_argument("--strict", action="store_true",

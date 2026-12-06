@@ -50,7 +50,7 @@ def _build_fr_step_prompt(step: str, fr_id: str, phase: int,
     _layout = ProjectLayout(project)
     test_dir_str = _layout.get_relative_str(_layout.active_test_dir)
     test_file = _layout.get_relative_str(_layout.fr_test_file(fr_id))
-    src_dir = "03-development/src"
+    src_dir = _layout.get_relative_str(_layout.active_src_dir)
 
     if srs_path is None:
         srs_path = ProjectLayout(project).srs_path

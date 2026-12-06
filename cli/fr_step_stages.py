@@ -455,7 +455,8 @@ def _frstep_skip_if_already_done(args, fr_id, phase, project, step) -> "int | No
     if step == "AMEND-SAB":
         from cli.project_cmds import cmd_amend_sab
         if not getattr(args, "src_dir", None):
-            args.src_dir = "03-development/src"
+            _layout = ProjectLayout(project)
+            args.src_dir = _layout.get_relative_str(_layout.active_src_dir)
         if not hasattr(args, "dry_run"):
             args.dry_run = False
         if not hasattr(args, "strict"):
