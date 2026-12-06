@@ -6985,3 +6985,7 @@
 - test: tests/test_a_usage_limit_is_not_a_code_defect.py::test_a_gate_that_never_reached_the_model_gets_no_fixer
   bug: "the GATE1 fix loop sent every failed evaluation to CODE-FIX regardless of error_class: on taskq-retry P7 a code fixer was dispatched into the same usage limit and the run left GATE1_BLOCKED owner=project for code nobody judged"
   fixed_in: "a transport failure retries the evaluator (like S3), no CODE-FIX, and is recorded under its own class"
+
+- test: tests/test_a_passed_gate_leaves_no_block_data.py::test_deferred_fixes_do_not_reopen_a_cleared_reason
+  bug: "last_block.json (write_block_json's data twin of last_block.md) was never cleared when its gate passed — taskq-retry's P8 FR-08 json outlived its pass — so write-deferred-fixes could list a reason a later finalize had cleared as open debt"
+  fixed_in: "_clear_last_block_for also removes the matching last_block.json"

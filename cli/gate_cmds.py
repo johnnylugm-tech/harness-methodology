@@ -3209,6 +3209,32 @@ def _generate_gate4_deliverables(project: Path, phase: int) -> int | None:
     return None
 
 
+def _clear_last_block_json_for(
+    project: Path, gate: int, phase: int, fr_id: "str | None",
+) -> None:
+    """Delete last_block.json if it records the gate that just passed.
+
+    The data twin `write_block_json` writes beside last_block.md. It was added
+    without this half: taskq-retry's P8 FR-08 passed at 12:15:59, its .md was
+    cleared, and the .json kept describing the block. `write-deferred-fixes`
+    reads the .json as the open items of a gate that ran out of rounds, so a
+    reason a later finalize had already cleared would come back as debt.
+    """
+    path = project / ".methodology" / "last_block.json"
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(doc, dict):
+        return
+    if (doc.get("gate"), doc.get("phase"), doc.get("fr_id")) != (gate, phase, fr_id):
+        return
+    try:
+        path.unlink()
+    except OSError as exc:
+        print(f"  [WARN] could not clear last_block.json: {exc}", file=sys.stderr)
+
+
 def _clear_last_block_for(
     project: Path, gate: int, phase: int, fr_id: "str | None",
 ) -> None:
@@ -3220,6 +3246,7 @@ def _clear_last_block_for(
     for a different gate/phase/FR is untouched — a stale report for a gate
     that has NOT since passed is still the current truth about that gate.
     """
+    _clear_last_block_json_for(project, gate, phase, fr_id)
     path = project / ".methodology" / "last_block.md"
     try:
         text = path.read_text(encoding="utf-8")
