@@ -6973,3 +6973,7 @@
 - test: tests/test_a_failed_probe_is_not_not_found.py::test_the_probe_failure_says_what_happened
   bug: "check_tool_for_dim reported every non-zero probe as 'not found': on CI scancode was installed and crashed on pluggy 1.7, the log said 'scancode-toolkit (scancode) not found', and every advance round chased an install that had succeeded"
   fixed_in: "only exit 127 / an unbuilt isolated env is 'not found'"
+
+- test: tests/test_a_quoted_status_body_is_not_the_verdict.py::test_the_verdict_wins_over_a_status_body_quoted_after_it
+  bug: "_extract_inner_result_json kept the LAST dict with a status: taskq-retry P7 FR-09's evaluator quoted /healthz's {\"status\": \"ok\"} after its verdict, so commit 028c004 was logged as 'returned empty commit (status=OK)', EXECUTION_ERROR"
+  fixed_in: "the dict carrying the reply contract (commit/summary) is the verdict"

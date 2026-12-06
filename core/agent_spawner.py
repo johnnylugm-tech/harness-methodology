@@ -246,6 +246,13 @@ def _extract_dispatch_error(stdout: str, stderr: str) -> str:
     return stderr.strip()
 
 
+#: Fields every `[OUTPUT FORMAT]` in cli/fr_prompts/ asks for beside `status`
+#: (all eleven name `commit` and `summary`) — what tells the reply's verdict
+#: apart from a JSON body the agent quotes from the code it was judging. The
+#: same rule as cli/fr_cmds.py::_extract_agent_output_json.
+_VERDICT_FIELDS = frozenset({"commit", "summary"})
+
+
 def _extract_inner_result_json(text: str) -> dict:
     """Extract the sub-agent's own structured reply from its free-text final
     message (the ``claude -p --output-format json`` envelope's ``result``
@@ -274,6 +281,7 @@ def _extract_inner_result_json(text: str) -> dict:
     text = text or ""
     decoder = json.JSONDecoder()
     last_match: dict | None = None
+    last_verdict: dict | None = None
     for i, ch in enumerate(text):
         if ch != "{":
             continue
@@ -285,7 +293,13 @@ def _extract_inner_result_json(text: str) -> dict:
             last_match = obj  # prefer the LAST match — the final verdict
             # wins over any JSON the agent may have quoted earlier (e.g. an
             # example from the prompt, or a prior round's result).
-    return last_match or {}
+            if _VERDICT_FIELDS & obj.keys():
+                last_verdict = obj
+    # A dict that carries the reply contract's own fields beats one that only
+    # has a `status`: taskq-retry P7 FR-09 replied with its verdict and then
+    # quoted the health endpoint's body, `{"status": "ok"}`, which won as the
+    # LAST match and turned commit 028c004 into "returned empty commit".
+    return last_verdict or last_match or {}
 
 
 def _validate_inner_json(data: dict, step: str | None) -> dict | None:
