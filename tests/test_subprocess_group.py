@@ -228,7 +228,7 @@ def test_isolating_a_group_has_one_producer():
 # on taskq-cc on 2026-08-21.
 #
 # The rule is that `timeout=` and the group kill are one decision, and
-# run_isolated is where both live. The debt is not: 92 production call sites
+# run_isolated is where both live. The debt is not: 89 production call sites
 # still pass `timeout=` to subprocess directly. Converting them all in one
 # round would be the runaway refactor this repo's own rules forbid, and most
 # of them are leaves (`git rev-parse`, `ruff check`) where killing the child
@@ -239,7 +239,7 @@ def test_isolating_a_group_has_one_producer():
 # file is being worked on for another reason anyway. Lower it in the same
 # commit that converts a site — like every other ratchet here, an unchanged
 # number after a conversion is the drift the ratchet exists to catch.
-_UNREAPED_TIMEOUT_SITES = 92
+_UNREAPED_TIMEOUT_SITES = 89  # 2026-12-06: 92 -> 89 — the three pkg-config probes went with _pip_env_with_icu (scancode 33.0.0 pulls no pyicu).
 
 
 def _timeout_bearing_spawns() -> "list[str]":

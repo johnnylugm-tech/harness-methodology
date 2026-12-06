@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -57,93 +56,6 @@ __all__ = [
 # Same floor harness_cli.py enforces. Stated here too because this script runs
 # on the interpreter that has not been vetted yet — that is its whole job.
 _MIN_PYTHON = (3, 11)
-
-
-def _pip_env_with_icu() -> dict:
-    """A subprocess env overlay that helps pip's wheel builds find host ICU.
-
-    `scancode-toolkit==32.4.1` (`PIP_STEPS` `gate-extras`) pulls `pyicu`, whose
-    setup.py shells out to `pkg-config --modversion icu-i18n`. The host ICU is
-    present on most distros (Debian: libicu-dev; Homebrew: icu4c@<v>) but the
-    .pc files sit under a non-default location that pip's inherited env does
-    not advertise. Without help, pyicu's build fails with
-    `Please install pkg-config ... or set ICU_VERSION`, the scancode
-    distribution never installs, and bootstrap reports
-    `[BLOCKED] still not resolvable after install: scancode`.
-
-    Probing `pkg-config` and forwarding its view of the world is the correct
-    fix: the ICU headers ARE on the host; pip just cannot see them. The probe
-    starts with pkg-config's own pc_path, then layers Homebrew keg-only
-    paths on top — Homebrew deliberately does not advertise `icu4c@*` to
-    pkg-config because the formula is versioned (`icu4c@78` /
-    `icu4c@76` / ...), so pkg-config's view is not exhaustive. The overlay
-    only takes effect when a real ICU version comes back; a host without ICU
-    keeps its current error and remediation, so the fix is additive and
-    cross-platform.
-
-    Returns a dict of additional env vars; empty when no usable ICU is
-    detected. Callers must apply/restore this around the pip subprocess —
-    a global env mutation is the smallest change that does not require
-    threading a new optional kwarg through every `run=` test mock.
-    """
-    # Layer 1: pkg-config's own advertised search path.
-    try:
-        path_proc = subprocess.run(
-            ["pkg-config", "--variable=pc_path", "pkg-config"],
-            capture_output=True, text=True, timeout=10,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        path_proc = None
-    pc_paths: list[str] = []
-    if path_proc is not None and getattr(path_proc, "returncode", 1) == 0:
-        declared = (path_proc.stdout or "").strip()
-        if declared:
-            pc_paths.extend(p for p in declared.split(":") if p)
-
-    # Layer 2: Homebrew keg-only icu4c formulas. `brew --prefix` is
-    # macOS-specific; its absence (Linux) is silently ignored. Note that
-    # `brew --prefix <name>` exits 0 with a default path even when the
-    # formula is NOT installed, so we must verify the directory exists
-    # before trusting the answer.
-    for prefix_cmd in (
-        ["brew", "--prefix", "icu4c"],
-        ["brew", "--prefix", "icu4c@78"],
-        ["brew", "--prefix", "icu4c@76"],
-        ["brew", "--prefix", "icu4c@74"],
-    ):
-        try:
-            prefix_proc = subprocess.run(
-                prefix_cmd, capture_output=True, text=True, timeout=10,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            continue
-        if getattr(prefix_proc, "returncode", 1) != 0:
-            continue
-        prefix = (prefix_proc.stdout or "").strip()
-        if not prefix or not Path(prefix + "/lib/pkgconfig").is_dir():
-            continue
-        candidate = prefix + "/lib/pkgconfig"
-        if candidate not in pc_paths:
-            pc_paths.append(candidate)
-
-    if not pc_paths:
-        return {}
-
-    probe_env = os.environ.copy()
-    probe_env["PKG_CONFIG_PATH"] = ":".join(pc_paths)
-    try:
-        proc = subprocess.run(
-            ["pkg-config", "--modversion", "icu-i18n"],
-            capture_output=True, text=True, timeout=10, env=probe_env,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return {}
-    if getattr(proc, "returncode", 1) != 0:
-        return {}
-    version = (proc.stdout or "").strip()
-    if not version:
-        return {}
-    return {"PKG_CONFIG_PATH": ":".join(pc_paths), "ICU_VERSION": version}
 
 
 @dataclass
@@ -255,6 +167,38 @@ def missing_imports(
     return missing
 
 
+# Exit 0: *spec* is installed at its pin. _PIN_MISMATCH: installed at another
+# version (printed). Anything else: not installed.
+_PIN_MISMATCH = 3
+_PIN_PROBE = (
+    "import importlib.metadata as m, sys\n"
+    "name, _, want = sys.argv[1].partition('==')\n"
+    "have = m.version(name)\n"
+    "if have != want:\n"
+    "    print(f'{name} {have} installed, pin is {want}'); sys.exit(3)\n"
+)
+
+
+def replace_stale_pins(python, packages, *, run=subprocess.run) -> None:
+    """Uninstall each pinned package installed at a different version.
+
+    pip upgrades in place by installing the new release and its dependencies,
+    then deleting every file the old RECORD lists. When a release moves files
+    into a new distribution, that deletion removes the new owner's copies:
+    measured 2026-12-06, scancode-toolkit 32.4.1 -> 33.0.0 left
+    licensedcode-index without its index_cache and every scan failed with
+    `InvalidLicense: No licenses were loaded`. Uninstalling first is the only
+    order in which nothing the new release installs can be deleted.
+    """
+    for spec in packages:
+        if "==" not in spec:
+            continue
+        proc = run([str(python), "-c", _PIN_PROBE, spec], capture_output=True, text=True)
+        if getattr(proc, "returncode", 1) == _PIN_MISMATCH:
+            run([str(python), "-m", "pip", "uninstall", "-y", spec.partition("==")[0]],
+                capture_output=True, text=True)
+
+
 def bootstrap(
     project: "Path | str",
     *,
@@ -288,32 +232,16 @@ def bootstrap(
     if report.ok:
         return report
 
-    # `scancode-toolkit` (in `gate-extras`) pulls `pyicu`, whose wheel build
-    # shells out to `pkg-config` for the host ICU. On hosts where ICU is
-    # installed but pkg-config's search path is not in pip's inherited env
-    # (Homebrew macOS being the measured case), the build fails and
-    # bootstrap reports the distribution as unresolvable. Detect host ICU
-    # once and apply it to every pip subprocess in this loop; restore the
-    # caller's env on exit so this script has no observable side effect.
-    icu_overlay = _pip_env_with_icu()
-    _saved_env: dict = {}
-    if icu_overlay:
-        _saved_env = os.environ.copy()
-        os.environ.update(icu_overlay)
-    try:
-        for step in _ssot.PIP_STEPS:
-            argv = [str(python), "-m", "pip", "install", *_ssot.pip_args(step)]
-            proc = run(argv, capture_output=True, text=True)
-            report.steps_run.append(step.name)
-            if getattr(proc, "returncode", 1) != 0:
-                report.failures.append(
-                    f"pip step {step.name!r} failed ({step.why}):\n"
-                    f"{(getattr(proc, 'stderr', '') or '')[-600:]}"
-                )
-    finally:
-        if icu_overlay and _saved_env:
-            os.environ.clear()
-            os.environ.update(_saved_env)
+    for step in _ssot.PIP_STEPS:
+        replace_stale_pins(python, step.packages, run=run)
+        argv = [str(python), "-m", "pip", "install", *_ssot.pip_args(step)]
+        proc = run(argv, capture_output=True, text=True)
+        report.steps_run.append(step.name)
+        if getattr(proc, "returncode", 1) != 0:
+            report.failures.append(
+                f"pip step {step.name!r} failed ({step.why}):\n"
+                f"{(getattr(proc, 'stderr', '') or '')[-600:]}"
+            )
 
     # Tools whose dependency tree contradicts the project's get a venv of
     # their own (harness/toolchains/bootstrap.py::_ISOLATED_PACKAGE).
@@ -409,11 +337,13 @@ def unsatisfied_tools(project: "Path | str") -> list[str]:
                     # The interpreter asked is the one being prepared, never
                     # the one asking (Round 47 F2).
                     proc = subprocess.run(
-                        [str(python), "-c",
-                         f"import importlib.metadata as m; m.distribution({dist!r})"],
+                        [str(python), "-c", _PIN_PROBE, _ssot.pinned_spec(dist)],
                         capture_output=True, text=True, timeout=30,
                     )
-                    if getattr(proc, "returncode", 1) != 0:
+                    rc = getattr(proc, "returncode", 1)
+                    if rc == _PIN_MISMATCH:
+                        unsatisfied.append(f"{tool_id} ({(proc.stdout or '').strip()})")
+                    elif rc != 0:
                         unsatisfied.append(tool_id)
                 elif not run_spec_check(spec, cwd=str(root), env=env):
                     unsatisfied.append(tool_id)

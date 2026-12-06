@@ -6961,3 +6961,11 @@
 - test: tests/test_ci_only_writes_only_the_workflow.py::test_ci_only_writes_the_workflow_and_touches_nothing_else
   bug: "`init-project --ci-only --overwrite` — doctor's REDEPLOY_COMMAND for CI-template drift, documented as rewriting the workflow and nothing else — skipped only the git hooks and ran the rest of a full init: wrapper, templates, attestation rewrite, venv + pip round, and the step that PUTs GitHub branch protection"
   fixed_in: "--ci-only returns after writing the workflow"
+
+- test: tests/test_a_stale_pin_is_replaced_not_upgraded.py::test_a_pinned_distribution_at_another_version_is_unsatisfied
+  bug: "bootstrap asked skip_inline tools only whether their distribution was installed, not at which version: 13 project venvs kept scancode-toolkit 32.4.1 after the pin moved to 33.0.0 (32.4.1 cannot scan on click >= 8.3) and the pip round never ran"
+  fixed_in: "a pinned distribution at another version is unsatisfied"
+
+- test: tests/test_a_stale_pin_is_replaced_not_upgraded.py::test_a_stale_pin_is_uninstalled_before_the_install
+  bug: "an in-place pip upgrade scancode-toolkit 32.4.1 -> 33.0.0 (env_repair's per-package install) deleted index_cache and two data files now owned by licensedcode-index, so every scan failed with InvalidLicense — measured on macOS and linux/amd64"
+  fixed_in: "a stale pin is uninstalled before the install"
