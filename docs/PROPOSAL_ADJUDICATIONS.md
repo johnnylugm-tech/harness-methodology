@@ -11812,3 +11812,20 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 ### 站5 — 4e675b4e 的守衛補登記
 
 10-07 以來所有修復 commit 的守衛都已登記於 `tests/REGRESSION_GUARDS.yaml`,唯 4e675b4e(bug-hunt finding 路徑座標)的 `tests/test_bug_hunt_finding_paths.py` 沒有;補登記兩條。
+
+### 站6 — workflow 的判定從全機共用的 /tmp 讀取
+
+- **缺陷(harness)**:生成器 33 處(run-all.js 54 處)把 log 與中繼檔寫到 `/tmp/`,其中幾處是**判定**的來源:P3 GATE1 從 `/tmp/gate1_<FR>.log` 的 `RC=` 行讀 run-fr-step 的 exit code,env-check 讀 `/tmp/envcheck_phase<N>.log`,`loadFileViaPython` 經 `/tmp/load_<name>` 中繼。檔名只以 FR/phase/檔名區分,同一台主機上兩個專案同時跑會讀到彼此的判定。生成器自己的 WRITE_SCOPE 規約(`WRITE_SCOPE_TMP = REPO/.sessi-work/tmp`)早已規定 agent 產物放那裡 —— 框架自己違反自己的規約。
+- **正解**:33 處全改用 `WRITE_SCOPE_TMP`;寫入前以新常數 `TMP_MK`(`mkdir -p <dir> && `)建立目錄(17 處:nohup 啟動、sbr heredoc、loader 的 `rm -f`);`standalone-mutmut` 補 `WRITE_SCOPE_BLOCK`(唯一缺的);WRITE_SCOPE 註解「gets cleaned automatically」不實,改為「隨 advance-phase 清掉 .sessi-work 而消失」。`WRITE_SCOPE_TMP` 宣告早於首次使用(無 TDZ)。
+- **第一版定位被量測修正**:第一版說此站能保住 P7 的現場 log;`.sessi-work` 在每次換 phase 時被清掉(`ADVANCE_CLEARED_DIRS`),log 只活到下一次 advance,救不回已結束 phase 的證據。本站的價值是專案隔離。
+- **ratchet**:`RUNALL_MAX_BYTES` 460052 → 461691(實測 461591 + 100;mkdir 壓縮進 `TMP_MK` 一次:+2094 → +1571,加上註解修正 +68)。`test_workflowgen.py::TestRelayReceipt` 斷言改為 `TMP_MK + 'rm -f …'`,意義不變。
+
+### §不做(附 re-open 條件)
+
+| 項目 | 理由 | re-open |
+|---|---|---|
+| `recordBlock` 傳 `--exit-code` 以決定中止歸屬 | R114 量測:harness 缺陷都經由被判 project 的碼(48/5/25)出現,exit code 決定不了歸屬;站4 讓事後證據可見 | 出現 exit code 能區分 harness 缺陷的中止類型 |
+| 發版前要求 `harness-e2e` 證據 | taskq-retry 15/15 中止都要 harness 變更才通過,屬發版流程決策而非程式缺陷 | 老闆指定 |
+| 非 hunt agent 的 StructuredOutput 重試上限讓整個 run crash | R28 的取捨(runtime 終止、relaunch 由 cache 續跑);本 run 只發生一次(P3 10-11) | 同一 run 中出現第二次,或 relaunch 未能由 cache 續跑 |
+| 讓 step log 跨 advance 保留 | `.sessi-work` 在每次 advance 被清掉(`ADVANCE_CLEARED_DIRS`);保留需另立可提交或不清除的位置 | 出現中止後因 log 已被清掉而無法歸因的實例 |
+| Gate 1 讀取的文件(如 TEST_SPEC.md)單獨變動不觸發沿用失效(站3) | advance 的豁免一直以 src/test 根目錄為範圍;本站只讓兩個消費端一致並加上 enforcer 條件 | 出現 TEST_SPEC.md 變動後沿用的 Gate 1 判定與重評不一致的實例 |

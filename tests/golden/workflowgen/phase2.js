@@ -180,7 +180,8 @@ log('REPO = ' + REPO + ' | PY = ' + PY)
 // ---- J: WRITE SCOPE convention for LLM agent debug artifacts ----
 // All agent-generated debug scripts, coverage reports, and exploration
 // artifacts MUST go under ${REPO}/.sessi-work/tmp/<random_id>/. This
-// directory is gitignored and gets cleaned automatically. Direct writes
+// directory is gitignored and goes with .sessi-work at every advance-phase
+// (core/evidence_retention.ADVANCE_CLEARED_DIRS). Direct writes
 // to 03-development/, scripts/, .claude/, harness/, .methodology/, or
 // .github/ require explicit user approval per agent scope rules.
 //
@@ -191,6 +192,8 @@ log('REPO = ' + REPO + ' | PY = ' + PY)
 // Self-audit (add to agent prompt end): "List every Write/Edit file
 // path used in this task; confirm all paths start with .sessi-work/tmp/."
 const WRITE_SCOPE_TMP = REPO + '/.sessi-work/tmp'
+// Every framework log and relay file goes here too: /tmp is shared by every project on the host.
+const TMP_MK = 'mkdir -p ' + WRITE_SCOPE_TMP + ' && '
 log('WRITE SCOPE: debug artifacts → ' + WRITE_SCOPE_TMP)
 
 
@@ -320,8 +323,8 @@ function docBlock(label, loaded) {
 // is the normalized (gap-severity-verified) B-2 dict — workflow JS branches
 // on escalation_action.
 async function structuredBReview(bRawText, round, maxRounds, delivPath, phaseNum) {
-  const rawFile = '/tmp/sbr_raw_' + (phaseNum || 2) + '_r' + round + '.txt'
-  const jsonFile = '/tmp/sbr_out_' + (phaseNum || 2) + '_r' + round + '.json'
+  const rawFile = WRITE_SCOPE_TMP + '/sbr_raw_' + (phaseNum || 2) + '_r' + round + '.txt'
+  const jsonFile = WRITE_SCOPE_TMP + '/sbr_out_' + (phaseNum || 2) + '_r' + round + '.json'
   const delivFlag = delivPath ? ' --doc-content ' + REPO + '/' + delivPath : ''
   const phaseFlag = ' --phase ' + (phaseNum || 2)
   const sbrCmd = PY + ' ' + REPO + '/harness/scripts/structured_b_review.py'
@@ -336,7 +339,7 @@ async function structuredBReview(bRawText, round, maxRounds, delivPath, phaseNum
   const reviewAgent = await dispatch(
     'YOU ARE A DETERMINISTIC B-REVIEW VALIDATOR. Run these steps in order via Bash.\n'
     + '1. Write the raw B-review text to a file (heredoc — verbatim, no modification):\n'
-    + '   cat > ' + rawFile + " <<'HEREDOC_END'\n" + bRawText + '\nHEREDOC_END\n'
+    + '   ' + TMP_MK + 'cat > ' + rawFile + " <<'HEREDOC_END'\n" + bRawText + '\nHEREDOC_END\n'
     + '2. Run: `' + sbrCmd + '`\n'
     + '3. Read the output: `cat ' + jsonFile + '`\n'
     + 'Return the verbatim cat output as your final message — no commentary.',
@@ -660,12 +663,12 @@ async function loadFileViaPython(relPath, expectPrefix, phaseName, opts) {
   const filePath = REPO + '/' + relPath
   const expectPrefixArg = expectPrefix ? ' --expect-prefix ' + JSON.stringify(expectPrefix) : ''
   const safeName = relPath.replace(/[\/.]/g, '_')
-  const contentOut = '/tmp/load_' + safeName + '.txt'
-  const jsonOut = '/tmp/load_' + safeName + '.json'
+  const contentOut = WRITE_SCOPE_TMP + '/load_' + safeName + '.txt'
+  const jsonOut = WRITE_SCOPE_TMP + '/load_' + safeName + '.json'
   // rm -f first: contentOut is a fixed path, and read-file does not write
   // it when the read fails — the agent would then cat a PREVIOUS run's
   // leftover, which carries a valid anchor and now a valid frame too.
-  const pythonCmd = 'rm -f ' + contentOut + ' ' + jsonOut + ' && ' + PY
+  const pythonCmd = TMP_MK + 'rm -f ' + contentOut + ' ' + jsonOut + ' && ' + PY
     + ' ' + REPO + '/harness_cli.py read-file --file ' + JSON.stringify(filePath)
     + expectPrefixArg + ' --relay --relay-max-bytes ' + RELAY_MAX_BYTES
     + ' --content-out ' + contentOut + ' --json-out ' + jsonOut + ' --quiet'

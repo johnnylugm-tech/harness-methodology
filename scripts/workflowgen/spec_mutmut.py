@@ -69,14 +69,14 @@ def mutation_threshold() -> float:
 
 
 def _render_run() -> str:
-    log_path = "/tmp/standalone_mutmut.log"
+    log_path = "' + WRITE_SCOPE_TMP + '/standalone_mutmut.log"
     return (
         B.render_phase_header("Mutation Testing")
         + f"const THRESHOLD = {mutation_threshold()}  // harness/gate_configs mutation_testing\n"
         + "const mutCmd = PY + ' ' + REPO + '/harness_cli.py mutation-test-score --project ' + REPO\n"
         + "const runRc = await agent(\n"
         + "  'You MUST use the Bash tool. mutmut can take up to 3600s, and a synchronous call is cut off at ~10 min, so run it BACKGROUNDED:\\n'\n"
-        + f"  + '  a. Launch: `nohup sh -c ' + JSON.stringify(mutCmd + '; echo RC=$?') + ' > {log_path} 2>&1 & echo $!` — note the PID.\\n'\n"
+        + f"  + '  a. Launch: `' + TMP_MK + 'nohup sh -c ' + JSON.stringify(mutCmd + '; echo RC=$?') + ' > {log_path} 2>&1 & echo $!` — note the PID.\\n'\n"
         + f"  + '  b. Poll every {S.POLL_INTERVAL_S}s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap {S.mutation_poll_cap()} polls). Past the cap: `kill <PID>` and report rc -1.\\n'\n"
         + f"  + '  c. DONE: `tail -1 {log_path}` prints RC=<n>.\\n'\n"
         + "  + 'Report via the StructuredOutput tool: rc = the EXACT integer after RC= (-1 if it never finished). Do not run mutmut yourself, do not compute any rate, do not edit any file.',\n"
@@ -128,7 +128,7 @@ def generate_mutmut() -> str:
             phases=_META_PHASES,
         ),
         "",
-        B.RESOLVE_REPO_BLOCK + B.REPO_LOG_LINE + B.BUDGET_GUARD_BLOCK,
+        B.RESOLVE_REPO_BLOCK + B.REPO_LOG_LINE + B.WRITE_SCOPE_BLOCK + B.BUDGET_GUARD_BLOCK,
         "",
         B.render_schemas(["RC_SCHEMA"]),
         B.render_load_file_via_python(),

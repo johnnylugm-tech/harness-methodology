@@ -176,7 +176,8 @@ log('HUNT_MODEL = ' + HUNT_MODEL)
 // ---- J: WRITE SCOPE convention for LLM agent debug artifacts ----
 // All agent-generated debug scripts, coverage reports, and exploration
 // artifacts MUST go under ${REPO}/.sessi-work/tmp/<random_id>/. This
-// directory is gitignored and gets cleaned automatically. Direct writes
+// directory is gitignored and goes with .sessi-work at every advance-phase
+// (core/evidence_retention.ADVANCE_CLEARED_DIRS). Direct writes
 // to 03-development/, scripts/, .claude/, harness/, .methodology/, or
 // .github/ require explicit user approval per agent scope rules.
 //
@@ -187,6 +188,8 @@ log('HUNT_MODEL = ' + HUNT_MODEL)
 // Self-audit (add to agent prompt end): "List every Write/Edit file
 // path used in this task; confirm all paths start with .sessi-work/tmp/."
 const WRITE_SCOPE_TMP = REPO + '/.sessi-work/tmp'
+// Every framework log and relay file goes here too: /tmp is shared by every project on the host.
+const TMP_MK = 'mkdir -p ' + WRITE_SCOPE_TMP + ' && '
 log('WRITE SCOPE: debug artifacts → ' + WRITE_SCOPE_TMP)
 
 
@@ -400,12 +403,12 @@ async function loadFileViaPython(relPath, expectPrefix, phaseName, opts) {
   const filePath = REPO + '/' + relPath
   const expectPrefixArg = expectPrefix ? ' --expect-prefix ' + JSON.stringify(expectPrefix) : ''
   const safeName = relPath.replace(/[\/.]/g, '_')
-  const contentOut = '/tmp/load_' + safeName + '.txt'
-  const jsonOut = '/tmp/load_' + safeName + '.json'
+  const contentOut = WRITE_SCOPE_TMP + '/load_' + safeName + '.txt'
+  const jsonOut = WRITE_SCOPE_TMP + '/load_' + safeName + '.json'
   // rm -f first: contentOut is a fixed path, and read-file does not write
   // it when the read fails — the agent would then cat a PREVIOUS run's
   // leftover, which carries a valid anchor and now a valid frame too.
-  const pythonCmd = 'rm -f ' + contentOut + ' ' + jsonOut + ' && ' + PY
+  const pythonCmd = TMP_MK + 'rm -f ' + contentOut + ' ' + jsonOut + ' && ' + PY
     + ' ' + REPO + '/harness_cli.py read-file --file ' + JSON.stringify(filePath)
     + expectPrefixArg + ' --relay --relay-max-bytes ' + RELAY_MAX_BYTES
     + ' --content-out ' + contentOut + ' --json-out ' + jsonOut + ' --quiet'
@@ -560,16 +563,16 @@ log('run-env-check + finalize-env-check (Bug #127 root-cause + bash-timeout-awar
 // reports the FINAL `RC=` line from the chained command's own stdout
 // (which IS the run-env-check/finalize-env-check exit code — the
 // `; echo "RC=$?"` appended at the end of the chain).
-const envCheckLog = '/tmp/envcheck_phase4.log'
+const envCheckLog = '' + WRITE_SCOPE_TMP + '/envcheck_phase4.log'
 const envCheckChain = PY + ' ' + REPO + '/harness_cli.py run-env-check --phase 4 --project ' + REPO + ' && ' + PY + ' ' + REPO + '/harness_cli.py finalize-env-check --phase 4 --project ' + REPO + '; echo "RC=$?"'
 const envReport = await dispatch(
   'YOU ARE THE PHASE-4 ENV-CHECK ORCHESTRATOR (Bash-timeout-aware, background poll).\n'
   + 'REPO: ' + REPO + '\n'
   + 'PYTHON: ' + PY + '\n'
-  + 'LOG PATH: /tmp/envcheck_phase4.log\n\n'
+  + 'LOG PATH: ' + WRITE_SCOPE_TMP + '/envcheck_phase4.log\n\n'
   + 'run-env-check spawns a full LLM sub-agent (max-turns 70) with STALL_TIMEOUT=900s in core/harness_config.py::STALL_TIMEOUTS. A bare synchronous Bash invocation gets auto-moved to background by the Bash tool at its 10-min default timeout and the Bash call returns rc=124 immediately while the actual sub-process keeps running — the rc=124 is NOT the run-env-check exit code. Launch the chain with run_in_background:true so it runs to completion; then poll.\n\n'
   + '1. Launch (Bash with `run_in_background: true`, `timeout: 1500000` (25 min) — covers 900s stall + 600s finalize buffer):\n'
-  + '   command: `nohup bash -c \'' + envCheckChain + '\' > ' + envCheckLog + ' 2>&1 & echo $!`\n'
+  + '   command: `' + TMP_MK + 'nohup bash -c \'' + envCheckChain + '\' > ' + envCheckLog + ' 2>&1 & echo $!`\n'
   + '   The Bash tool returns immediately with a task_id AND a shell PID printed in stdout (the `echo $!`). Capture the PID.\n\n'
   + '2. Poll loop — BACKOFF intervals, in seconds: 5, 10, 20, 30, then 60 for every\n'
   + '   further iteration. Cap 22 polls (5+10+20+30 + 18x60 ≈ 19 min — still covers\n'
@@ -679,7 +682,7 @@ const fastProbe = await dispatch(
   + 'Direction C (past lessons): BEFORE classifying, Bash `cat ' + REPO + '/.sessi-work/phase4_ctx.json` and READ the `lessons` field (compact markdown, "" if none). DO NOT repeat those past failure modes in your pass/fail classification or any follow-up P4 work.\n\n'
   + 'For EACH FR in order, substituting <FR> with the FR id:\n'
   + '1. GATE1-DELTA is long-running for any FR whose code actually changed (every internal fix round spawns a fixer AND re-dispatches a full GATE1, so even this "probe" runs for the budget the cap in step b encodes). Run it BACKGROUNDED, ONE FR AT A TIME — they share one project tree and one lock, so N at once is slower than N in sequence:\n'
-  + '   a. `nohup ' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 4 --fr-id <FR> --step GATE1-DELTA --project ' + REPO + ' > /tmp/gate1delta_<FR>.log 2>&1 & echo $!` — note the PID.\n'
+  + '   a. `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 4 --fr-id <FR> --step GATE1-DELTA --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/gate1delta_<FR>.log 2>&1 & echo $!` — note the PID.\n'
   + '   b. Poll with BACKOFF intervals, in seconds: 5, 10, 20, 30, 60, then `fr_step_poll_interval_s` for every further iteration — `sleep <interval> && kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Cap `fr_step_poll_cap` polls; both from the ctx JSON read for Direction C (absent ⇒ re-run load-context). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), classify <FR> as fail_fr_ids and move on (the full loop retries it).\n'
   + '      (Round 22 站4: the first interval used to be a flat 30s. An unchanged FR hits the in-CLI short-circuit almost instantly, and this probe walks the FRs one at a time, so a fixed first sleep cost 30s x N — ten minutes on a 20-FR project spent waiting on commands that had already returned.)\n'
   + '   c. DONE → proceed to step 2 (the log itself is not needed — the authoritative verdict is the manifest read below).\n'
@@ -706,9 +709,9 @@ for (const frId of deltaTodo) {
     + 'REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
     + 'Steps:\n'
     + '1. GATE1-DELTA — long-running when code changed (every internal fix round spawns a fixer AND re-dispatches a full GATE1, so the wall time is the budget the cap in step b encodes). Run it BACKGROUNDED, do NOT invoke it as a plain synchronous command:\n'
-    + '   a. `nohup bash -c \'' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 4 --fr-id ' + frId + ' --step GATE1-DELTA --project ' + REPO + '; echo "RC=$?"\' > /tmp/gate1delta_' + frId + '.log 2>&1 & echo $!` — note the PID.\n'
+    + '   a. `' + TMP_MK + 'nohup bash -c \'' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 4 --fr-id ' + frId + ' --step GATE1-DELTA --project ' + REPO + '; echo "RC=$?"\' > ' + WRITE_SCOPE_TMP + '/gate1delta_' + frId + '.log 2>&1 & echo $!` — note the PID.\n'
     + '   b. Poll with BACKOFF intervals, in seconds: 5, 10, 20, 30, 60, then `fr_step_poll_interval_s` for every further iteration — `sleep <interval> && kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Cap `fr_step_poll_cap` polls — both from ' + REPO + '/.sessi-work/phase4_ctx.json (absent ⇒ re-run load-context). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), report rc -1 (TIMEOUT, not a gate verdict).\n'
-    + '   c. DONE → `tail -200 /tmp/gate1delta_' + frId + '.log`. The LAST line matching `RC=<integer>` is run-fr-step\'s own exit code — report that integer verbatim. It is NOT the Bash tool\'s rc; do not compute or infer it.\n'
+    + '   c. DONE → `tail -200 ' + WRITE_SCOPE_TMP + '/gate1delta_' + frId + '.log`. The LAST line matching `RC=<integer>` is run-fr-step\'s own exit code — report that integer verbatim. It is NOT the Bash tool\'s rc; do not compute or infer it.\n'
     + '   - RC=0 → done.\n'
     + '   - RC=23 (dispatch structurally broken) / RC=70 (harness-methodology crashed) / RC=25 (INFRA precondition block) / RC=36 (repeated-failure refusal — an identical failure already seen N times on this tree) / RC=55 (account usage limit; any step may exit 55): STOP — none is a code-quality problem and no retry clears any. Report the rc and stop.\n'
     + '   - Any other nonzero RC → full TDD auto-triggered: TDD-RED → TDD-GREEN → TDD-IMPROVE → GATE1 (each for ' + frId + '). Max 3 rounds. Still failing → report the final rc.\n'
@@ -1222,9 +1225,9 @@ if (!gate3Pass) for (let round = 1; round <= 3; round++) {
     + 'REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
     + 'Steps:\n'
     + '1. G3a: `' + PY + ' ' + REPO + '/harness_cli.py run-gate --gate 3 --phase 4 --project ' + REPO + '` (CRG recon runs inside automatically). Read the printed evaluation prompt.\n'
-    + '2. G3b: Evaluate ALL Gate 3 dimensions inline per ' + REPO + '/harness/harness/ssi/prompts/evaluate_dimension.md. Write ' + REPO + '/.sessi-work/gate3_result.json.\n   17 dims per gate3_p4_exit.yaml: linting(90) type_safety(85) test_coverage(80) security(80) secrets_scanning(100) license_compliance(100) mutation_testing(70) integration_coverage(60) architecture(80) readability(80) error_handling(80) documentation(75) test_assertion_quality(60) performance(75) execute_verification_target(100) traceability(100) adversarial_review(100).\n   (A project\'s feature flags can remove dims; the `dimensions:` list run-gate just printed is the authoritative one.)\n   FRAMEWORK-OWNED (do NOT self-score — finalize-gate computes these and overwrites what you write): mutation_testing (mutmut), architecture (code-review-graph), traceability (harness-trace), adversarial_review (bug-hunt-report).\n   For any failing dim: fix ROOT CAUSE in code (ruff/pyright/tests/bandit/readability_v2/ast-error-handling/pytest-benchmark), re-run the tool, update score. (readability tool is `python3 -m harness.toolchains.readability_v2` — NOT `radon mi` — per phase3/4/6_plan.md v2.12.0.) A low architecture score has no waiver route (Round 38): fix the structure, or — only for a genuine CRG false positive — calibrate `crg_excludes` / `crg_cohesion_healthy` in .methodology/harness_config.json, which is committed and therefore applies to CI too.\n   mutation_testing re-run MUST be BACKGROUNDED (mutmut can take up to 3600s; a synchronous call is silently truncated at ~10min, which is exactly how a fabricated score happens):\n   a. Launch: `nohup ' + PY + ' ' + REPO + '/harness_cli.py mutation-test-score --project ' + REPO + ' > /tmp/mutation_g3_r' + round + '.log 2>&1 & echo $!` — note the PID.\n   b. Poll every 15s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap 240 polls / ~60min). Past cap → `kill <PID>`, record TIMEOUT for mutation_testing — never hand-write a score.\n   c. DONE → `cat /tmp/mutation_g3_r' + round + '.log`; this already wrote ' + REPO + '/.methodology/mutation_score.json — read it back, never author it.\n'
-    + '3. G3c — run BACKGROUNDED (same class of risk as GATE2\'s G2c — a single opaque Bash call with no visible output until it returns is exactly the shape the 180s stall watchdog kills):\n   a. Launch: `nohup ' + PY + ' ' + REPO + '/harness_cli.py finalize-gate --gate 3 --phase 4 --project ' + REPO + ' > /tmp/gate3_finalize_r' + round + '.log 2>&1 & echo $!` — note the printed PID.\n   b. Poll: every 15s run `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Repeat until DONE (cap 40 polls / ~10min). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), report "GATE3: TIMEOUT".\n   c. Once DONE: `cat /tmp/gate3_finalize_r' + round + '.log` for the full output — identical to what a synchronous run would have printed.\n\n'
-    + '4. D4 — run BACKGROUNDED (this check can exceed the Bash tool\'s ~10-min synchronous default; a truncated call must not be read as passing/excluded):\n   a. Launch: `nohup ' + PY + ' ' + REPO + '/harness_cli.py spec-coverage-check --project ' + REPO + ' --threshold 80.0 > /tmp/d4_g3_r' + round + '.log 2>&1 & echo $!` — note the PID.\n   b. Poll every 15s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap 80 polls / ~20min). Past cap → `kill <PID>`, report D4 as TIMEOUT — never invent a test\'s delivered/excluded status.\n   c. DONE → `cat /tmp/d4_g3_r' + round + '.log`. FAIL → add missing tests, re-run this backgrounded step.\n'
+    + '2. G3b: Evaluate ALL Gate 3 dimensions inline per ' + REPO + '/harness/harness/ssi/prompts/evaluate_dimension.md. Write ' + REPO + '/.sessi-work/gate3_result.json.\n   17 dims per gate3_p4_exit.yaml: linting(90) type_safety(85) test_coverage(80) security(80) secrets_scanning(100) license_compliance(100) mutation_testing(70) integration_coverage(60) architecture(80) readability(80) error_handling(80) documentation(75) test_assertion_quality(60) performance(75) execute_verification_target(100) traceability(100) adversarial_review(100).\n   (A project\'s feature flags can remove dims; the `dimensions:` list run-gate just printed is the authoritative one.)\n   FRAMEWORK-OWNED (do NOT self-score — finalize-gate computes these and overwrites what you write): mutation_testing (mutmut), architecture (code-review-graph), traceability (harness-trace), adversarial_review (bug-hunt-report).\n   For any failing dim: fix ROOT CAUSE in code (ruff/pyright/tests/bandit/readability_v2/ast-error-handling/pytest-benchmark), re-run the tool, update score. (readability tool is `python3 -m harness.toolchains.readability_v2` — NOT `radon mi` — per phase3/4/6_plan.md v2.12.0.) A low architecture score has no waiver route (Round 38): fix the structure, or — only for a genuine CRG false positive — calibrate `crg_excludes` / `crg_cohesion_healthy` in .methodology/harness_config.json, which is committed and therefore applies to CI too.\n   mutation_testing re-run MUST be BACKGROUNDED (mutmut can take up to 3600s; a synchronous call is silently truncated at ~10min, which is exactly how a fabricated score happens):\n   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py mutation-test-score --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/mutation_g3_r' + round + '.log 2>&1 & echo $!` — note the PID.\n   b. Poll every 15s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap 240 polls / ~60min). Past cap → `kill <PID>`, record TIMEOUT for mutation_testing — never hand-write a score.\n   c. DONE → `cat ' + WRITE_SCOPE_TMP + '/mutation_g3_r' + round + '.log`; this already wrote ' + REPO + '/.methodology/mutation_score.json — read it back, never author it.\n'
+    + '3. G3c — run BACKGROUNDED (same class of risk as GATE2\'s G2c — a single opaque Bash call with no visible output until it returns is exactly the shape the 180s stall watchdog kills):\n   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py finalize-gate --gate 3 --phase 4 --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/gate3_finalize_r' + round + '.log 2>&1 & echo $!` — note the printed PID.\n   b. Poll: every 15s run `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Repeat until DONE (cap 40 polls / ~10min). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), report "GATE3: TIMEOUT".\n   c. Once DONE: `cat ' + WRITE_SCOPE_TMP + '/gate3_finalize_r' + round + '.log` for the full output — identical to what a synchronous run would have printed.\n\n'
+    + '4. D4 — run BACKGROUNDED (this check can exceed the Bash tool\'s ~10-min synchronous default; a truncated call must not be read as passing/excluded):\n   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py spec-coverage-check --project ' + REPO + ' --threshold 80.0 > ' + WRITE_SCOPE_TMP + '/d4_g3_r' + round + '.log 2>&1 & echo $!` — note the PID.\n   b. Poll every 15s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap 80 polls / ~20min). Past cap → `kill <PID>`, report D4 as TIMEOUT — never invent a test\'s delivered/excluded status.\n   c. DONE → `cat ' + WRITE_SCOPE_TMP + '/d4_g3_r' + round + '.log`. FAIL → add missing tests, re-run this backgrounded step.\n'
     + '5. CRG-ARCH: `' + PY + ' ' + REPO + '/harness_cli.py crg-arch-check --project ' + REPO + '`. CI enforces this as an absolute floor on every push, independent of the Gate 3 composite score. FAIL → the crg-arch-check output lists the low-cohesion communities / oversized functions; fix the underlying architecture issue, re-run.\n'
     + 'finalize-gate (G3c) writes HANDOVER.md + pushes on PASS. Report final line: "GATE3: PASS" (composite ≥80 AND all dims ≥ threshold AND D4 ≥80% AND CRG architecture ≥80) or "GATE3: FAIL — <failing dims>".\n\n'
     + 'SCOPE RULES:\n- DO NOT run advance-phase.\n- DO NOT edit gate3_result.json, mutation_score.json, or any evidence file to fake/reconstruct a score — fix the code, or record TIMEOUT if a backgrounded call genuinely times out.\n- DO NOT cite a framework exclusion/deferral rule you cannot point to in harness source — an uncited shortfall is real.\n- DO NOT modify harness/ (HR-17).\n- ONLY run-gate/eval/finalize/spec-coverage/crg-arch-check + code fixes.',

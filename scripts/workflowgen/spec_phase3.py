@@ -210,9 +210,9 @@ def _render_per_fr_tdd() -> str:
         + "      + '5. amend-sab (proactive, BEFORE GATE1): `' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 3 --fr-id ' + frId + ' --step amend-sab --project ' + REPO + '` (first-class dispatch, idempotent, deterministic — does NOT spawn a sub-agent). If new modules are registered to .methodology/SAB.json: commit them (`git -C ' + REPO + ' add .methodology/SAB.json && git -C ' + REPO + ' commit -m \"amend: register SAB modules (' + frId + ')\"`) before proceeding to GATE1. This FR\\'s GREEN/IMPROVE steps may have added modules GATE1\\'s Architecture Amendment Protocol would otherwise BLOCK on — registering them now avoids a wasted GATE1 round.\\n'\n"
         + "      + '6. GATE1 — long-running (every internal fix round spawns a fixer AND re-dispatches a full GATE1, so the wall time is the budget the cap in step b encodes). Run it BACKGROUNDED — do NOT invoke it as a plain synchronous command:\\n'\n"
         + "      + '   GATE1 invocation procedure (a/b/c):\\n'\n"
-        + "      + '   a. Launch: `nohup bash -c \\'' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 3 --fr-id ' + frId + ' --step GATE1 --project ' + REPO + '; echo \"RC=$?\"\\' > /tmp/gate1_' + frId + '.log 2>&1 & echo $!` — note the printed PID.\\n'\n"
+        + "      + '   a. Launch: `' + TMP_MK + 'nohup bash -c \\'' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 3 --fr-id ' + frId + ' --step GATE1 --project ' + REPO + '; echo \"RC=$?\"\\' > ' + WRITE_SCOPE_TMP + '/gate1_' + frId + '.log 2>&1 & echo $!` — note the printed PID.\\n'\n"
         + "      + '   b. Poll with BACKOFF intervals, in seconds: 5, 10, 20, 30, 60, then `fr_step_poll_interval_s` for every further iteration — `sleep <interval> && kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Cap `fr_step_poll_cap` polls; both from phase3_ctx.json (absent ⇒ re-run load-context). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), report rc -1 (TIMEOUT, not a gate verdict).\\n'\n"
-        + "      + '   c. Once DONE: `tail -200 /tmp/gate1_' + frId + '.log`. The LAST line matching `RC=<integer>` is run-fr-step\\'s own exit code — that integer, verbatim, is what you report. It is NOT the Bash tool\\'s rc, and you must not compute, infer or round it: read it off the line.\\n'\n"
+        + "      + '   c. Once DONE: `tail -200 ' + WRITE_SCOPE_TMP + '/gate1_' + frId + '.log`. The LAST line matching `RC=<integer>` is run-fr-step\\'s own exit code — that integer, verbatim, is what you report. It is NOT the Bash tool\\'s rc, and you must not compute, infer or round it: read it off the line.\\n'\n"
         + "      + '   Gate 1 per-dimension thresholds are printed in the log itself (dynamic — read from quality_manifest gate_score_overrides, do not assume fixed numbers).\\n'\n"
         + "      + '   - PASS → done.\\n'\n"
         + "      + '   - FAIL → fix failing dims (ruff check . --fix; add tests for coverage; fix pyright errors), repeat the GATE1 invocation procedure (a/b/c). Max 3 rounds.\\n'\n"
@@ -352,9 +352,9 @@ def _render_per_fr_tdd() -> str:
         + "        'YOU ARE THE GATE1 RE-ATTEMPT for ' + parkedFr.fr + ': this FR was parked earlier because a project-state precondition (rc ' + parkedFr.rc + ') blocked its Gate 1. Intervening FRs may have repaired that state — find out by re-running GATE1.\\n'\n"
         + "        + 'REPO: ' + REPO + '\\nPYTHON: ' + PY + '\\n\\n'\n"
         + "        + 'Run GATE1 ONLY, backgrounded, with the same a/b/c procedure as the main chain:\\n'\n"
-        + "        + '   a. `nohup bash -c \\'' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 3 --fr-id ' + parkedFr.fr + ' --step GATE1 --project ' + REPO + '; echo \"RC=$?\"\\' > /tmp/gate1_' + parkedFr.fr + '.log 2>&1 & echo $!`\\n'\n"
+        + "        + '   a. `' + TMP_MK + 'nohup bash -c \\'' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 3 --fr-id ' + parkedFr.fr + ' --step GATE1 --project ' + REPO + '; echo \"RC=$?\"\\' > ' + WRITE_SCOPE_TMP + '/gate1_' + parkedFr.fr + '.log 2>&1 & echo $!`\\n'\n"
         + "        + '   b. Poll with BACKOFF intervals 5,10,20,30,60, then `fr_step_poll_interval_s` — `sleep <interval> && kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Cap `fr_step_poll_cap` polls (phase3_ctx.json); still RUNNING past the cap → `kill <PID>`, report rc -1.\\n'\n"
-        + "        + '   c. DONE → `tail -200 /tmp/gate1_' + parkedFr.fr + '.log`; the LAST line matching `RC=<integer>` is the exit code — report that integer verbatim.\\n'\n"
+        + "        + '   c. DONE → `tail -200 ' + WRITE_SCOPE_TMP + '/gate1_' + parkedFr.fr + '.log`; the LAST line matching `RC=<integer>` is the exit code — report that integer verbatim.\\n'\n"
         + "        + 'The TDD steps for ' + parkedFr.fr + ' already landed (run-fr-step is idempotent and skips them) — do NOT re-run RED/GREEN/IMPROVE/amend-sab.\\n\\n'\n"
         + "        + 'SCOPE RULES:\\n- DO NOT modify code, tests, harness/ (HR-17), .methodology/quality_manifest.json, or .sessi-work/gate1_result.json.\\n- ONLY the single GATE1 run above.',\n"
         + "        { label: 'gate1-retry-' + parkedFr.fr, phase: 'Per-FR TDD', agentType: 'general-purpose', schema: FR_STEP_SCHEMA },\n"
@@ -499,21 +499,21 @@ _GATE2_STEPS = [
         f"{S.render_framework_owned_note(2)}"
         "   For any failing dim: fix the ROOT CAUSE in code (ruff, pyright, added tests, bandit, mutation), re-run the tool, update the score. (No auto-fix engine.)\\n"
         "   mutation_testing re-run MUST be BACKGROUNDED (mutmut can take up to 3600s; a synchronous call is silently truncated at ~10min, which is exactly how a fabricated score happens):\\n"
-        "   a. Launch: `nohup ' + PY + ' ' + REPO + '/harness_cli.py mutation-test-score --project ' + REPO + ' > /tmp/mutation_r' + round + '.log 2>&1 & echo $!` — note the PID.\\n"
+        "   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py mutation-test-score --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/mutation_r' + round + '.log 2>&1 & echo $!` — note the PID.\\n"
         f"   b. Poll every {S.POLL_INTERVAL_S}s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap {S.mutation_poll_cap()} polls / ~60min). Past cap → `kill <PID>`, record TIMEOUT for mutation_testing — never hand-write a score.\\n"
-        "   c. DONE → `cat /tmp/mutation_r' + round + '.log`; this already wrote ' + REPO + '/.methodology/mutation_score.json — read it back, never author it."
+        "   c. DONE → `cat ' + WRITE_SCOPE_TMP + '/mutation_r' + round + '.log`; this already wrote ' + REPO + '/.methodology/mutation_score.json — read it back, never author it."
     ),
     (
         "3. G2c — run BACKGROUNDED (finalize-gate\\'s own git push triggers the local pre-push hook, plus CRG refresh: bounded on this project today, but a single opaque Bash call with no visible output until it returns is exactly the shape the 180s stall watchdog kills — same class of risk as GATE1, same fix):\\n"
-        "   a. Launch: `nohup ' + PY + ' ' + REPO + '/harness_cli.py finalize-gate --gate 2 --phase 3 --project ' + REPO + ' > /tmp/gate2_finalize_r' + round + '.log 2>&1 & echo $!` — note the printed PID.\\n"
+        "   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py finalize-gate --gate 2 --phase 3 --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/gate2_finalize_r' + round + '.log 2>&1 & echo $!` — note the printed PID.\\n"
         "   b. Poll: every 15s run `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Repeat until DONE (cap 40 polls / ~10min). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), report \"GATE2: TIMEOUT\".\\n"
-        "   c. Once DONE: `cat /tmp/gate2_finalize_r' + round + '.log` for the full output — identical to what a synchronous run would have printed.\\n"
+        "   c. Once DONE: `cat ' + WRITE_SCOPE_TMP + '/gate2_finalize_r' + round + '.log` for the full output — identical to what a synchronous run would have printed.\\n"
     ),
     (
         "4. D4 — run BACKGROUNDED (this check has measured past the Bash tool\\'s ~10-min synchronous default on this project; a truncated call must not be read as passing/excluded):\\n"
-        f"   a. Launch: `nohup ' + PY + ' ' + REPO + '/harness_cli.py spec-coverage-check --project ' + REPO + ' --threshold {_D4_THRESHOLD_P3} > /tmp/d4_r' + round + '.log 2>&1 & echo $!` — note the PID.\\n"
+        f"   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py spec-coverage-check --project ' + REPO + ' --threshold {_D4_THRESHOLD_P3} > ' + WRITE_SCOPE_TMP + '/d4_r' + round + '.log 2>&1 & echo $!` — note the PID.\\n"
         f"   b. Poll every {S.POLL_INTERVAL_S}s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap {S.d4_poll_cap()} polls / ~20min). Past cap → `kill <PID>`, report D4 as TIMEOUT — never invent a test\\'s delivered/excluded status.\\n"
-        "   c. DONE → `cat /tmp/d4_r' + round + '.log`. FAIL → add missing test implementations, re-run this backgrounded step."
+        "   c. DONE → `cat ' + WRITE_SCOPE_TMP + '/d4_r' + round + '.log`. FAIL → add missing test implementations, re-run this backgrounded step."
     ),
     "5. CRG-ARCH: `' + PY + ' ' + REPO + '/harness_cli.py crg-arch-check --project ' + REPO + '`. CI enforces this as an absolute floor on every push from Phase 3 onward, independent of the Gate 2/3/4 composite score — a low architecture sub-score can still let the composite pass, but this check will not. FAIL → the crg-arch-check output lists the low-cohesion communities / oversized functions; fix the underlying architecture issue, re-run.",
 ]
@@ -531,9 +531,9 @@ _GATE2_SCOPE_RULES = (
 
 _PHASE3_ADVANCE_STEP_OVERRIDE = (
     "advance-phase — run BACKGROUNDED (internally runs `ruff check .` + `mypy .` + `pytest --cov-fail-under=100` over the WHOLE project as sequential subprocess calls inside one opaque Bash call; harmless today at this project\\'s size (~25s measured) but this cost only grows as more FRs/tests land, and a single opaque long Bash call is exactly what the 180s stall watchdog kills — same class of risk as GATE1, same fix):\\n"
-    "   a. Launch: `nohup ' + PY + ' ' + REPO + '/harness_cli.py advance-phase --completed 3 --project ' + REPO + ' > /tmp/advance_r' + round + '.log 2>&1 & echo $!` — note the printed PID.\\n"
+    "   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py advance-phase --completed 3 --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/advance_r' + round + '.log 2>&1 & echo $!` — note the printed PID.\\n"
     "   b. Poll: every 15s run `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Repeat until DONE (cap 40 polls / ~10min). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), report \"ADVANCE: TIMEOUT\".\\n"
-    "   c. Once DONE: `cat /tmp/advance_r' + round + '.log` for the full output — identical to what a synchronous run would have printed.\\n"
+    "   c. Once DONE: `cat ' + WRITE_SCOPE_TMP + '/advance_r' + round + '.log` for the full output — identical to what a synchronous run would have printed.\\n"
     "   advance-phase independently re-verifies EVERYTHING before it will advance (lint, types, coverage, document quality, reliability lint, architecture drift, Phase Truth, and more) — its own output tells you exactly what is missing. If it prints \"[BLOCKED] ...\", that message IS the fix instruction: read it verbatim and do exactly what it says (it often includes the precise command to run), then repeat the advance-phase backgrounded procedure (a/b/c). Do NOT guess what might be wrong — trust only what advance-phase itself reports.\\n"
     "   advance-phase is safe to re-run: it re-checks and re-reports without side effects until every check passes, so iterate within this round as many times as needed."
 )

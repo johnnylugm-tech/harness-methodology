@@ -116,6 +116,24 @@ async function resolveRepo() {
 let REPO = await resolveRepo()
 const PY = REPO + '/.venv/bin/python'
 log('REPO = ' + REPO + ' | PY = ' + PY)
+// ---- J: WRITE SCOPE convention for LLM agent debug artifacts ----
+// All agent-generated debug scripts, coverage reports, and exploration
+// artifacts MUST go under ${REPO}/.sessi-work/tmp/<random_id>/. This
+// directory is gitignored and goes with .sessi-work at every advance-phase
+// (core/evidence_retention.ADVANCE_CLEARED_DIRS). Direct writes
+// to 03-development/, scripts/, .claude/, harness/, .methodology/, or
+// .github/ require explicit user approval per agent scope rules.
+//
+// Why this matters: debug_* scripts (fr04_cov.py, show_cov.py, etc.)
+// otherwise pollute the source tree and require manual cleanup before
+// commit. Sandboxing them keeps the working tree clean by default.
+//
+// Self-audit (add to agent prompt end): "List every Write/Edit file
+// path used in this task; confirm all paths start with .sessi-work/tmp/."
+const WRITE_SCOPE_TMP = REPO + '/.sessi-work/tmp'
+// Every framework log and relay file goes here too: /tmp is shared by every project on the host.
+const TMP_MK = 'mkdir -p ' + WRITE_SCOPE_TMP + ' && '
+log('WRITE SCOPE: debug artifacts → ' + WRITE_SCOPE_TMP)
 // v15: budget guard (Bug #3 — port from phase2-architecture)
 if (typeof budget !== 'undefined' && budget.remaining && budget.remaining() < 200000) {
   log('WARNING: budget low (' + Math.round((budget.remaining() || 0) / 1000) + 'k remaining) — workflow may not complete')
@@ -183,12 +201,12 @@ async function loadFileViaPython(relPath, expectPrefix, phaseName, opts) {
   const filePath = REPO + '/' + relPath
   const expectPrefixArg = expectPrefix ? ' --expect-prefix ' + JSON.stringify(expectPrefix) : ''
   const safeName = relPath.replace(/[\/.]/g, '_')
-  const contentOut = '/tmp/load_' + safeName + '.txt'
-  const jsonOut = '/tmp/load_' + safeName + '.json'
+  const contentOut = WRITE_SCOPE_TMP + '/load_' + safeName + '.txt'
+  const jsonOut = WRITE_SCOPE_TMP + '/load_' + safeName + '.json'
   // rm -f first: contentOut is a fixed path, and read-file does not write
   // it when the read fails — the agent would then cat a PREVIOUS run's
   // leftover, which carries a valid anchor and now a valid frame too.
-  const pythonCmd = 'rm -f ' + contentOut + ' ' + jsonOut + ' && ' + PY
+  const pythonCmd = TMP_MK + 'rm -f ' + contentOut + ' ' + jsonOut + ' && ' + PY
     + ' ' + REPO + '/harness_cli.py read-file --file ' + JSON.stringify(filePath)
     + expectPrefixArg + ' --relay --relay-max-bytes ' + RELAY_MAX_BYTES
     + ' --content-out ' + contentOut + ' --json-out ' + jsonOut + ' --quiet'
@@ -269,14 +287,14 @@ const THRESHOLD = 70.0  // harness/gate_configs mutation_testing
 const mutCmd = PY + ' ' + REPO + '/harness_cli.py mutation-test-score --project ' + REPO
 const runRc = await dispatch(
   'You MUST use the Bash tool. mutmut can take up to 3600s, and a synchronous call is cut off at ~10 min, so run it BACKGROUNDED:\n'
-  + '  a. Launch: `nohup sh -c ' + JSON.stringify(mutCmd + '; echo RC=$?') + ' > /tmp/standalone_mutmut.log 2>&1 & echo $!` — note the PID.\n'
+  + '  a. Launch: `' + TMP_MK + 'nohup sh -c ' + JSON.stringify(mutCmd + '; echo RC=$?') + ' > ' + WRITE_SCOPE_TMP + '/standalone_mutmut.log 2>&1 & echo $!` — note the PID.\n'
   + '  b. Poll every 15s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap 240 polls). Past the cap: `kill <PID>` and report rc -1.\n'
-  + '  c. DONE: `tail -1 /tmp/standalone_mutmut.log` prints RC=<n>.\n'
+  + '  c. DONE: `tail -1 ' + WRITE_SCOPE_TMP + '/standalone_mutmut.log` prints RC=<n>.\n'
   + 'Report via the StructuredOutput tool: rc = the EXACT integer after RC= (-1 if it never finished). Do not run mutmut yourself, do not compute any rate, do not edit any file.',
   { label: 'mutation-run', phase: 'Mutation Testing', agentType: 'general-purpose', schema: RC_SCHEMA },
 )
 if (!(runRc && runRc.rc === 0)) {
-  return { error: 'mutation-test-score did not produce a score', rc: runRc ? runRc.rc : null, note: 'Read /tmp/standalone_mutmut.log: the command prints why (no [mutmut] in setup.cfg, mutmut missing, a crash). Nothing here substitutes a number for it.' }
+  return { error: 'mutation-test-score did not produce a score', rc: runRc ? runRc.rc : null, note: 'Read ' + WRITE_SCOPE_TMP + '/standalone_mutmut.log: the command prints why (no [mutmut] in setup.cfg, mutmut missing, a crash). Nothing here substitutes a number for it.' }
 }
 
 

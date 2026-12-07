@@ -173,7 +173,8 @@ if (typeof budget !== 'undefined' && budget.remaining && budget.remaining() < 20
 // ---- J: WRITE SCOPE convention for LLM agent debug artifacts ----
 // All agent-generated debug scripts, coverage reports, and exploration
 // artifacts MUST go under ${REPO}/.sessi-work/tmp/<random_id>/. This
-// directory is gitignored and gets cleaned automatically. Direct writes
+// directory is gitignored and goes with .sessi-work at every advance-phase
+// (core/evidence_retention.ADVANCE_CLEARED_DIRS). Direct writes
 // to 03-development/, scripts/, .claude/, harness/, .methodology/, or
 // .github/ require explicit user approval per agent scope rules.
 //
@@ -184,6 +185,8 @@ if (typeof budget !== 'undefined' && budget.remaining && budget.remaining() < 20
 // Self-audit (add to agent prompt end): "List every Write/Edit file
 // path used in this task; confirm all paths start with .sessi-work/tmp/."
 const WRITE_SCOPE_TMP = REPO + '/.sessi-work/tmp'
+// Every framework log and relay file goes here too: /tmp is shared by every project on the host.
+const TMP_MK = 'mkdir -p ' + WRITE_SCOPE_TMP + ' && '
 log('WRITE SCOPE: debug artifacts → ' + WRITE_SCOPE_TMP)
 
 
@@ -335,16 +338,16 @@ log('run-env-check + finalize-env-check (Bug #127 root-cause + bash-timeout-awar
 // reports the FINAL `RC=` line from the chained command's own stdout
 // (which IS the run-env-check/finalize-env-check exit code — the
 // `; echo "RC=$?"` appended at the end of the chain).
-const envCheckLog = '/tmp/envcheck_phase8.log'
+const envCheckLog = '' + WRITE_SCOPE_TMP + '/envcheck_phase8.log'
 const envCheckChain = PY + ' ' + REPO + '/harness_cli.py run-env-check --phase 8 --project ' + REPO + ' && ' + PY + ' ' + REPO + '/harness_cli.py finalize-env-check --phase 8 --project ' + REPO + '; echo "RC=$?"'
 const envReport = await dispatch(
   'YOU ARE THE PHASE-8 ENV-CHECK ORCHESTRATOR (Bash-timeout-aware, background poll).\n'
   + 'REPO: ' + REPO + '\n'
   + 'PYTHON: ' + PY + '\n'
-  + 'LOG PATH: /tmp/envcheck_phase8.log\n\n'
+  + 'LOG PATH: ' + WRITE_SCOPE_TMP + '/envcheck_phase8.log\n\n'
   + 'run-env-check spawns a full LLM sub-agent (max-turns 70) with STALL_TIMEOUT=900s in core/harness_config.py::STALL_TIMEOUTS. A bare synchronous Bash invocation gets auto-moved to background by the Bash tool at its 10-min default timeout and the Bash call returns rc=124 immediately while the actual sub-process keeps running — the rc=124 is NOT the run-env-check exit code. Launch the chain with run_in_background:true so it runs to completion; then poll.\n\n'
   + '1. Launch (Bash with `run_in_background: true`, `timeout: 1500000` (25 min) — covers 900s stall + 600s finalize buffer):\n'
-  + '   command: `nohup bash -c \'' + envCheckChain + '\' > ' + envCheckLog + ' 2>&1 & echo $!`\n'
+  + '   command: `' + TMP_MK + 'nohup bash -c \'' + envCheckChain + '\' > ' + envCheckLog + ' 2>&1 & echo $!`\n'
   + '   The Bash tool returns immediately with a task_id AND a shell PID printed in stdout (the `echo $!`). Capture the PID.\n\n'
   + '2. Poll loop — BACKOFF intervals, in seconds: 5, 10, 20, 30, then 60 for every\n'
   + '   further iteration. Cap 22 polls (5+10+20+30 + 18x60 ≈ 19 min — still covers\n'
@@ -450,7 +453,7 @@ const fastProbe = await dispatch(
   + 'Direction C (past lessons): BEFORE classifying, Bash `cat ' + REPO + '/.sessi-work/phase8_ctx.json` and READ the `lessons` field (compact markdown, "" if none). DO NOT repeat those past failure modes in your pass/fail classification or any follow-up P8 work.\n\n'
   + 'For EACH FR in order, substituting <FR> with the FR id:\n'
   + '1. GATE1-DELTA is long-running for any FR whose code actually changed (every internal fix round spawns a fixer AND re-dispatches a full GATE1, so even this "probe" runs for the budget the cap in step b encodes). Run it BACKGROUNDED, ONE FR AT A TIME — they share one project tree and one lock, so N at once is slower than N in sequence:\n'
-  + '   a. `nohup ' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 8 --fr-id <FR> --step GATE1-DELTA --project ' + REPO + ' > /tmp/gate1delta_<FR>.log 2>&1 & echo $!` — note the PID.\n'
+  + '   a. `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 8 --fr-id <FR> --step GATE1-DELTA --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/gate1delta_<FR>.log 2>&1 & echo $!` — note the PID.\n'
   + '   b. Poll with BACKOFF intervals, in seconds: 5, 10, 20, 30, 60, then `fr_step_poll_interval_s` for every further iteration — `sleep <interval> && kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Cap `fr_step_poll_cap` polls; both from the ctx JSON read for Direction C (absent ⇒ re-run load-context). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), classify <FR> as fail_fr_ids and move on (the full loop retries it).\n'
   + '      (Round 22 站4: the first interval used to be a flat 30s. An unchanged FR hits the in-CLI short-circuit almost instantly, and this probe walks the FRs one at a time, so a fixed first sleep cost 30s x N — ten minutes on a 20-FR project spent waiting on commands that had already returned.)\n'
   + '   c. DONE → proceed to step 2 (the log itself is not needed — the authoritative verdict is the manifest read below).\n'
@@ -477,9 +480,9 @@ for (const frId of deltaTodo) {
     + 'REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
     + 'Steps:\n'
     + '1. GATE1-DELTA — long-running when code changed (every internal fix round spawns a fixer AND re-dispatches a full GATE1, so the wall time is the budget the cap in step b encodes). Run it BACKGROUNDED, do NOT invoke it as a plain synchronous command:\n'
-    + '   a. `nohup bash -c \'' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 8 --fr-id ' + frId + ' --step GATE1-DELTA --project ' + REPO + '; echo "RC=$?"\' > /tmp/gate1delta_' + frId + '.log 2>&1 & echo $!` — note the PID.\n'
+    + '   a. `' + TMP_MK + 'nohup bash -c \'' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 8 --fr-id ' + frId + ' --step GATE1-DELTA --project ' + REPO + '; echo "RC=$?"\' > ' + WRITE_SCOPE_TMP + '/gate1delta_' + frId + '.log 2>&1 & echo $!` — note the PID.\n'
     + '   b. Poll with BACKOFF intervals, in seconds: 5, 10, 20, 30, 60, then `fr_step_poll_interval_s` for every further iteration — `sleep <interval> && kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Cap `fr_step_poll_cap` polls — both from ' + REPO + '/.sessi-work/phase8_ctx.json (absent ⇒ re-run load-context). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), report rc -1 (TIMEOUT, not a gate verdict).\n'
-    + '   c. DONE → `tail -200 /tmp/gate1delta_' + frId + '.log`. The LAST line matching `RC=<integer>` is run-fr-step\'s own exit code — report that integer verbatim. It is NOT the Bash tool\'s rc; do not compute or infer it.\n'
+    + '   c. DONE → `tail -200 ' + WRITE_SCOPE_TMP + '/gate1delta_' + frId + '.log`. The LAST line matching `RC=<integer>` is run-fr-step\'s own exit code — report that integer verbatim. It is NOT the Bash tool\'s rc; do not compute or infer it.\n'
     + '   - RC=0 → done.\n'
     + '   - RC=23 (dispatch structurally broken) / RC=70 (harness-methodology crashed) / RC=25 (INFRA precondition block) / RC=36 (repeated-failure refusal — an identical failure already seen N times on this tree) / RC=55 (account usage limit; any step may exit 55): STOP — none is a code-quality problem and no retry clears any. Report the rc and stop.\n'
     + '   - Any other nonzero RC → full TDD auto-triggered: TDD-RED → TDD-GREEN → TDD-IMPROVE → GATE1 (each for ' + frId + '). Max 3 rounds. Still failing → report the final rc.\n'

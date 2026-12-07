@@ -7113,3 +7113,7 @@
 - test: tests/test_bug_hunt_finding_paths.py::test_the_recorded_report_names_every_file_from_the_project_root
   bug: "a recorded bug-hunt report mixed paths relative to 03-development/ and to the project root"
   fixed_in: "4e675b4e — record-bug-hunt writes every finding's file from the project root"
+
+- test: tests/test_no_workflow_writes_under_the_hosts_tmp.py::test_no_workflow_names_an_absolute_tmp_path
+  bug: "workflow verdicts were read from /tmp/gate1_<FR>.log, /tmp/envcheck_phase<N>.log and /tmp/load_<name>, keyed only by FR/phase/name — two projects on one host could read each other's"
+  fixed_in: "every framework log and relay path names WRITE_SCOPE_TMP (REPO/.sessi-work/tmp), created by TMP_MK"

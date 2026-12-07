@@ -680,7 +680,7 @@ class TestRelayReceipt:
         """
         for phase in (1, 2):
             text = generate(phase)
-            assert "const pythonCmd = 'rm -f ' + contentOut + ' ' + jsonOut + ' && '" in text, (
+            assert "const pythonCmd = TMP_MK + 'rm -f ' + contentOut + ' ' + jsonOut + ' && '" in text, (
                 f"phase {phase}'s loader no longer clears contentOut/jsonOut "
                 f"before read-file runs — a failed read leaves the previous "
                 f"run's file in place for the agent to cat"

@@ -2748,3 +2748,37 @@ entries:
     guard: "manual"
     evidence: >-
       2026-12-07: 條件是「出現同一 exit gate 在兩個 phase 執行,或 deferred_fixes.md 寫一半的實例」。只讀了 run-all.js 的 3 處 write-deferred-fixes 呼叫(Gate 2/3/4 各一)。
+  - round: 119
+    item: "`recordBlock` 傳 `--exit-code` 以決定中止歸屬"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-08: 條件是「出現 exit code 能區分 harness 缺陷的中止類型」。taskq-retry 15 列 exit_code 全為 null;未重新量測 exit code 與歸屬的對應。
+
+  - round: 119
+    item: "發版前要求 `harness-e2e` 證據"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-08: 條件是「老闆指定」。尚未指定。
+
+  - round: 119
+    item: "非 hunt agent 的 StructuredOutput 重試上限讓整個 run crash"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-08: 條件是「同一 run 中出現第二次,或 relaunch 未能由 cache 續跑」。taskq-retry 只有 P3 10-11 一次;未搜尋其他語料專案。
+
+  - round: 119
+    item: "讓 step log 跨 advance 保留"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-08: 條件是「出現中止後因 log 已被清掉而無法歸因的實例」。站2 的 P7 事件即因 /tmp log 消失而無法逐位元組重現,但當時的 log 不在 .sessi-work;改到 .sessi-work 之後尚無實例。
+
+  - round: 119
+    item: "Gate 1 讀取的文件(如 TEST_SPEC.md)單獨變動不觸發沿用失效(站3)"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-08: 條件是「出現 TEST_SPEC.md 變動後沿用的 Gate 1 判定與重評不一致的實例」。新機制,尚無執行紀錄。
