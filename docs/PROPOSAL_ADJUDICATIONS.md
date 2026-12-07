@@ -11802,3 +11802,9 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **裁定理由**:三選一(嚴格規則 / 沿用現行 advance 規則 / 不沿用)由老闆選嚴格規則 —— 任何 src/tests 或 harness 變動都重評;taskq-retry 歷史重放 30 次中 20 次沿用(P5 因 harness 411c0cca/35ab9d42 → 6bda0f51 全部重評)。現行 advance 規則(以 FR 標記判斷變更、不看 harness)重放為 30/30,其中 FR-08 的重評分數 99.5→99.0(皆 PASS)。
 - **既有測試的改變**:`test_gate1_live_coverage.py`、`tests/cli/test_phase_cmds_cli.py` 共六處以 `fr_code_changed_since_last_gate1` 為接縫,改為 `gate1_verdict_carries`(未變 → sha、變了 → None、拋出 → 跑 pytest),其中兩處若不改會對真函式空轉通過。god-file split golden 重生:三個搬移過的函式被刻意修改,依其規則不與搬移同 commit。
 - **誠實邊界**:沿用以 harness 對樹的觀點(src/test 根目錄 + enforcer)為準;Gate 1 會讀的文件(如 TEST_SPEC.md)單獨變動不觸發重評 —— advance 的豁免一直是此範圍,本站只讓兩個消費端一致並加上 enforcer 條件。
+
+### 站4 — 跑完的 run,中止紀錄從報告消失
+
+- **缺陷(harness)**:`run-report` 的 `_workflow_block_report` 只讀 `open_blocks`;跑到 phase 9 的 run 沒有未解決的中止,taskq-retry 的報告是 `open: 0, by_owner: {}`,15 次中止與「10 次都是 harness 變更後才通過」完全看不到。R114 站4c 寫下的 `harness_changed` 有寫入者、零讀者。記錄上的 owner:0 次 harness(第三個語料專案出現同形:R96 taskq-final、R114 taskq-open)。
+- **正解**:報告加上 `resolved`(每個 signature 的 phase/step、當時記錄的 owner、出現次數、`enforcer_at_block → enforcer_at_resolution`、`harness_changed`)與 `resolved_after_harness_change`;人讀版加一行。owner 不改寫(R48)。
+- **驗證**:taskq-retry 實際輸出 `resolved: 10 (passed only after a harness change: 10)`;taskq-open、taskq-final 早於 R114 沒有解決紀錄,不受影響;沒有其他程式或測試讀這份報告。

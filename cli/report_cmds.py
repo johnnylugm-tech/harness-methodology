@@ -213,11 +213,30 @@ def _workflow_block_report(project: Path) -> dict:
         return {"available": False}
     still_open = open_blocks(project)
     repeats = Counter(row.get("signature") for row in rows if not row.get("resolved"))
+    # Round 119: a finished run has no open halts, so a report of open halts
+    # alone said nothing about where it stopped — taskq-retry: 15 halts, ten
+    # passed only on a newer harness, report `open: 0`. The closing row's
+    # enforcer evidence (Round 114 站4) is read here; the owner is not rewritten.
+    first: dict = {}
+    for row in rows:
+        if not row.get("resolved"):
+            first.setdefault(row.get("signature"), row)
+    resolved = [
+        {"signature": sig, "phase": first.get(sig, {}).get("phase"),
+         "step": first.get(sig, {}).get("step"), "owner": first.get(sig, {}).get("owner"),
+         "seen": repeats.get(sig, 1),
+         "enforcer_at_block": row.get("enforcer_at_block"),
+         "enforcer_at_resolution": row.get("enforcer_at_resolution"),
+         "harness_changed": row.get("harness_changed")}
+        for sig, row in _latest_resolutions(rows).items()
+    ]
     return {
         "available": True,
         "total_records": len(rows),
         "open": len(still_open),
         "by_owner": dict(Counter(row.get("owner", "?") for row in still_open)),
+        "resolved": resolved,
+        "resolved_after_harness_change": sum(1 for r in resolved if r["harness_changed"] is True),
         "open_blocks": [
             {
                 "signature": row.get("signature"),
@@ -231,6 +250,15 @@ def _workflow_block_report(project: Path) -> dict:
             for row in still_open
         ],
     }
+
+
+def _latest_resolutions(rows: list) -> dict:
+    """Signature -> its latest row, for signatures whose latest row is a resolution."""
+    latest: dict = {}
+    for row in rows:
+        if row.get("signature"):
+            latest[row["signature"]] = row
+    return {sig: row for sig, row in latest.items() if row.get("resolved")}
 
 
 def _degradation_report(project: Path) -> dict:
@@ -432,7 +460,9 @@ def _render_human(report: dict) -> str:
     if not wb["available"]:
         lines.append("  n/a — no run has recorded a halt in this project")
     else:
-        lines.append(f"  records: {wb['total_records']}  open: {wb['open']}")
+        lines.append(f"  records: {wb['total_records']}  open: {wb['open']}  resolved: "
+                     f"{len(wb['resolved'])} (passed only after a harness change: "
+                     f"{wb['resolved_after_harness_change']})")
         if wb["by_owner"]:
             lines.append("  by owner: " + ", ".join(
                 f"{owner}={count}" for owner, count in sorted(wb["by_owner"].items())))

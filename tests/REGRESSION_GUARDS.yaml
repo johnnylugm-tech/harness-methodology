@@ -7101,3 +7101,7 @@
 - test: tests/test_a_gate1_verdict_that_still_holds_carries.py::test_resume_does_not_send_an_unchanged_fr_back_to_tdd
   bug: "resume-fr-phase asked fr_code_changed_since_last_gate1 with phase=, which answers 'changed' when this phase has no PASS, and prescribed TDD-RED for every unchanged FR"
   fixed_in: "resume-fr-phase asks the cross-phase question"
+
+- test: tests/test_a_finished_runs_halts_stay_in_the_report.py::test_a_resolved_halt_and_its_harness_change_are_reported
+  bug: "run-report listed only open halts, so a finished run's 15 halts and its harness_changed evidence (Round 114 站4c, no reader) were invisible — taskq-retry: open 0, by_owner {}"
+  fixed_in: "_workflow_block_report adds resolved halts and resolved_after_harness_change"
