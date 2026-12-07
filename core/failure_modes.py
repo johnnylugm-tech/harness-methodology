@@ -204,8 +204,32 @@ def _is_infra_precondition_blocked(entry: dict) -> bool:
     `status='INFRA_BLOCKED'` entry imported in Round 19, classified `specification`
     from then until now, and taskq-plus FR-05 reproduced the live consequence on
     2026-07-30 — a 51-turn CODE-FIX dispatched at an unresolvable SAB phantom.
+
+    `inner_status` is read first because it is the signal the verdict was made
+    from (`_validate_inner_json` stamps "INFRA" exactly when it is a member), and
+    the corpus keeps it while stripping the verdict. Re-deriving from text alone
+    stopped reaching these rows in Round 41: an entry that carries
+    `transport_error` is re-derived from that field, and a blocked step's is
+    empty — the model was reached and answered. Exported, taskq-retry's eleven
+    blocked shapes read UNCLASSIFIED (114 across 22 local projects).
     """
-    return _effective_error_class(entry) == "INFRA"
+    from core.agent_spawner import _INNER_BLOCKED_SIGNATURES
+    return (entry.get("inner_status") in _INNER_BLOCKED_SIGNATURES
+            or _effective_error_class(entry) == "INFRA")
+
+
+def _is_structured_output_rejected(entry: dict) -> bool:
+    """The Workflow runtime gave up on an `agent({schema})` call whose replies
+    never matched the schema it was asked for.
+
+    The text is the runtime's own (`TelemetrySafeError: agent({schema}):
+    StructuredOutput retry cap (N) exceeded`), not the agent's, so a substring
+    is a deterministic signal — the same footing as "Commit-required step".
+    taskq-retry: six workflow-substrate failures, each naming the required
+    properties the reply left out ('evidence', 'severity_agrees', ...).
+    """
+    return (is_failure_entry(entry)
+            and "StructuredOutput retry cap" in str(entry.get("error_output") or ""))
 
 
 def _is_infra_error(entry: dict) -> bool:
@@ -271,6 +295,13 @@ FAILURE_MODE_RULES: tuple[FailureModeRule, ...] = (
         "a commit-required FR step (TDD-RED/GREEN/IMPROVE/...) reported "
         "completion but produced no commit",
         _is_missing_required_commit,
+    ),
+    FailureModeRule(
+        "structured_output_schema_violation",
+        MastCategory.SPECIFICATION,
+        "a schema-bound workflow agent kept replying in a shape its schema "
+        "rejects until the runtime's retry cap ran out",
+        _is_structured_output_rejected,
     ),
     FailureModeRule(
         "structural_env_breakage",

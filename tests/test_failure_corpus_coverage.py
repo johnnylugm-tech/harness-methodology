@@ -42,6 +42,8 @@ CORPORA: dict[str, str] = {
     "taskq_p3.jsonl": "taskq P3 (2026-07-24..26), 19 failed dispatches -> 6 shapes",
     "integration_test.jsonl": "integration-test harness E2E, 3 shapes",
     "taskq_retry_p7.jsonl": "taskq-retry P7 (2026-12-04), the 5-hour usage-limit notice",
+    "taskq_retry_p1_p8.jsonl": "taskq-retry P1-P8, the other 21 shapes of its export",
+    "local_projects_2026_12.jsonl": "taskq-plus / taskq-wow / taskq-super: transport notices no rule knew",
 }
 
 # The ratchet. 0 means every real failure shape on record is explained by some
@@ -84,6 +86,37 @@ EXPECTED_MODES: dict[str, list[str]] = {
     ],
     "taskq_retry_p7.jsonl": [
         "infra_error_transient",                # "You've hit your 5-hour limit"
+    ],
+    "taskq_retry_p1_p8.jsonl": [
+        "infra_precondition_blocked",           # inner status INFRA_BLOCKED
+        "infra_precondition_blocked",           # inner status INFRA_BLOCKED
+        "infra_precondition_blocked",           # inner status INFRA_BLOCKED
+        "infra_precondition_blocked",           # inner status INFRA_BLOCKED
+        "infra_precondition_blocked",           # inner status INFRA_BLOCKED
+        "infra_precondition_blocked",           # inner status INFRA_BLOCKED
+        "dispatch_timeout",                     # CRITERIA_REVIEWER, error_max_turns
+        "infra_precondition_blocked",           # inner status PRECONDITION_BLOCKED
+        "infra_error_transient",                # "You've hit your session limit"
+        "destructive_edit_or_mutator_marker",   # INFRA_BLOCKED, but regression_flags set
+        "infra_precondition_blocked",           # inner status INFRA_BLOCKED
+        "infra_precondition_blocked",           # inner status INFRA_BLOCKED
+        "infra_precondition_blocked",           # inner status INFRA_BLOCKED
+        "infra_precondition_blocked",           # inner status INFRA_BLOCKED
+        "structured_output_schema_violation",   # change-review: schema retry cap
+        "structured_output_schema_violation",   # bug-hunt verify: schema retry cap
+        "structured_output_schema_violation",   # bug-hunt verify: schema retry cap
+        "structured_output_schema_violation",   # bug-hunt verify: schema retry cap
+        "structured_output_schema_violation",   # bug-hunt verify: schema retry cap
+        "structured_output_schema_violation",   # bug-hunt verify: schema retry cap
+        "commit_required_step_no_commit",       # GATE1-DELTA status='OK' — what the
+                                                # log recorded; the cause, a quoted
+                                                # body read as the verdict, is fixed
+                                                # (test_a_quoted_status_body_...)
+    ],
+    "local_projects_2026_12.jsonl": [
+        "infra_error_transient",                # "Response stalled mid-stream"
+        "infra_error_transient",                # [claude-code:unrecognized_model]
+        "infra_error_transient",                # Workflow "agent stalled on all 6 attempts"
     ],
 }
 

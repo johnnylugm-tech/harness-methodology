@@ -7001,3 +7001,15 @@
 - test: tests/test_the_source_root_is_where_the_code_is.py::test_a_source_edit_reopens_the_fr_in_a_src_project
   bug: "fr_code_changed_since_last_gate1 diffed the literal 03-development/src (Round 116 left it), so in a project whose code is in src/ a source edit never re-opened the FR's Gate 1; the TDD prompts and amend-sab's default named the same wrong root"
   fixed_in: "every reader of the source root resolves ProjectLayout.active_src_dir"
+
+- test: tests/test_a_blocked_shape_classifies_from_its_inner_status.py::test_an_exported_blocked_shape_is_a_precondition_block
+  bug: "infra_precondition_blocked read only the error_class verdict, which the corpus strips; since Round 41 a blocked entry re-derives from its empty transport_error, so every exported INFRA_BLOCKED/PRECONDITION_BLOCKED shape read UNCLASSIFIED (114 across 22 local projects)"
+  fixed_in: "the rule reads inner_status, the signal the verdict is made from"
+
+- test: tests/test_a_blocked_shape_classifies_from_its_inner_status.py::test_the_schema_retry_cap_is_a_specification_failure
+  bug: "the Workflow runtime's 'StructuredOutput retry cap exceeded' failure matched no rule (taskq-retry: 6 verifier/review agents)"
+  fixed_in: "structured_output_schema_violation"
+
+- test: tests/test_a_blocked_shape_classifies_from_its_inner_status.py::test_the_runtime_stall_and_model_notices_are_transport
+  bug: "'Response stalled mid-stream', the Workflow 'agent stalled on all N attempts' and '[claude-code:unrecognized_model]' were not transport signatures; the last was stamped EXECUTION_ERROR live (taskq-redo, taskq-wow)"
+  fixed_in: "_INFRA_ERROR_RE"

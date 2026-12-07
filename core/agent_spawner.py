@@ -57,9 +57,17 @@ _INFRA_ERROR_RE = re.compile(
     # 2:40am (Asia/Taipei) · out of usage credits" — the same CLI notice as
     # "You've hit your session limit", with the window named instead.
     r"|hit your [^\n·]{0,40}limit|usage credits"
+    # Transport stalls the CLI and the Workflow runtime report in their own
+    # words: "API Error: Response stalled mid-stream" (taskq-plus) and "agent
+    # stalled on all 6 attempts (no progress for 180000ms each)" (taskq-done, -final, -renew, -super).
+    r"|stalled mid-stream|agent stalled on all \d+ attempts"
     r"|insufficient (?:credit|quota|balance)"
     r"|connector"
-    r"|model\b.{0,30}(?:not found|does not exist|unavailable)",
+    r"|model\b.{0,30}(?:not found|does not exist|unavailable)"
+    # "[claude-code:unrecognized_model] {"model":"MiniMax-M3[1m]",...}" — the
+    # CLI naming a model it cannot use (taskq-redo, taskq-wow), stamped
+    # EXECUTION_ERROR because the sibling above wants the words after "model".
+    r"|unrecognized[_\s-]?model",
     re.IGNORECASE,
 )
 

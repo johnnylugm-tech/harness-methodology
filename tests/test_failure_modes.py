@@ -53,6 +53,11 @@ _FIXTURES_BY_MODE_ID = {
         {"status": "ERROR",
          "error_output": "Commit-required step 'GATE1' returned empty commit (status='<unset>')"},
     ),
+    "structured_output_schema_violation": (
+        {"status": "ERROR", "error_output": "TelemetrySafeError: agent({schema}): "
+                                            "StructuredOutput retry cap (5) exceeded"},
+        {"status": "ERROR", "error_output": "TelemetrySafeError: agent stalled"},
+    ),
     "structural_env_breakage": (
         {"status": "ERROR", "error_class": "STRUCTURAL"},
         {"status": "ERROR", "error_class": "INFRA_ERROR"},
