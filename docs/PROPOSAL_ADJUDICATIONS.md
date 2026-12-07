@@ -11717,6 +11717,26 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **RUNALL_MAX_BYTES**:449939 → 451061;實測 450961,壓縮兩次(+1329 → +1102)。
 - **誠實邊界**:reviewer 與 resolver 的分界只靠 prompt;reviewer 的成功條件不是通過,但沒有機械檢查阻止它放寬斷言。階段 W 兩輪後仍有未寫出的列時直接 halt,已寫出而失敗的列這一輪不會被修。reviewer 在真實專案上對「忠實但失敗」的測試是否真的不動,只有 sim 驗證了 dispatch 結構。
 
+### 站8 — 複核 edeb9fbc..9cef3101:`/code-review` 8 項全修 + 1 同形兄弟(2026-12-07)
+
+老闆令:對 edeb9fbc 之後 22 個 commit(多數為另一 session 所作)的 `/code-review` 8 項「fix all」;每項問題與方案先在 scratch(base=9cef3101 / mod)驗證。歸屬:全部 harness 缺陷(Python 本體或 workflowgen 生成器);JS 由 `generate_workflows.py --write` 產生(`--check` OK),非手改。
+
+- **缺陷與正解**:
+  1. F1 `_hunt_currency` / `_write_report` 以字串 `"is OPEN" not in r` 判 malformed,把「待 adjudication 的 refutation」「resolver 證據不足」都當壞報告 → 中斷後 hunt 變 stale、重組、resolution 洗回 open。正解:`BugHuntVerdict.schema_defects`(讀不到、缺欄位、status 不在詞彙)為結構化子集,兩個 caller 讀它;`_write_report` 另立明文的 hunt 列契約 `_hunt_row_defects`(confirmed → `open`,其餘 → `refuted`,沿用的 resolution 除外)—— 舊的「hunt 不得自行 resolved」守衛原本是字串過濾的副產物,F1 修正後即轉紅(`test_a_malformed_hunt_leaves_the_previous_report_untouched`),故明寫。
+  2. F2 `--assemble-pairs` 只從 checkpoint 重建,resolver/adjudication 寫進報告的 resolution 對沿用的 pair 全部遺失。正解:每列記 `pair`/`pair_row`;重組時 (key, row) 相同且 title/line_start 相同者沿用上一份報告的 resolution(status 不在詞彙者不沿用)。key 綁 lens+entry+檔案內容,檔案變動的 pair 重新 hunt,不沿用。
+  3. F3 `{"id": …, **r}` 讓列自帶的 id 蓋掉 `module#n`。正解:計算出的 id 置後。
+  4. F4 f877108f 優先取帶 `commit`/`summary` 的 dict;STOP RULE 的 `{"status": "INFRA_BLOCKED", "message": …}` 兩者皆無,輸給先前回顯的 [OUTPUT FORMAT] DONE 範例。正解:`_CONTRACT_STATUSES`(DONE ∪ no-op ∪ blocked,與 prompt 拼法一致、區分大小寫),最後一個帶契約 status 者為回覆,其次 verdict 欄位,其次任一 status dict;非字串 status 跳過。
+  5. F5 ad731d9c 先 uninstall 舊版再 install,install 失敗無人裝回。正解:`install_replacing_stale_pins` 記錄移除的 `name==舊版`,失敗即重裝並在 stderr 註明 restored / COULD NOT restore;`bootstrap()` 與 `env_repair.repair_missing_tools` 共用。不採 `pip --dry-run`:需 pip ≥ 22.2,宣告支援的早期 3.10 所建 venv 不保證,且擋不住建置期失敗。
+  6. F6 1309511d 立「agent() 回 null = runtime 放棄 = session_limit_blocked」只套到 hunter;其餘 Bash relay 的 null 仍是 infra halt,declared-check 的 null 成了 owner project 的「unwritten after 2 writing rounds」。正解:生成器佔位 `__NOREPLY:<var>:<payload>:<label>__` 經 `render_session_block_guard`(唯一產出者)覆蓋 targets/current/pairs/scout/record-assemble/pending×3/adj-record;Declared Tests 4 處 `when="<var> === null"`。`hunt-gate-done` 保留 6dfa5ede 的刻意規則(無回覆仍 hunt,既有 sim 鎖定),其下一個 relay 已有 guard。本站同時處理 §不做 的「Declared Tests 的 check 回傳 null 視為仍有剩餘(code review F9)」。
+  7. F7 `last_block.json` 單檔,per-FR Gate 1 block 蓋掉 exit gate 的紀錄,reader 不比 phase → deferred_fixes 只剩 `gateN-unrecorded`。正解:只記 exit gate 的 block(唯一 reader 只要它);reader 加比 phase。
+  8. F8 `canonical_finding_file` 對存在的絕對路徑原樣回傳,與 git 的相對路徑永不相符 → 正確 fix commit 被判未改該檔。正解:專案內轉相對,專案外回 None。
+  9. 同形兄弟:`last_block.json` 是 `last_block.md` 的資料雙生,不在 `HARNESS_VOLATILE_PATHS` / `_GITIGNORE_ENTRIES` / `.gitignore`(taskq-retry 已 commit 它)。三處補登記;不對既有專案 `git rm --cached`。
+- **重現**:base 上新紅測試 28 支皆紅(pytest 17、sim 11);反例 5 支兩邊皆綠。
+- **副作用查證**:全套件 base 9081 過;mod 第一輪 6 紅逐一歸因 —— 舊守衛(→ 明寫 hunt 列契約)、6dfa5ede 的 gate-done 規則(→ 撤回該處 guard)、三個 ratchet、新測試 patch 私有名稱(→ 改建真 `.venv` fixture);第二輪 1 紅(mypy:`carried` 預設型別,改 `frozenset[int]`)。
+- **守衛**:`tests/test_a_resolvers_work_survives_a_reassembly.py`(10)、`tests/test_a_contract_status_is_the_reply.py`(4)、`tests/test_a_failed_pin_install_restores_the_old_version.py`(4)、`tests/test_an_exit_gates_block_record_outlives_a_per_fr_block.py`(4)、`sim_runner.test.mjs`(11)。反證 14 組皆轉紅並以 sha256 還原(F1 兩個 caller、hunt 列契約與其沿用豁免、F2、F3、F4、F5、F6 生成器 guard(12 支 sim 紅,JS sha256 還原一致)、F7 writer 與 reader、F8、volatile 登記)。
+- **RUNALL_MAX_BYTES**:455287 → 460052;實測 459952,壓縮一次(+5416 → +4765,並撤回一個 guard)。`core/agent_spawner.py` 1326 → 1339、`harness/git_strategy.py` 1335 → 1336。
+- **誠實邊界**:F2 舊報告(無 `pair` 欄)第一次重組不沿用,等同現狀。F5 回滾需取得舊版(pip cache 或網路),離線無 cache 時回報 COULD NOT restore,工具仍缺 —— 非原子,但不再靜默。F6 只涵蓋本次審查範圍。hunt 列契約只在 `record-bug-hunt` 檢查。
+
 ### §不做(附 re-open 條件)
 
 | 項目 | 理由 | re-open |
@@ -11732,3 +11752,7 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 | criteria approval 在 P3 之後的過期與重審 | P5~P8 的 per-FR 迴圈合法修改宣告測試(taskq-final FR-07 實測 approval 已失效),延伸 P3 precheck 需要每個 phase 都有重審產出者(R43) | 老闆指定,或出現 P4 以後被弱化的宣告斷言 |
 | Declared Tests 遇收集錯誤時退回只看存在(code review F3) | R88 站0 的既有規則,站6/站7 未改變;Gate 3 全套把無法 import 判紅 | 出現帶收集錯誤的 P4 樹通過 Declared Tests 並進入 Gate 3 |
 | Declared Tests 的 check 回傳 null 視為仍有剩餘(code review F9) | 站6 之前的寫法相同;resolver 自己跑 `--kind failing` 看到空清單 | 出現 null 導致的投機性 fix commit |
+| run-all 其他階段的 relay 收到 null 仍走一般 halt(各 phase env-check 的 `envReport ? … : null` 等;站8 F6) | 不在本次審查範圍;需逐站確認每個 relay 的 null 語意 | 出現非 Bug Hunt / Declared Tests 的 relay 因 null 被歸為 project 或 infra 的實例 |
+| `install_replacing_stale_pins` 的回滾非原子(站8 F5) | 回滾依賴 pip cache 或網路;離線無 cache 時回報 COULD NOT restore | 出現 COULD NOT restore 的實例 |
+| hunt 列契約只在 `record-bug-hunt` 檢查(站8 F1) | 唯一的 hunt 寫入路徑是 workflow 經由它記錄 | 出現不經 `record-bug-hunt` 寫入的 hunt 報告 |
+| `cli/fr_cmds.py::_extract_agent_output_json` 取第一個符合者(站8 F4 同形) | Agent A 文件輸出,契約不同(需 files/confidence/citations/summary) | 出現 Agent A 回覆被其引用的 JSON 取代的實例 |

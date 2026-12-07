@@ -214,13 +214,8 @@ def repair_missing_tools(
         for step_name, packages in targets.items():
             step = next(s for s in _ssot.PIP_STEPS if s.name == step_name)
             args = packages or list(_ssot.pip_args(step))
-            from scripts.bootstrap_env import replace_stale_pins
-            replace_stale_pins(python, args, run=run)
-            proc = run(
-                [python, "-m", "pip", "install", *args],
-                capture_output=True,
-                text=True,
-            )
+            from scripts.bootstrap_env import install_replacing_stale_pins
+            proc = install_replacing_stale_pins(python, args, run=run)
             outcome.attempted_steps.append(step_name)
             if getattr(proc, "returncode", 1) != 0:
                 outcome.pip_failures.append(

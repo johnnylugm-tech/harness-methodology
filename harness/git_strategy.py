@@ -49,6 +49,7 @@ _GITIGNORE_ENTRIES: list[str] = [
     # harness runtime (auto-added on first run)
     ".sessi-work/",
     ".methodology/last_block.md",
+    ".methodology/last_block.json",
     # Round 24 站5a: per-run liveness marker, rewritten after every CLI
     # command. Tracking it makes every run dirty the tree for no reader —
     # doctor reads the working copy, never git history.

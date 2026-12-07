@@ -3368,6 +3368,10 @@ const declaredRc = async (kind, round) => {
 }
 const testsOnly = 'SCOPE RULES:\n- ONLY test files; DO NOT edit source or any phase deliverable, DO NOT rename a declared test, DO NOT run run-gate / advance-phase.'
 let unwritten = await declaredRc('unwritten', 1)
+if (unwritten === null) {
+  log('  declared-tests agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+  return { session_limit_blocked: true, phase: 4, step: 'declared-tests', message: 'declared-check gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+}
 for (let round = 1; round <= 2 && unwritten !== 0; round++) {
   await dispatch(
     'YOU ARE THE P4 TEST AUTHOR for the tests TEST_SPEC.md declares outside every FR\'s rows.\n'
@@ -3379,8 +3383,16 @@ for (let round = 1; round <= 2 && unwritten !== 0; round++) {
     + testsOnly,
     { label: 'declared-write-r' + round, phase: 'P4 · Declared Tests', agentType: 'general-purpose' })
   unwritten = await declaredRc('unwritten', round + 1)
+  if (unwritten === null) {
+    log('  declared-tests agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 4, step: 'declared-tests', message: 'declared-check gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+  }
 }
 let undelivered = unwritten === 0 ? await declaredRc('', 1) : unwritten
+if (undelivered === null) {
+  log('  declared-tests agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+  return { session_limit_blocked: true, phase: 4, step: 'declared-tests', message: 'declared-check gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+}
 for (let round = 1; round <= 2 && unwritten === 0 && undelivered !== 0; round++) {
   await dispatch(
     'YOU ARE THE P4 DECLARED-TEST REVIEWER. REPO: ' + REPO + '\nPYTHON: ' + PY + '\n'
@@ -3393,6 +3405,10 @@ for (let round = 1; round <= 2 && unwritten === 0 && undelivered !== 0; round++)
     + 'SCOPE RULES:\n- NEVER edit TEST_SPEC/SRS/SAD or any test TEST_SPEC.md declares (FR rows included); no skip/xfail/no-cover. DO NOT modify harness/ (HR-17), DO NOT run run-gate / advance-phase.',
     { label: 'declared-fix-r' + round, phase: 'P4 · Declared Tests', agentType: 'general-purpose' })
   undelivered = await declaredRc('', round + 1)
+  if (undelivered === null) {
+    log('  declared-tests agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 4, step: 'declared-tests', message: 'declared-check gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+  }
 }
 if (undelivered !== 0) {
   return halt('declared-tests', { error: 'declared tests outside every FR\'s rows still ' + (unwritten === 0 ? 'failing after 2 resolving rounds (one that passes only by changing another declared test is a TEST_SPEC contradiction)' : 'unwritten after 2 writing rounds') + ' — `harness_cli.py undelivered-tests --non-fr` lists them', owner: 'project' })
@@ -3433,6 +3449,10 @@ const htRc = await dispatch(
   + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',
   { label: 'hunt-targets', phase: 'P4 · Bug Hunt', agentType: 'general-purpose', schema: RC_SCHEMA },
 )
+if (htRc === null || htRc === undefined || typeof htRc !== 'object') {
+  log('  bug-hunt agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+  return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: 'hunt-targets gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+}
 if (!(htRc && htRc.rc === 0)) return halt('bug-hunt', { error: 'bug-hunt-targets did not exit 0', owner: 'infra', rc: htRc ? htRc.rc : null })
 const huntManifestText = await loadFileViaPython('.methodology/bug_hunt_targets.json', '', 'Bug Hunt')
 let huntTargets = null
@@ -3446,6 +3466,10 @@ const huntCur = await dispatch(
   + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',
   { label: 'hunt-current', phase: 'P4 · Bug Hunt', agentType: 'general-purpose', schema: RC_SCHEMA },
 )
+if (huntCur === null || huntCur === undefined || typeof huntCur !== 'object') {
+  log('  bug-hunt agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+  return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: 'hunt-current gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+}
 if (!(huntCur && (huntCur.rc === 0 || huntCur.rc === 1))) return halt('bug-hunt', { error: 'bug-hunt-current was not relayed', owner: 'infra', got: huntCur })
 if (huntCur.rc === 0) log('  recorded hunt is current — not re-hunted')
 if (huntCur.rc === 1) {
@@ -3458,6 +3482,10 @@ const huntListed = await dispatch(
   'Run EXACTLY this via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py bug-hunt-pairs --project ' + REPO + ' --json; echo RC=$?`\n'
   + 'Report via the StructuredOutput tool: rc from the RC= line; pairs copied verbatim from the JSON line before it.',
   { label: 'hunt-pairs', phase: 'P4 · Bug Hunt', agentType: 'general-purpose', schema: HUNT_PAIRS_SCHEMA })
+if (huntListed === null || huntListed === undefined || typeof huntListed !== 'object') {
+  log('  bug-hunt agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+  return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: 'hunt-pairs gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+}
 const huntDone = (huntListed && huntListed.rc === 0 && Array.isArray(huntListed.pairs) && huntListed.pairs.length === huntPairs.length
   && huntListed.pairs.every((q, i) => q && q.i === i && q.path === huntPairs[i].path && q.lens === huntPairs[i].lens && typeof q.key === 'string')) ? huntListed.pairs : null
 if (!huntDone) return halt('bug-hunt', { error: 'bug-hunt-pairs was not relayed intact', owner: 'infra' })
@@ -3469,6 +3497,10 @@ const huntScout = huntTodo.length === 0 ? 'nothing left to hunt' : await dispatc
   + 'Output markdown, at most 5000 words: per module key functions @line, callers, test coverage, suspicious patterns, PRIORITY marks; top flows. READ ONLY.',
   { label: 'hunt-scout', phase: 'P4 · Bug Hunt', agentType: 'Explore', model: HUNT_MODEL },
 )
+if (huntScout === null || huntScout === undefined || huntScout === '' || typeof huntScout !== 'string') {
+  log('  bug-hunt agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+  return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: 'hunt-scout gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+}
 if (huntTodo.length && (typeof huntScout !== 'string' || huntScout.length < 50)) return halt('bug-hunt', { error: 'CRG scout returned nothing', owner: 'infra' })
 const huntPrompt = (p) => (p.kind === 'threat'
   ? 'YOU ARE A THREAT-MODEL HUNTER (hunt_bugs.md). Declared threat ' + p.threat.threat_id + ' (' + p.threat.category + '): ' + p.threat.description + '\nDeclared mitigation: ' + p.threat.mitigation + '\nOwner file: ' + REPO + '/' + p.path + '\n'
@@ -3552,6 +3584,10 @@ const huntRec = await dispatch(
   + 'Report via the StructuredOutput tool: rc from the RC= line; findings and confirmed from its RECORDED line (0 and 0 if there is none).',
   { label: 'hunt-record-assemble', phase: 'P4 · Bug Hunt', agentType: 'general-purpose', schema: HUNT_RECORD_SCHEMA },
 )
+if (huntRec === null || huntRec === undefined || typeof huntRec !== 'object') {
+  log('  bug-hunt agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+  return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: 'hunt-record-assemble gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+}
 if (!(huntRec && huntRec.rc === 0 && huntRec.findings === huntTotal && huntRec.confirmed === huntConfirmed)) {
   return halt('bug-hunt', { error: 'record-bug-hunt did not assemble the hunt as dispatched (expected ' + huntTotal + ' findings / ' + huntConfirmed + ' confirmed)', owner: 'infra', got: huntRec })
 }
@@ -3570,6 +3606,10 @@ const huntAdjudicate = async (p, r, n, k) => await dispatch(
   + 'REPO: ' + REPO + '\nFINDING AND REFUTATION:\n' + JSON.stringify(p) + '\nREAD ONLY.',
   { label: 'hunt-adj-' + r + '-' + n + '-' + k, phase: 'P4 · Bug Hunt', agentType: 'Explore', model: HUNT_MODEL, schema: ADJUDICATE_SCHEMA })
 let huntPending = await huntPendingNow('0')
+if (huntPending === null || huntPending === undefined || typeof huntPending !== 'object') {
+  log('  bug-hunt agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+  return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: 'hunt-pending gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+}
 if (!huntPendingOk(huntPending)) return halt('bug-hunt', { error: 'bug-hunt-pending was not relayed intact', owner: 'infra', got: huntPending })
 if (huntPending.pending.length === 0) {
   log('  no confirmed critical/high finding pending')
@@ -3587,6 +3627,10 @@ if (huntPending.pending.length === 0) {
       { label: 'hunt-resolve-r' + r, phase: 'P4 · Bug Hunt', agentType: 'general-purpose', model: HUNT_MODEL },
     )
     huntPending = await huntPendingNow(r + 'a')
+    if (huntPending === null || huntPending === undefined || typeof huntPending !== 'object') {
+      log('  bug-hunt agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+      return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: 'hunt-pending gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+    }
     if (!huntPendingOk(huntPending)) return halt('bug-hunt', { error: 'bug-hunt-pending was not relayed intact', owner: 'infra', got: huntPending })
     const huntToJudge = huntPending.pending.filter((p) => p.needs_adjudication === true)
     for (let n = 0; n < huntToJudge.length; n++) {
@@ -3603,10 +3647,18 @@ if (huntPending.pending.length === 0) {
         'Write the JSON between the markers to ' + REPO + '/.sessi-work/bug_hunt/adj-' + r + '-' + n + '.json with the Write tool, byte for byte. Then run via Bash: `' + PY + ' ' + REPO + '/harness_cli.py adjudicate-bug-hunt --project ' + REPO + ' --from ' + REPO + '/.sessi-work/bug_hunt/adj-' + r + '-' + n + '.json; echo RC=$?`\n'
         + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.\n<<<JSON\n' + JSON.stringify(entry) + '\nJSON>>>',
         { label: 'hunt-adj-record-' + r + '-' + n, phase: 'P4 · Bug Hunt', agentType: 'general-purpose', schema: RC_SCHEMA })
+      if (rec === null || rec === undefined || typeof rec !== 'object') {
+        log('  bug-hunt agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+        return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: 'hunt-adj-record gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+      }
       if (!(rec && rec.rc === 0)) return halt('bug-hunt', { error: 'adjudicate-bug-hunt did not record the verdict on ' + p.id, owner: 'infra', rc: rec ? rec.rc : null })
     }
     if (huntToJudge.length) {
       huntPending = await huntPendingNow(r + 'b')
+      if (huntPending === null || huntPending === undefined || typeof huntPending !== 'object') {
+        log('  bug-hunt agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+        return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: 'hunt-pending gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
+      }
       if (!huntPendingOk(huntPending)) return halt('bug-hunt', { error: 'bug-hunt-pending was not relayed intact', owner: 'infra', got: huntPending })
     }
     huntAsk = huntPending.pending

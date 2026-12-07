@@ -400,7 +400,44 @@ def _record_pair(project: Path, key: str, chunks: int) -> int:
     return 0
 
 
-def _write_report(project: Path, findings: list, lenses: str) -> int:
+def _recorded_resolutions(project: Path) -> dict:
+    """The recorded report's findings by (pair key, row), for a re-assembly.
+
+    A pair whose key is unchanged is the same hunter's rows on the same code, so
+    what the resolver and the adjudicators wrote about them still applies; the
+    checkpoint holds only the hunt's own `open` / verifier refutation. A
+    resolution whose status is outside the vocabulary is not carried.
+    """
+    from core.quality_gate.bug_hunt_verifier import _VALID_STATUSES, REPORT_RELPATH
+
+    try:
+        report = json.loads((project / REPORT_RELPATH).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    out = {}
+    for f in report.get("findings") or [] if isinstance(report, dict) else []:
+        res = f.get("resolution") if isinstance(f, dict) else None
+        if (isinstance(res, dict) and str(res.get("status", "")).lower() in _VALID_STATUSES
+                and isinstance(f.get("pair"), str) and isinstance(f.get("pair_row"), int)):
+            out[(f["pair"], f["pair_row"])] = f
+    return out
+
+
+def _hunt_row_defects(findings: list, carried: "frozenset[int]") -> list[str]:
+    """A hunt records what its verifiers concluded and nothing else: a confirmed
+    finding `open`, any other `refuted`. Resolving is the resolver's, later; a
+    resolution carried over from the recorded report is the resolver's too."""
+    out = []
+    for i, f in enumerate(findings):
+        res = f.get("resolution") if isinstance(f, dict) else None
+        status = str(res.get("status", "")).lower() if isinstance(res, dict) else ""
+        want = "open" if f.get("confirmed") is True else "refuted"
+        if i not in carried and status != want:
+            out.append(f"{f.get('id', f'finding[{i}]')}: a hunt records this finding as {want!r}, not {status!r}")
+    return out
+
+
+def _write_report(project: Path, findings: list, lenses: str, *, carried: "frozenset[int]" = frozenset()) -> int:
     from datetime import datetime, timezone
 
     from core.quality_gate.bug_hunt_verifier import REPORT_RELPATH, verify_bug_hunt_report
@@ -433,8 +470,11 @@ def _write_report(project: Path, findings: list, lenses: str) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     previous = out.read_bytes() if out.exists() else None
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    # A confirmed critical/high is OPEN until the resolver acts; anything else is malformed.
-    malformed = [r for r in verify_bug_hunt_report(str(project)).reasons if "is OPEN" not in r]
+    # A schema defect, or a hunt row that is not what a hunt records, is a hunt
+    # not to record. An open, unadjudicated or weakly resolved finding is not:
+    # it is Gate 3's pending work on a well-formed report.
+    malformed = (verify_bug_hunt_report(str(project)).schema_defects
+                 or _hunt_row_defects(findings, carried))
     if malformed:
         rejected = project / ".sessi-work" / "bug_hunt_report.rejected.json"
         rejected.parent.mkdir(parents=True, exist_ok=True)
@@ -479,14 +519,21 @@ def cmd_record_bug_hunt(args: argparse.Namespace) -> int:
             print(f"[record-bug-hunt] BLOCKED: {len(missing)} of {len(pairs)} pair(s) not recorded — "
                   + ", ".join(f"{p['lens']}:{p['path']}" for p in missing[:5]))
             return 1
+        carried = _recorded_resolutions(project)
+        kept: set = set()
         numbered: list[dict] = []
         seq: dict[str, int] = {}
-        for rows in rows_by_pair:
-            for r in rows or []:
+        for p, rows in zip(pairs, rows_by_pair):
+            for n, r in enumerate(rows or []):
                 m = str(r.get("module"))
                 seq[m] = seq.get(m, 0) + 1
-                numbered.append({"id": f"{m}#{seq[m]}", **r})
-        return _write_report(project, numbered, args.lenses)
+                row = {**r, "id": f"{m}#{seq[m]}", "pair": p["key"], "pair_row": n}
+                prev = carried.get((p["key"], n))
+                if prev is not None and all(prev.get(k) == r.get(k) for k in ("title", "line_start")):
+                    row["resolution"] = prev["resolution"]
+                    kept.add(len(numbered))
+                numbered.append(row)
+        return _write_report(project, numbered, args.lenses, carried=frozenset(kept))
     if args.part is not None:
         findings, err = _read_hunt_part(project, args.part)
         if findings is None:
@@ -549,7 +596,7 @@ def _hunt_currency(project: Path) -> "tuple[bool, str]":
         return False, "the report predates the freshness key — no measurement of what it hunted"
     if report["targets_digest"] != _targets_digest(manifest):
         return False, "the target set changed since the hunt"
-    malformed = [r for r in verify_bug_hunt_report(str(project)).reasons if "is OPEN" not in r]
+    malformed = verify_bug_hunt_report(str(project)).schema_defects
     if malformed:
         return False, "the report is malformed: " + malformed[0]
     # A resolver MUST commit its fix to the finding's file, so a file the

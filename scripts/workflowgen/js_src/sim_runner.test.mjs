@@ -1720,6 +1720,19 @@ test('a hunter that fails once is retried; failing twice is a session-limit bloc
   assert.ok(huntLabels(twice.events).some((l) => /^hunt-pair-record-\d+$/.test(l)), 'the pairs that finished are kept')
 })
 
+// Round 118 review F6: the same rule for every Bash relay in the hunt. A null from the targets,
+// currency, pairs, scout, assemble or pending relay was an `infra` halt; the runtime gave up, so it
+// is the session-limit block. (hunt-gate-done keeps 6dfa5ede's rule: no reply still hunts.)
+for (const label of ['hunt-targets', 'hunt-current', 'hunt-pairs', 'hunt-scout', 'hunt-record-assemble', 'hunt-pending-0']) {
+  test(`a null ${label} relay is a session-limit block, not an infra halt`, async () => {
+    const { result, events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([{ match: new RegExp('^' + label + '$'), respond: null }]))
+    assert.ok(huntLabels(events).includes(label), `${label} was never dispatched`)
+    assert.equal(result.session_limit_blocked, true, JSON.stringify(result).slice(0, 300))
+    assert.equal(result.step, 'bug-hunt')
+    assert.equal(result.owner, undefined)
+  })
+}
+
 // Round 115 站1: a verifier that returned nothing gave no verdict. `.filter(Boolean)`
 // dropped it, and a finding nobody judged was recorded as refuted ("no verifier
 // confirmed") — a non-blocking state reached by absence of evidence.
@@ -1783,6 +1796,21 @@ test('a refutation two adjudicators uphold with cited lines is recorded as uphel
   assert.ok(rec && rec.prompt.includes('"verdict":"upheld"') && rec.prompt.includes('adjudicate-bug-hunt'))
   assert.ok(!huntLabels(events).includes('hunt-resolve-r2'))
 })
+
+// Round 118 review F6: inside the resolver loop too — the pending re-reads and the adjudication record.
+for (const label of ['hunt-pending-1a', 'hunt-adj-record-1-0', 'hunt-pending-1b']) {
+  test(`a null ${label} relay in the resolver loop is a session-limit block`, async () => {
+    const { result, events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
+      ...huntConfirmedHigh,
+      { match: new RegExp('^' + label + '$'), respond: null },
+      { match: /^hunt-pending-1a$/, respond: pendingReply([pendingRow({ status: 'refuted', needs_adjudication: true, refute_evidence: 'guard at src/x.py:3' })]) },
+      { match: /^hunt-adj-1-0-[ab]$/, respond: { upheld: true, evidence: 'src/x.py:3 rejects it first' } },
+    ]))
+    assert.ok(huntLabels(events).includes(label), `${label} was never dispatched`)
+    assert.equal(result.session_limit_blocked, true, JSON.stringify(result).slice(0, 300))
+    assert.equal(result.step, 'bug-hunt')
+  })
+}
 
 test('a refutation one adjudicator rejects is recorded as rejected and goes back to the resolver', async () => {
   const refuted = pendingRow({ status: 'refuted', needs_adjudication: true, refute_evidence: 'test_fr05 locks it in' })
@@ -1957,6 +1985,22 @@ const p4WithDeclared = (unwrittenRcs, allRcs = [0]) => {
   ])
 }
 const declaredLabels = (events, prefix) => events.agents.map((a) => a.label).filter((l) => l.startsWith(prefix))
+
+// Round 118 review F6: declaredRc is null only when agent() gave no reply. That was read as
+// "unwritten after 2 writing rounds", owner project; it is the session-limit block.
+for (const label of ['declared-check-unwritten-r1', 'declared-check-all-r1']) {
+  test(`a null ${label} relay is a session-limit block, not undelivered declared tests`, async () => {
+    const { result, events } = await runWorkflow(WF('phase4-testing.js'), makeHappyResponder([
+      { match: new RegExp('^' + label + '$'), respond: null },
+      { match: /^declared-check-/, respond: { rc: 0 } },
+      ...happyOverrides(),
+    ]))
+    assert.ok(declaredLabels(events, label).length === 1, `${label} was never dispatched`)
+    assert.equal(result.session_limit_blocked, true, JSON.stringify(result).slice(0, 300))
+    assert.equal(result.step, 'declared-tests')
+    assert.equal(declaredLabels(events, 'declared-write-').length, 0, 'no writer after a silent check')
+  })
+}
 
 test('round114: nothing undelivered -> no writer is dispatched', async () => {
   const { result, events } = await runWorkflow(WF('phase4-testing.js'), p4WithDeclared([0]))

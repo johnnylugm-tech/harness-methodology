@@ -7025,3 +7025,35 @@
 - test: tests/test_workflowgen_reads_the_account_limit_as_a_halt.py::test_the_branch_returns_the_halt_when_run
   bug: "the per-FR loops had a usage-limit halt only for a null wrapper reply; a limit met inside run-fr-step while the wrapper was alive (taskq-open 13:46:04) reached them as an ordinary rc"
   fixed_in: "rc 55 returns session_limit_blocked in P3 (and its parked re-attempt) and P4/P5/P7/P8"
+
+- test: tests/test_a_resolvers_work_survives_a_reassembly.py::test_a_refutation_awaiting_its_adjudication_leaves_the_hunt_current
+  bug: "bug-hunt-current called every verify reason except 'is OPEN' malformed, so a refutation awaiting adjudication (or a weak resolution) made the hunt stale and the next launch re-assembled it"
+  fixed_in: "BugHuntVerdict.schema_defects; record-bug-hunt adds the explicit hunt-row contract"
+
+- test: tests/test_a_resolvers_work_survives_a_reassembly.py::test_a_reused_pair_keeps_what_was_written_about_its_findings
+  bug: "--assemble-pairs rebuilt the report from pair checkpoints only, dropping every resolution and adjudication written for a reused pair"
+  fixed_in: "rows carry pair/pair_row; a re-assembly carries the recorded resolution for an unchanged (key, row, title, line_start)"
+
+- test: tests/test_a_resolvers_work_survives_a_reassembly.py::test_the_computed_id_wins_over_a_rows_own
+  bug: "a hunter row's own id replaced module#n, so duplicate ids bound adjudications to the wrong finding"
+  fixed_in: "the computed id is placed last"
+
+- test: tests/test_a_resolvers_work_survives_a_reassembly.py::test_a_fix_commit_changes_a_finding_reported_by_absolute_path
+  bug: "canonical_finding_file kept an absolute path, which never matches git's relative names, so a correct fix commit 'did not change' the finding's file"
+  fixed_in: "absolute inside the project -> relative; outside -> None"
+
+- test: tests/test_a_contract_status_is_the_reply.py::test_a_blocked_reply_after_the_echoed_example_is_the_reply
+  bug: "a STOP RULE INFRA_BLOCKED reply without commit/summary lost to the [OUTPUT FORMAT] DONE example the agent echoed before it"
+  fixed_in: "_CONTRACT_STATUSES: the last dict whose status the prompts ask for is the reply"
+
+- test: tests/test_a_failed_pin_install_restores_the_old_version.py::test_a_failed_install_reinstalls_what_was_uninstalled
+  bug: "a stale pin uninstalled before an install that then failed was never reinstalled — the tool was gone where an in-place upgrade left the old version"
+  fixed_in: "install_replacing_stale_pins restores name==old and says so in stderr (bootstrap and env_repair)"
+
+- test: tests/test_workflow_sim.py::test_sim_testbed_passes
+  bug: "a null reply from a bug-hunt Bash relay (targets, current, pairs, scout, assemble, pending, adj-record) was an infra halt, and a null declared-check was 'unwritten after 2 writing rounds', owner project"
+  fixed_in: "render_session_block_guard on every such relay (spec_phase4 __NOREPLY__ placeholders, _declared_no_reply)"
+
+- test: tests/test_an_exit_gates_block_record_outlives_a_per_fr_block.py::test_a_per_fr_block_does_not_replace_the_exit_gates_record
+  bug: "a per-FR Gate 1 block overwrote last_block.json, so deferred_fixes.md listed only gateN-unrecorded; the reader did not check phase"
+  fixed_in: "write_block_json records exit gates only; write-deferred-fixes matches phase; last_block.json registered as harness-volatile and gitignored"

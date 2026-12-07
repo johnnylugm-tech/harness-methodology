@@ -278,6 +278,12 @@ def _extract_dispatch_error(stdout: str, stderr: str) -> str:
 #: same rule as cli/fr_cmds.py::_extract_agent_output_json.
 _VERDICT_FIELDS = frozenset({"commit", "summary"})
 
+#: The statuses the prompts ask the agent to report, spelled as they spell them
+#: (`"DONE"` in every [OUTPUT FORMAT]; the blocked and no-op words their STOP
+#: rules name). A body the agent quotes from the project — `{"status": "ok"}`,
+#: a task's `{"status": "done"}` — is not one of them.
+_CONTRACT_STATUSES = frozenset({"DONE"}) | _INNER_NOOP_SIGNATURES | _INNER_BLOCKED_SIGNATURES
+
 
 def _extract_inner_result_json(text: str) -> dict:
     """Extract the sub-agent's own structured reply from its free-text final
@@ -308,6 +314,7 @@ def _extract_inner_result_json(text: str) -> dict:
     decoder = json.JSONDecoder()
     last_match: dict | None = None
     last_verdict: dict | None = None
+    last_contract: dict | None = None
     for i, ch in enumerate(text):
         if ch != "{":
             continue
@@ -321,11 +328,17 @@ def _extract_inner_result_json(text: str) -> dict:
             # example from the prompt, or a prior round's result).
             if _VERDICT_FIELDS & obj.keys():
                 last_verdict = obj
-    # A dict that carries the reply contract's own fields beats one that only
-    # has a `status`: taskq-retry P7 FR-09 replied with its verdict and then
-    # quoted the health endpoint's body, `{"status": "ok"}`, which won as the
-    # LAST match and turned commit 028c004 into "returned empty commit".
-    return last_verdict or last_match or {}
+            if isinstance(obj["status"], str) and obj["status"] in _CONTRACT_STATUSES:
+                last_contract = obj
+    # The last dict whose status is one the prompts ask for is the reply; then
+    # one that carries the reply contract's fields; then any `status` dict.
+    # taskq-retry P7 FR-09 replied with its verdict and then quoted the health
+    # endpoint's body, `{"status": "ok"}`, which won as the LAST match and
+    # turned commit 028c004 into "returned empty commit". The contract's fields
+    # alone do not decide: a Gate 1 STOP RULE reply `{"status": "INFRA_BLOCKED",
+    # "message": ...}` carries neither, and lost to the [OUTPUT FORMAT] example
+    # the agent echoed before it.
+    return last_contract or last_verdict or last_match or {}
 
 
 def _validate_inner_json(data: dict, step: str | None) -> dict | None:

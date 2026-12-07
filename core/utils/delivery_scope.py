@@ -220,6 +220,7 @@ HARNESS_VOLATILE_PATHS: frozenset[str] = frozenset({
     ".methodology/state.json",            # last_update moves on every command
     ".methodology/heartbeat.json",
     ".methodology/last_block.md",
+    ".methodology/last_block.json",       # last_block.md's data twin
     ".methodology/gate_verify.jsonl",     # this digest's own ledger
     ".methodology/degradations.jsonl",
     ".methodology/gate_timestamps.jsonl",

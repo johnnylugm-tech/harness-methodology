@@ -4,6 +4,8 @@ for the cross-phase _render_meta.
 """
 from __future__ import annotations
 
+import re
+
 from . import js_blocks as B
 from . import spec_shared as S
 from .spec_shared import _render_meta
@@ -57,6 +59,14 @@ def _render_test_plan() -> str:
     )
 
 
+def _declared_no_reply(var: str, indent: str) -> str:
+    """`declaredRc` is null only when agent() gave no reply: a session-limit block,
+    not a row the project left undelivered (Round 118 review F6)."""
+    return S.render_session_block_guard(
+        var, "declared-tests", 4, indent=indent, when=f"{var} === null",
+        message="declared-check gave no reply (session/rate limit or API error); relaunch after the quota resets.")
+
+
 def _render_declared_tests() -> str:
     """Round 114 站5 — the tests TEST_SPEC declares outside every FR's rows.
 
@@ -92,6 +102,7 @@ def _render_declared_tests() -> str:
         + "}\n"
         + "const testsOnly = 'SCOPE RULES:\\n- ONLY test files; DO NOT edit source or any phase deliverable, DO NOT rename a declared test, DO NOT run run-gate / advance-phase.'\n"
         + "let unwritten = await declaredRc('unwritten', 1)\n"
+        + _declared_no_reply("unwritten", "")
         + "for (let round = 1; round <= 2 && unwritten !== 0; round++) {\n"
         + "  await agent(\n"
         + "    'YOU ARE THE P4 TEST AUTHOR for the tests TEST_SPEC.md declares outside every FR\\'s rows.\\n'\n"
@@ -103,8 +114,10 @@ def _render_declared_tests() -> str:
         + "    + testsOnly,\n"
         + "    { label: 'declared-write-r' + round, phase: 'Declared Tests', agentType: 'general-purpose' })\n"
         + "  unwritten = await declaredRc('unwritten', round + 1)\n"
+        + _declared_no_reply("unwritten", "  ")
         + "}\n"
         + "let undelivered = unwritten === 0 ? await declaredRc('', 1) : unwritten\n"
+        + _declared_no_reply("undelivered", "")
         + "for (let round = 1; round <= 2 && unwritten === 0 && undelivered !== 0; round++) {\n"
         + "  await agent(\n"
         + "    'YOU ARE THE P4 DECLARED-TEST REVIEWER. REPO: ' + REPO + '\\nPYTHON: ' + PY + '\\n'\n"
@@ -117,6 +130,7 @@ def _render_declared_tests() -> str:
         + "    + 'SCOPE RULES:\\n- NEVER edit TEST_SPEC/SRS/SAD or any test TEST_SPEC.md declares (FR rows included); no skip/xfail/no-cover. DO NOT modify harness/ (HR-17), DO NOT run run-gate / advance-phase.',\n"
         + "    { label: 'declared-fix-r' + round, phase: 'Declared Tests', agentType: 'general-purpose' })\n"
         + "  undelivered = await declaredRc('', round + 1)\n"
+        + _declared_no_reply("undelivered", "  ")
         + "}\n"
         + "if (undelivered !== 0) {\n"
         + "  return halt('declared-tests', { error: 'declared tests outside every FR\\'s rows still ' + (unwritten === 0 ? 'failing after 2 resolving rounds (one that passes only by changing another declared test is a TEST_SPEC contradiction)' : 'unwritten after 2 writing rounds') + ' — `harness_cli.py undelivered-tests --non-fr` lists them', owner: 'project' })\n"
@@ -159,6 +173,7 @@ const htRc = await agent(
   + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',
   { label: 'hunt-targets', phase: 'Bug Hunt', agentType: 'general-purpose', schema: RC_SCHEMA },
 )
+__NOREPLY:htRc:object:hunt-targets__
 if (!(htRc && htRc.rc === 0)) return halt('bug-hunt', { error: 'bug-hunt-targets did not exit 0', owner: 'infra', rc: htRc ? htRc.rc : null })
 const huntManifestText = await loadFileViaPython('.methodology/bug_hunt_targets.json', '', 'Bug Hunt')
 let huntTargets = null
@@ -174,6 +189,7 @@ const huntCur = await agent(
   + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',
   { label: 'hunt-current', phase: 'Bug Hunt', agentType: 'general-purpose', schema: RC_SCHEMA },
 )
+__NOREPLY:huntCur:object:hunt-current__
 if (!(huntCur && (huntCur.rc === 0 || huntCur.rc === 1))) return halt('bug-hunt', { error: 'bug-hunt-current was not relayed', owner: 'infra', got: huntCur })
 if (huntCur.rc === 0) log('  recorded hunt is current — not re-hunted')
 if (huntCur.rc === 1) {
@@ -187,6 +203,7 @@ const huntListed = await agent(
   'Run EXACTLY this via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py bug-hunt-pairs --project ' + REPO + ' --json; echo RC=$?`\n'
   + 'Report via the StructuredOutput tool: rc from the RC= line; pairs copied verbatim from the JSON line before it.',
   { label: 'hunt-pairs', phase: 'Bug Hunt', agentType: 'general-purpose', schema: HUNT_PAIRS_SCHEMA })
+__NOREPLY:huntListed:object:hunt-pairs__
 const huntDone = (huntListed && huntListed.rc === 0 && Array.isArray(huntListed.pairs) && huntListed.pairs.length === huntPairs.length
   && huntListed.pairs.every((q, i) => q && q.i === i && q.path === huntPairs[i].path && q.lens === huntPairs[i].lens && typeof q.key === 'string')) ? huntListed.pairs : null
 if (!huntDone) return halt('bug-hunt', { error: 'bug-hunt-pairs was not relayed intact', owner: 'infra' })
@@ -198,6 +215,7 @@ const huntScout = huntTodo.length === 0 ? 'nothing left to hunt' : await agent(
   + 'Output markdown, at most 5000 words: per module key functions @line, callers, test coverage, suspicious patterns, PRIORITY marks; top flows. READ ONLY.',
   { label: 'hunt-scout', phase: 'Bug Hunt', agentType: 'Explore', model: HUNT_MODEL },
 )
+__NOREPLY:huntScout:string:hunt-scout__
 if (huntTodo.length && (typeof huntScout !== 'string' || huntScout.length < 50)) return halt('bug-hunt', { error: 'CRG scout returned nothing', owner: 'infra' })
 const huntPrompt = (p) => (p.kind === 'threat'
   ? 'YOU ARE A THREAT-MODEL HUNTER (hunt_bugs.md). Declared threat ' + p.threat.threat_id + ' (' + p.threat.category + '): ' + p.threat.description + '\nDeclared mitigation: ' + p.threat.mitigation + '\nOwner file: ' + REPO + '/' + p.path + '\n'
@@ -284,6 +302,7 @@ const huntRec = await agent(
   + 'Report via the StructuredOutput tool: rc from the RC= line; findings and confirmed from its RECORDED line (0 and 0 if there is none).',
   { label: 'hunt-record-assemble', phase: 'Bug Hunt', agentType: 'general-purpose', schema: HUNT_RECORD_SCHEMA },
 )
+__NOREPLY:huntRec:object:hunt-record-assemble__
 if (!(huntRec && huntRec.rc === 0 && huntRec.findings === huntTotal && huntRec.confirmed === huntConfirmed)) {
   return halt('bug-hunt', { error: 'record-bug-hunt did not assemble the hunt as dispatched (expected ' + huntTotal + ' findings / ' + huntConfirmed + ' confirmed)', owner: 'infra', got: huntRec })
 }
@@ -307,6 +326,7 @@ const huntAdjudicate = async (p, r, n, k) => await agent(
 // What still blocks is read from the report on disk (bug-hunt-pending), on a fresh hunt and on a
 // reused one alike — right after recording it is exactly the confirmed critical/high, all open.
 let huntPending = await huntPendingNow('0')
+__NOREPLY:huntPending:object:hunt-pending__
 if (!huntPendingOk(huntPending)) return halt('bug-hunt', { error: 'bug-hunt-pending was not relayed intact', owner: 'infra', got: huntPending })
 if (huntPending.pending.length === 0) {
   log('  no confirmed critical/high finding pending')
@@ -324,6 +344,7 @@ if (huntPending.pending.length === 0) {
       { label: 'hunt-resolve-r' + r, phase: 'Bug Hunt', agentType: 'general-purpose', model: HUNT_MODEL },
     )
     huntPending = await huntPendingNow(r + 'a')
+    __NOREPLY:huntPending:object:hunt-pending__
     if (!huntPendingOk(huntPending)) return halt('bug-hunt', { error: 'bug-hunt-pending was not relayed intact', owner: 'infra', got: huntPending })
     const huntToJudge = huntPending.pending.filter((p) => p.needs_adjudication === true)
     for (let n = 0; n < huntToJudge.length; n++) {
@@ -336,10 +357,12 @@ __HUNT_ADJ_GUARD__      const upheld = vs.every((v) => v.upheld === true && hunt
         'Write the JSON between the markers to ' + REPO + '/.sessi-work/bug_hunt/adj-' + r + '-' + n + '.json with the Write tool, byte for byte. Then run via Bash: `' + PY + ' ' + REPO + '/harness_cli.py adjudicate-bug-hunt --project ' + REPO + ' --from ' + REPO + '/.sessi-work/bug_hunt/adj-' + r + '-' + n + '.json; echo RC=$?`\n'
         + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.\n<<<JSON\n' + JSON.stringify(entry) + '\nJSON>>>',
         { label: 'hunt-adj-record-' + r + '-' + n, phase: 'Bug Hunt', agentType: 'general-purpose', schema: RC_SCHEMA })
+      __NOREPLY:rec:object:hunt-adj-record__
       if (!(rec && rec.rc === 0)) return halt('bug-hunt', { error: 'adjudicate-bug-hunt did not record the verdict on ' + p.id, owner: 'infra', rc: rec ? rec.rc : null })
     }
     if (huntToJudge.length) {
       huntPending = await huntPendingNow(r + 'b')
+      __NOREPLY:huntPending:object:hunt-pending__
       if (!huntPendingOk(huntPending)) return halt('bug-hunt', { error: 'bug-hunt-pending was not relayed intact', owner: 'infra', got: huntPending })
     }
     huntAsk = huntPending.pending
@@ -368,13 +391,25 @@ _BUG_HUNT_GUARD = (
 _NO_REPLY = "bug-hunt agent(s) gave no reply after a retry (session/rate limit or terminal API error). Judged pairs are checkpointed; relaunch after the quota resets."
 
 
+# Every other relay in the hunt: agent() gives null only when the runtime gave up (Round 118
+# review F6), so a null relay is the same session-limit block, never an infra halt.
+_NO_RELAY = "{label} gave no reply (session/rate limit or API error); relaunch after the quota resets."
+_NOREPLY_RE = re.compile(r"^( *)__NOREPLY:(\w+):(object|string):([\w-]+)__\n", re.M)
+
+
+def _render_no_reply_guards(js: str) -> str:
+    return _NOREPLY_RE.sub(lambda m: S.render_session_block_guard(
+        m.group(2), "bug-hunt", 4, payload=m.group(3), indent=m.group(1),
+        message=_NO_RELAY.format(label=m.group(4))), js)
+
+
 def _render_bug_hunt() -> str:
     body = _BUG_HUNT_JS.replace("__HUNT_HEARD_GUARD__", S.render_session_block_guard(
         "huntHeard", "bug-hunt", 4, payload="object", message="' + huntSilentN + ' " + _NO_REPLY,
     )).replace("__HUNT_ADJ_GUARD__", S.render_session_block_guard(
         "huntAdjHeard", "bug-hunt", 4, payload="object", indent="      ", message="an adjudicator for ' + p.id + ' gave no reply (session/rate limit or terminal API error); relaunch after the quota resets.",
     ))
-    return B.render_phase_header("Bug Hunt") + _BUG_HUNT_GUARD + body + "}\n"
+    return B.render_phase_header("Bug Hunt") + _render_no_reply_guards(_BUG_HUNT_GUARD + body) + "}\n"
 
 
 # The D4 spec-coverage floor for this phase. It is NOT a gate dimension —

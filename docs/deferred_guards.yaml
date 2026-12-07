@@ -2694,7 +2694,33 @@ entries:
       2026-11-04: 條件是「出現帶收集錯誤的 P4 樹通過 Declared Tests 並進入 Gate 3」。本輪未搜尋語料中的此類實例;只確認 `_live_test_outcomes` 在 rc 非 0 且 outcome 為空時回傳 None(R88 站0),站6/站7 未改變此行為。
   - round: 118
     item: "Declared Tests 的 check 回傳 null 視為仍有剩餘(code review F9)"
+    verdict: MET
+    condition_met_in: "Round 118 站8(老闆令 fix all,code review F6,2026-12-07)"
+    guard: "tests/test_workflow_sim.py::test_sim_testbed_passes"
+    resolved_in: "Round 118 站8"
+    evidence: >-
+      2026-12-07: 條件是「出現 null 導致的投機性 fix commit」。未出現實例;成立依據是老闆指定。declaredRc 的 null 現經 render_session_block_guard 回 session_limit_blocked,sim `a null declared-check-* relay is a session-limit block` 2 支鎖定(base 紅、mod 綠)。
+  - round: 118
+    item: "run-all 其他階段的 relay 收到 null 仍走一般 halt(各 phase env-check 的 `envReport ? … : null` 等;站8 F6)"
     verdict: NOT_MET
     guard: "manual"
     evidence: >-
-      2026-11-04: 條件是「出現 null 導致的投機性 fix commit」。本輪未搜尋;站6 之前的 `chk && chk.rc === 0` 寫法在 null 時同樣派出 writer。
+      2026-12-07: 條件是「出現非 Bug Hunt / Declared Tests 的 relay 因 null 被歸為 project 或 infra 的實例」。本輪只讀了 run-all.js 中 15 處 `X ? X.rc : null` 形狀,未搜尋語料中的實際中止紀錄。
+  - round: 118
+    item: "`install_replacing_stale_pins` 的回滾非原子(站8 F5)"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-07: 條件是「出現 COULD NOT restore 的實例」。新訊息,尚無任何執行紀錄。
+  - round: 118
+    item: "hunt 列契約只在 `record-bug-hunt` 檢查(站8 F1)"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-07: 條件是「出現不經 `record-bug-hunt` 寫入的 hunt 報告」。只確認生成的 workflow 經 record-bug-hunt 寫入;未搜尋語料中手寫的報告。
+  - round: 118
+    item: "`cli/fr_cmds.py::_extract_agent_output_json` 取第一個符合者(站8 F4 同形)"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-07: 條件是「出現 Agent A 回覆被其引用的 JSON 取代的實例」。未搜尋 sessions_spawn.log。

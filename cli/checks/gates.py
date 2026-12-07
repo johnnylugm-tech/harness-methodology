@@ -355,7 +355,8 @@ def cmd_write_deferred_fixes(args: argparse.Namespace) -> int:
     block = None
     try:
         doc = json.loads((meth / "last_block.json").read_text(encoding="utf-8"))
-        if isinstance(doc, dict) and doc.get("gate") == gate and not doc.get("fr_id"):
+        if (isinstance(doc, dict) and doc.get("gate") == gate and doc.get("phase") == args.phase
+                and not doc.get("fr_id")):
             block = doc
     except (OSError, json.JSONDecodeError):
         pass
@@ -375,7 +376,7 @@ def cmd_write_deferred_fixes(args: argparse.Namespace) -> int:
                           + (f" ({items})" if items else "") + f". Fix: {r.get('remediation')}")
     else:
         opened.append(f"- [ ] **gate{gate}-unrecorded** — Gate {gate} did not PASS and there are no recorded block "
-                      f"reasons for it (.methodology/last_block.json is missing or names another gate); "
+                      f"reasons for it (.methodology/last_block.json is missing or names another gate or phase); "
                       f"see .methodology/gate_verify.jsonl")
     info: list[str] = []
     for name, key, need in (("D4 spec-coverage", "spec_coverage_rc", f">= {args.d4_threshold}%"),

@@ -179,8 +179,8 @@ _PIN_PROBE = (
 )
 
 
-def replace_stale_pins(python, packages, *, run=subprocess.run) -> None:
-    """Uninstall each pinned package installed at a different version.
+def install_replacing_stale_pins(python, packages, *, run=subprocess.run):
+    """`pip install *packages*`, uninstalling first each pin installed at another version.
 
     pip upgrades in place by installing the new release and its dependencies,
     then deleting every file the old RECORD lists. When a release moves files
@@ -189,14 +189,35 @@ def replace_stale_pins(python, packages, *, run=subprocess.run) -> None:
     licensedcode-index without its index_cache and every scan failed with
     `InvalidLicense: No licenses were loaded`. Uninstalling first is the only
     order in which nothing the new release installs can be deleted.
+
+    Uninstalling first also means a failed install (offline, a resolver
+    conflict) would leave the tool gone where an in-place upgrade left the old
+    version. So the versions taken out are put back when the install fails,
+    and the outcome is appended to the returned process's stderr.
     """
+    removed: list[str] = []
     for spec in packages:
         if "==" not in spec:
             continue
         proc = run([str(python), "-c", _PIN_PROBE, spec], capture_output=True, text=True)
         if getattr(proc, "returncode", 1) == _PIN_MISMATCH:
-            run([str(python), "-m", "pip", "uninstall", "-y", spec.partition("==")[0]],
+            name = spec.partition("==")[0]
+            run([str(python), "-m", "pip", "uninstall", "-y", name],
                 capture_output=True, text=True)
+            # The probe printed "<name> <installed> installed, pin is <pin>".
+            have = (getattr(proc, "stdout", "") or "").split()[1:2]
+            if have:
+                removed.append(f"{name}=={have[0]}")
+    argv = [str(python), "-m", "pip", "install", *packages]
+    proc = run(argv, capture_output=True, text=True)
+    rc = getattr(proc, "returncode", 1)
+    if rc == 0 or not removed:
+        return proc
+    back = run([str(python), "-m", "pip", "install", *removed], capture_output=True, text=True)
+    done = "restored" if getattr(back, "returncode", 1) == 0 else "COULD NOT restore"
+    return subprocess.CompletedProcess(
+        argv, rc, getattr(proc, "stdout", ""),
+        f"{getattr(proc, 'stderr', '') or ''}\n[bootstrap-env] install failed; {done} {', '.join(removed)}")
 
 
 def bootstrap(
@@ -233,9 +254,7 @@ def bootstrap(
         return report
 
     for step in _ssot.PIP_STEPS:
-        replace_stale_pins(python, step.packages, run=run)
-        argv = [str(python), "-m", "pip", "install", *_ssot.pip_args(step)]
-        proc = run(argv, capture_output=True, text=True)
+        proc = install_replacing_stale_pins(python, _ssot.pip_args(step), run=run)
         report.steps_run.append(step.name)
         if getattr(proc, "returncode", 1) != 0:
             report.failures.append(

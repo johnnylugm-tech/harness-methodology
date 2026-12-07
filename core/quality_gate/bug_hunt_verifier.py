@@ -55,6 +55,10 @@ class BugHuntVerdict:
     stale: bool = False
     open_blocking: int = 0
     reasons: list[str] = field(default_factory=list)
+    # The subset of `reasons` that says the report itself is unusable (unreadable,
+    # a missing field, a status outside the vocabulary). Every other reason is work
+    # the resolver or an adjudication still owes on a report that is well-formed.
+    schema_defects: list[str] = field(default_factory=list)
 
 
 def _current_git_sha(project_root: Path) -> Optional[str]:
@@ -97,6 +101,13 @@ def canonical_finding_file(root: "str | Path", raw: str) -> "str | None":
     raw = str(raw or "").strip().removeprefix("./")
     if not raw:
         return None
+    if Path(raw).is_absolute():
+        # An absolute path names the file itself: inside the project it has one
+        # relative spelling, outside it names nothing the project delivers.
+        try:
+            raw = Path(raw).resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            return None
     if (root / raw).is_file():
         return raw
     listed = _git(root, "ls-files", "-co", "--exclude-standard")
@@ -266,29 +277,36 @@ def verify_bug_hunt_report(project_root: str) -> BugHuntVerdict:
     try:
         report = json.loads(report_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
+        unreadable = [f"bug_hunt_report.json unreadable: {exc}"]
         return BugHuntVerdict(
             ok=False, score=0.0, report_found=True,
-            reasons=[f"bug_hunt_report.json unreadable: {exc}"],
+            reasons=unreadable, schema_defects=unreadable,
         )
 
     reasons: list[str] = []
+    schema: list[str] = []
+
+    def malformed(reason: str) -> None:
+        schema.append(reason)
+        reasons.append(reason)
+
     for f_name in _REQUIRED_TOP_FIELDS:
         if f_name not in report:
-            reasons.append(f"report missing required field '{f_name}'")
+            malformed(f"report missing required field '{f_name}'")
     findings = report.get("findings")
     if not isinstance(findings, list):
-        reasons.append("'findings' must be a list")
+        malformed("'findings' must be a list")
         findings = []
 
     open_blocking = 0
     for i, finding in enumerate(findings):
         if not isinstance(finding, dict):
-            reasons.append(f"finding[{i}] is not an object")
+            malformed(f"finding[{i}] is not an object")
             continue
         fid = str(finding.get("id", f"finding[{i}]"))
         missing = [k for k in _REQUIRED_FINDING_FIELDS if k not in finding]
         if missing:
-            reasons.append(f"{fid}: missing field(s) {missing}")
+            malformed(f"{fid}: missing field(s) {missing}")
             continue
         if not finding.get("confirmed"):
             continue  # adversarial verify rejected it — never blocks
@@ -298,7 +316,7 @@ def verify_bug_hunt_report(project_root: str) -> BugHuntVerdict:
         resolution = _resolution if isinstance(_resolution, dict) else {}
         status = str(resolution.get("status", "")).lower()
         if status not in _VALID_STATUSES:
-            reasons.append(f"{fid}: invalid resolution.status {status!r}")
+            malformed(f"{fid}: invalid resolution.status {status!r}")
             continue
 
         if status == "open":
@@ -331,5 +349,5 @@ def verify_bug_hunt_report(project_root: str) -> BugHuntVerdict:
     ok = not reasons
     return BugHuntVerdict(
         ok=ok, score=100.0 if ok else 0.0, report_found=True,
-        stale=stale, open_blocking=open_blocking, reasons=reasons,
+        stale=stale, open_blocking=open_blocking, reasons=reasons, schema_defects=schema,
     )

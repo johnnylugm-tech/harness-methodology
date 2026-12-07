@@ -457,12 +457,18 @@ def write_block_json(project: Any, *, gate_num: int, phase: int, fr_id: "str | N
     last_block.md is for reading; this is for `write-deferred-fixes`, which
     must not re-derive from prose which items are open (an agent recording
     them wrote two passing checks as open on taskq-retry's Gate 3).
+
+    Only an exit gate's block is recorded here: the one reader asks for an
+    exit gate's, and a per-FR Gate 1 block between that gate's rounds would
+    otherwise overwrite it with a record nobody reads.
     """
     import json
     from pathlib import Path
 
     from core.utils.timefmt import utc_now_iso
 
+    if fr_id:
+        return
     doc = {
         "gate": gate_num, "phase": phase, "fr_id": fr_id, "generated": utc_now_iso(),
         "score": getattr(result, "score", None), "rounds": getattr(result, "rounds_used", None),
