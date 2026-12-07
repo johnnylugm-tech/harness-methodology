@@ -871,6 +871,22 @@ of them about the repetition. Every counter that could have noticed —
 `_turn_budget_escalated`, `_wallclock_escalated`, `no_progress_count` — is a
 local of `cmd_run_fr_step`, and the execution model is one process per step.
 
+## The account's usage limit (exit 55)
+
+`run-fr-step` stops at once (exit 55, `EX_FR_STEP_ACCOUNT_LIMIT`, owner infra)
+when a dispatch's transport text carries the CLI's usage-limit notice
+("You've hit your session limit · resets 4:20pm"). No in-process retry and no
+CODE-FIX: every dispatch meets the same wall until the reset. The generated
+per-FR loops read 55 as `session_limit_blocked` — the halt a null wrapper
+reply already takes — so the run resumes after the reset instead of recording
+a Gate 1 FAIL.
+
+It is also the one failure exit 36 does not count. That refusal lifts when the
+tree changes; this one lifts on the account's clock. taskq-open FR-04,
+2026-10-04: two limit failures at 13:45, then two runs at 16:21 — after the
+4:20pm reset — refused with "Nothing has changed since those attempts". The
+row is still written (`data.account_limit`), only never counted.
+
 ---
 
 ## The owner is written where it is known (Round 50 站4)

@@ -384,6 +384,7 @@ def render_session_block_guard(
     indent: str = '',
     step_js: "str | None" = None,
     payload: str = 'string',
+    when: "str | None" = None,
 ) -> str:
     """Emit the JS guard that distinguishes a session/rate-limit block from a
     hard PASS/FAIL failure.
@@ -423,6 +424,11 @@ def render_session_block_guard(
     literal — the per-FR sites report the FR id they were working on, which
     is not known until the loop runs. It lands in a `+`-concatenation, so
     an expression looser than that needs its own parentheses.
+
+    `when` replaces the empty-payload test with a JS condition that reports
+    the same block by value: rc 55 (EX_FR_STEP_ACCOUNT_LIMIT), the account's
+    usage limit met inside run-fr-step while the wrapper agent itself was
+    still alive (taskq-open FR-04, 13:46:04). Same halt, same producer.
     """
     extra = (', ' + extra_fields) if extra_fields else ''
     log_subject = f"' + {step_js} + '" if step_js else step_name
@@ -434,9 +440,9 @@ def render_session_block_guard(
         if payload == 'string'
         else f"|| typeof {var_name} !== 'object'"
     )
+    cond = when if when else f"{var_name} === null || {var_name} === undefined {empty}"
     return (
-        f"{indent}if ({var_name} === null || {var_name} === undefined "
-        f"{empty}) {{\n"
+        f"{indent}if ({cond}) {{\n"
         f"{indent}  log('  {log_subject} agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')\n"
         f"{indent}  return {{ session_limit_blocked: true, phase: {phase_no}, step: {step_value}{extra}, message: '{message}' }}\n"
         f"{indent}}}\n"

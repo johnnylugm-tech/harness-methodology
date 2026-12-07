@@ -537,6 +537,7 @@ for (const frId of frIds) {
       + '   - RC=70 (harness-methodology itself crashed): NOT your code or tests. STOP, do not retry, do not modify project code. The log names a crash bundle path; quote it in your reason.\n'
       + '   - RC=25 (INFRA precondition block): project state, not code. If the log prints `amend-sab --declare`, run it as printed (layer = the SAD §2 layer the module belongs to; give the reason), commit, re-run GATE1 once. Else STOP; the workflow parks this FR.\n'
       + '   - RC=36 (repeated-failure refusal): run-fr-step refuses an identical failure already seen N times on this exact tree — a state lock, not a code verdict. STOP this chain; the workflow parks this FR and re-attempts it after the remaining FRs run. Read .methodology/degradations.jsonl for the signature; only a tree change re-opens the step.\n'
+      + '   - RC=55 (account usage limit; any step may exit 55): STOP, change nothing, report rc 55.\n'
       + '   - Any other nonzero RC = an ordinary Gate 1 FAIL → fix failing dims and repeat the a/b/c procedure (max 3 rounds, as above).\n'
       + '   - AAP block: log contains "Unregistered modules detected: {…}" — step 5 amend-sab didn\'t run. Verify .methodology/SAB.json committed; else run `' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 3 --fr-id ' + frId + ' --step amend-sab --project ' + REPO + '` + manual `git add ... && git commit`, repeat GATE1. Max 1 amend round per FR.\n'
       + '   run-fr-step auto-pushes on completion (idempotent). Crash recovery: `resume-fr-phase --phase 3 --project ' + REPO + '`.\n'
@@ -565,6 +566,10 @@ for (const frId of frIds) {
     // load-bearing — see render_terminal_abort_detectors' docstring (Round 70 站3).
     // Round 102 站3 added 36 and made 25/36 parkable via `park_rcs`.
     const frRc = (frReport && typeof frReport.rc === 'number') ? frReport.rc : null
+    if (frRc === 55) {
+      log('  ' + frId + ' agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+      return { session_limit_blocked: true, phase: 3, step: frId, fr_id: frId, gate1Pass, message: '' + frId + ' GATE1: account usage limit (exit 55). Resume after quota reset.' }
+    }
     // 23 — dispatch structurally broken; every retry fails identically.
     if (frRc === 23) {
       log('  ' + frId + ' exited 23 — dispatch is structurally broken (claude.ai connectors disabled), aborting remaining FRs')
@@ -710,6 +715,10 @@ if (gate1Fail.length) {
           return { session_limit_blocked: true, phase: 3, step: parkedFr.fr, fr_id: parkedFr.fr, gate1Pass, message: 'Agent hit session/rate limit during the GATE1 re-attempt of ' + parkedFr.fr + '. Resume after quota reset — the manifest read is idempotent.' }
         }
       const frRc = (retryReport && typeof retryReport.rc === 'number') ? retryReport.rc : null
+      if (frRc === 55) {
+        log('  ' + parkedFr.fr + ' agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+        return { session_limit_blocked: true, phase: 3, step: parkedFr.fr, fr_id: parkedFr.fr, gate1Pass, message: '' + parkedFr.fr + ' GATE1: account usage limit (exit 55). Resume after quota reset.' }
+      }
       if (frRc === 25 || frRc === 36) {
         log('  ' + parkedFr.fr + ' still parked on rc ' + frRc + ' — the state precondition persists')
         stillParked.push({ fr: parkedFr.fr, rc: frRc })

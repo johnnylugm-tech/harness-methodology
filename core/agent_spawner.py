@@ -32,6 +32,20 @@ _SDK_STREAM_MARKERS = (
 )
 
 
+# The account's own usage window is spent. Unlike every other transport
+# failure, the notice is not about this dispatch at all: it lifts on the
+# account's clock ("resets 4:20pm"), whatever the tree holds — see
+# core/step_failure_memory.py, which must not read its repetition as a fact
+# about the tree.
+_ACCOUNT_LIMIT_PATTERN = r"session limit|hit your [^\n·]{0,40}limit|usage credits"
+_ACCOUNT_LIMIT_RE = re.compile(_ACCOUNT_LIMIT_PATTERN, re.IGNORECASE)
+
+
+def account_limit_reached(transport_text: str) -> bool:
+    """True when the CLI says the account's usage window is spent."""
+    return bool(transport_text) and bool(_ACCOUNT_LIMIT_RE.search(transport_text))
+
+
 # Substrings in a failed `claude -p` output that signal an environment / API /
 # model / network problem (the model could not be reached or used — the agent
 # never really ran) rather than a genuine agent-logic error.
@@ -52,11 +66,11 @@ _INFRA_ERROR_RE = re.compile(
     r"|\b(?:401|403|404|429|5\d{2})\b"
     r"|unauthorized|authentication|invalid x-api-key|api[\s_-]?key|oauth"
     r"|stream closed|stream idle timeout|getoauthtoken|permission denied"
-    r"|rate[\s_-]?limit|session limit|overloaded|quota|credit balance"
+    r"|rate[\s_-]?limit|overloaded|quota|credit balance"
     # taskq-retry P7 (2026-12-04): "You've hit your 5-hour limit · resets
     # 2:40am (Asia/Taipei) · out of usage credits" — the same CLI notice as
     # "You've hit your session limit", with the window named instead.
-    r"|hit your [^\n·]{0,40}limit|usage credits"
+    r"|" + _ACCOUNT_LIMIT_PATTERN +
     # Transport stalls the CLI and the Workflow runtime report in their own
     # words: "API Error: Response stalled mid-stream" (taskq-plus) and "agent
     # stalled on all 6 attempts (no progress for 180000ms each)" (taskq-done, -final, -renew, -super).

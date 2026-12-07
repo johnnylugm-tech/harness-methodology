@@ -7013,3 +7013,15 @@
 - test: tests/test_a_blocked_shape_classifies_from_its_inner_status.py::test_the_runtime_stall_and_model_notices_are_transport
   bug: "'Response stalled mid-stream', the Workflow 'agent stalled on all N attempts' and '[claude-code:unrecognized_model]' were not transport signatures; the last was stamped EXECUTION_ERROR live (taskq-redo, taskq-wow)"
   fixed_in: "_INFRA_ERROR_RE"
+
+- test: tests/test_an_account_limit_is_not_a_fact_about_the_tree.py::test_a_step_that_hit_the_usage_limit_is_tried_again_after_the_reset
+  bug: "step_failure_memory counted a usage-limit notice as a repeat on an unchanged tree; taskq-open FR-04 TDD-RED was refused (exit 36, 'Nothing has changed') at 16:21, after the notice's 4:20pm reset"
+  fixed_in: "a row whose transport text is the account-limit notice carries data.account_limit and is never counted"
+
+- test: tests/test_an_account_limit_is_not_a_fact_about_the_tree.py::test_the_limit_stops_the_step_with_its_own_code
+  bug: "a usage limit inside run-fr-step came back to the workflow as 36 (FR parked) or 1/2 (Gate 1 FAIL) — retried and fixed against a wall nothing in the project could move"
+  fixed_in: "EX_FR_STEP_ACCOUNT_LIMIT (55), no retry, no CODE-FIX"
+
+- test: tests/test_workflowgen_reads_the_account_limit_as_a_halt.py::test_the_branch_returns_the_halt_when_run
+  bug: "the per-FR loops had a usage-limit halt only for a null wrapper reply; a limit met inside run-fr-step while the wrapper was alive (taskq-open 13:46:04) reached them as an ordinary rc"
+  fixed_in: "rc 55 returns session_limit_blocked in P3 (and its parked re-attempt) and P4/P5/P7/P8"

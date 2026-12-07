@@ -42,10 +42,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from cli.exit_codes import EX_STEP_PRECONDITION_BLOCKED
+from cli.exit_codes import EX_FR_STEP_ACCOUNT_LIMIT, EX_STEP_PRECONDITION_BLOCKED
 from core.agent_spawner import (
     _COMMIT_REQUIRED_STEPS,
     PRECONDITION_BLOCKED,
+    account_limit_reached,
     blocked_inner_status_in,
     is_structurally_broken,
 )
@@ -102,6 +103,41 @@ def _abort_dispatch_structurally_broken(fr_id: str, step: str, phase: int, proje
         file=sys.stderr,
     )
     return DISPATCH_STRUCTURALLY_BROKEN_EXIT_CODE
+
+
+def _account_limit_notice(result: dict) -> "str | None":
+    """The CLI's usage-limit notice, when this failed dispatch carries one.
+
+    Read from `transport_error` only (Round 41): an agent describing rate
+    limits in its own reply is not the account running out.
+    """
+    if result.get("status") not in _DISPATCH_ERROR_STATUSES:
+        return None
+    text = str(result.get("transport_error") or "")
+    return text.strip() if account_limit_reached(text) else None
+
+
+def _abort_account_limit(fr_id: str, step: str, phase: int, project: Path, notice: str) -> int:
+    """Stop at once: the account, not the step, is what failed.
+
+    Every further dispatch meets the same wall until the reset, so neither the
+    in-process retry nor CODE-FIX is spent on it, and the workflow halts the
+    run (`session_limit_blocked`) instead of reading a FAIL into the FR.
+    """
+    print(
+        f"\n[BLOCKED] {fr_id} {step}: the account's usage limit was reached — "
+        f"{notice[:200]}\n"
+        f"  Nothing in the project was judged. Re-run after the reset:\n"
+        f"    python harness_cli.py run-fr-step --phase {phase} "
+        f"--fr-id {fr_id} --step {step} --project {project}",
+        file=sys.stderr,
+    )
+    record_degradation(
+        project, component=f"run-fr-step:{step}",
+        what="account usage limit reached",
+        why=f"{fr_id} {step}: {notice[:200]}", owner="infra",
+    )
+    return EX_FR_STEP_ACCOUNT_LIMIT
 
 
 def _reports_precondition_block(result: dict) -> bool:
@@ -495,6 +531,9 @@ def _frstep_route_dispatch_error(_status, fr_id, phase, project, result, step) -
     makes this a move rather than a rewrite.
     """
     if _status in _DISPATCH_ERROR_STATUSES:
+        _notice = _account_limit_notice(result)
+        if _notice:
+            return _abort_account_limit(fr_id, step, phase, project, _notice)
         # GATE1/GATE1-DELTA: ERROR or TIMEOUT means sub-agent exhausted
         # turns before writing gate1_result.json. Treat as GATE1 FAIL so
         # the CODE-FIX retry loop gets a chance to re-run with fresh context.

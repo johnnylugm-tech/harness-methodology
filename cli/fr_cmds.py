@@ -57,7 +57,9 @@ from cli.fr_step_stages import (  # noqa: F401  re-export after Round 82 站4 sp
     DISPATCH_STRUCTURALLY_BROKEN_EXIT_CODE,
     _DISPATCH_ERROR_STATUSES,
     _FR_STEP_COMMIT_PATTERNS,
+    _abort_account_limit,
     _abort_dispatch_structurally_broken,
+    _account_limit_notice,
     _fr_step_already_done,
     _fr_step_lineage_boundary,
     _fr_tests_say,
@@ -564,6 +566,9 @@ def cmd_run_fr_step(args: argparse.Namespace) -> int:
             # fix loop's Round 13 站2a short-circuit turns it into an abort with
             # the operator's remediation instead of a wasted round.
             and result.get("error_class") != "INFRA"
+            # The account's usage window is spent: the next dispatch meets the
+            # same wall until the reset, so the route below stops instead.
+            and _account_limit_notice(result) is None
         )
         if not _step_retryable or _step_attempt == _STEP_RETRY_ATTEMPTS:
             break
@@ -871,6 +876,9 @@ def cmd_run_fr_step(args: argparse.Namespace) -> int:
                 # dispatches with the doubled budget instead of walking into the
                 # same wall (taskq-plus FR-05's CODE-FIX died at turn 51 of 50).
                 _note_turn_budget_kill(fix_step_name, fix_result)
+                _fix_limit = _account_limit_notice(fix_result)
+                if _fix_limit:
+                    return _abort_account_limit(fr_id, fix_step_name, phase, project, _fix_limit)
                 if fix_result.get("status") in _DISPATCH_ERROR_STATUSES:
                     _fix_output = fix_result.get('output', '')
                     print(f"[run-fr-step] {fix_step_name} failed: "
@@ -1029,6 +1037,9 @@ def cmd_run_fr_step(args: argparse.Namespace) -> int:
             if (result.get("status") in _DISPATCH_ERROR_STATUSES
                     and _is_connector_disabled_failure(result.get("output", ""))):
                 return _abort_dispatch_structurally_broken(fr_id, step, phase, project)
+            _gate_limit = _account_limit_notice(result)
+            if _gate_limit:
+                return _abort_account_limit(fr_id, step, phase, project, _gate_limit)
             gate_pass, failing_dims, block_reason = _parse_gate_output(result.get("output", ""))
             if not gate_pass:
                 gate_pass = _fr_step_already_done(step, fr_id, project, phase=phase)

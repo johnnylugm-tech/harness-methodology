@@ -42,6 +42,16 @@ The signature is the failure's exact text. Nothing is normalised away: the
 measured case was byte-identical, and refusing only on provable repetition is
 the conservative direction. A failure that differs in any character is new
 information and gets its own attempt.
+
+ONE FAILURE THE TREE DOES NOT DECIDE
+------------------------------------
+Both bounds assume the tree decides the outcome. An account usage limit does
+not: "You've hit your session limit · resets 4:20pm" lifts on the account's
+clock whatever the tree holds. taskq-open FR-04 TDD-RED, 2026-10-04: two
+limit failures at 13:45-13:46, then at 16:21 — after the stated reset — two
+more invocations refused with "Nothing has changed since those attempts",
+which was false. Such a row is still written (the ledger records what
+happened, owner infra), but marked, and never counted as a repetition.
 """
 
 from __future__ import annotations
@@ -50,6 +60,7 @@ import hashlib
 import subprocess  # nosec B404
 from pathlib import Path
 
+from core.agent_spawner import account_limit_reached
 from core.degradation_ledger import read_degradations, record_degradation
 
 __all__ = [
@@ -127,6 +138,7 @@ def record_step_failure(
             "signature": failure_signature(result),
             "tree": fingerprint,
             "error_class": error_class,
+            "account_limit": account_limit_reached(str(result.get("transport_error") or "")),
         }, owner=owner_of_error_class(error_class)
     )
 
@@ -159,7 +171,7 @@ def repeated_failure(
                 or data.get("tree") != fingerprint):
             continue
         signature = str(data.get("signature") or "")
-        if not signature:
+        if not signature or data.get("account_limit"):
             continue
         counts[signature] = counts.get(signature, 0) + 1
         latest[signature] = data

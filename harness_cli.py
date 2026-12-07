@@ -174,6 +174,8 @@ section must match it exactly, enforced by tests/test_exit_code_registry.py):
     54  advance-phase --completed >= 3: a test or source file sits in the
         root the framework does not measure; the suite never runs it. Move
         it into the measured root (`git mv`) — the block lists them.
+    55  run-fr-step: a dispatch met the account's usage limit. Nothing was
+        judged; resume after the reset the notice names.
     70  [HARNESS-BUG] — a defect in harness-methodology's own code: an
         uncaught exception at the crash boundary (core/errors.py), or the
         same banner surfacing through a sub-agent's GATE1 output

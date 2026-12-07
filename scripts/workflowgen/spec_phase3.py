@@ -222,6 +222,7 @@ def _render_per_fr_tdd() -> str:
         + "      + '   - RC=70 (harness-methodology itself crashed): NOT your code or tests. STOP, do not retry, do not modify project code. The log names a crash bundle path; quote it in your reason.\\n'\n"
         + "      + '   - RC=25 (INFRA precondition block): project state, not code. If the log prints `amend-sab --declare`, run it as printed (layer = the SAD §2 layer the module belongs to; give the reason), commit, re-run GATE1 once. Else STOP; the workflow parks this FR.\\n'\n"
         + "      + '   - RC=36 (repeated-failure refusal): run-fr-step refuses an identical failure already seen N times on this exact tree — a state lock, not a code verdict. STOP this chain; the workflow parks this FR and re-attempts it after the remaining FRs run. Read .methodology/degradations.jsonl for the signature; only a tree change re-opens the step.\\n'\n"
+        + "      + '   - RC=55 (account usage limit; any step may exit 55): STOP, change nothing, report rc 55.\\n'\n"
         + "      + '   - Any other nonzero RC = an ordinary Gate 1 FAIL → fix failing dims and repeat the a/b/c procedure (max 3 rounds, as above).\\n'\n"
         + "      + '   - AAP block: log contains \"Unregistered modules detected: {…}\" — step 5 amend-sab didn\\'t run. Verify .methodology/SAB.json committed; else run `' + PY + ' ' + REPO + '/harness_cli.py run-fr-step --phase 3 --fr-id ' + frId + ' --step amend-sab --project ' + REPO + '` + manual `git add ... && git commit`, repeat GATE1. Max 1 amend round per FR.\\n'\n"
         + "      + '   run-fr-step auto-pushes on completion (idempotent). Crash recovery: `resume-fr-phase --phase 3 --project ' + REPO + '`.\\n'\n"
@@ -367,6 +368,13 @@ def _render_per_fr_tdd() -> str:
             payload='object',
         )
         + "      const frRc = (retryReport && typeof retryReport.rc === 'number') ? retryReport.rc : null\n"
+        + S.render_session_block_guard(
+            'retryReport', '', 3,
+            step_js='parkedFr.fr', when='frRc === 55',
+            extra_fields='fr_id: parkedFr.fr, gate1Pass',
+            message="' + parkedFr.fr + ' GATE1: account usage limit (exit 55). Resume after quota reset.",
+            indent='      ',
+        )
         + "      if (frRc === 25 || frRc === 36) {\n"
         + "        log('  ' + parkedFr.fr + ' still parked on rc ' + frRc + ' — the state precondition persists')\n"
         + "        stillParked.push({ fr: parkedFr.fr, rc: frRc })\n"

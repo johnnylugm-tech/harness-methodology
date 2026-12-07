@@ -13,7 +13,10 @@ project — for code nobody had judged.
 
 A transport failure is retried the way an S3 block is (the evaluator again,
 no fixer); the retry stays, because a dropped stream is the common case and
-the next dispatch usually gets through.
+the next dispatch usually gets through. The usage limit itself no longer
+reaches that retry: it stops the step at once with exit 55
+(tests/test_an_account_limit_is_not_a_fact_about_the_tree.py), so the loop
+below is driven by a stream stall, the transport failure it is still for.
 """
 
 from __future__ import annotations
@@ -100,10 +103,13 @@ def _step_rows(project: Path) -> list[dict]:
     return [r for r in rows if r.get("component") == "run-fr-step:GATE1"]
 
 
+_STALL = "subtype=success API Error: Stream idle timeout - no chunks received"
+
+
 def test_a_gate_that_never_reached_the_model_gets_no_fixer(tmp_path):
     project = _project(tmp_path)
     spawner = _Spawner({"status": "ERROR", "error_class": "INFRA_ERROR", "exit_code": 1,
-                        "output": _LIMIT, "transport_error": _LIMIT})
+                        "output": _STALL, "transport_error": _STALL})
     _run_gate1(project, spawner)
     assert len(spawner.prompts) > 1, "the evaluator is still retried"
     assert not any("code fixer" in p.lower() for p in spawner.prompts), (
