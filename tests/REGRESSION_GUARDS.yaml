@@ -7105,3 +7105,11 @@
 - test: tests/test_a_finished_runs_halts_stay_in_the_report.py::test_a_resolved_halt_and_its_harness_change_are_reported
   bug: "run-report listed only open halts, so a finished run's 15 halts and its harness_changed evidence (Round 114 站4c, no reader) were invisible — taskq-retry: open 0, by_owner {}"
   fixed_in: "_workflow_block_report adds resolved halts and resolved_after_harness_change"
+
+- test: tests/test_bug_hunt_finding_paths.py::test_a_fix_commit_is_matched_whichever_way_the_finding_spells_the_file
+  bug: "the verifier compared a finding's file with the fix commit's paths as strings; taskq-retry P4 findings named src/... and 03-development/src/..., three resolved highs were judged malformed and adversarial_review scored 0 in all three Gate 3 rounds"
+  fixed_in: "4e675b4e — a finding's file is read in one coordinate system (canonical_finding_file)"
+
+- test: tests/test_bug_hunt_finding_paths.py::test_the_recorded_report_names_every_file_from_the_project_root
+  bug: "a recorded bug-hunt report mixed paths relative to 03-development/ and to the project root"
+  fixed_in: "4e675b4e — record-bug-hunt writes every finding's file from the project root"

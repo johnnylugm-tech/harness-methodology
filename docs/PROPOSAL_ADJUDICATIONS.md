@@ -11808,3 +11808,7 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **缺陷(harness)**:`run-report` 的 `_workflow_block_report` 只讀 `open_blocks`;跑到 phase 9 的 run 沒有未解決的中止,taskq-retry 的報告是 `open: 0, by_owner: {}`,15 次中止與「10 次都是 harness 變更後才通過」完全看不到。R114 站4c 寫下的 `harness_changed` 有寫入者、零讀者。記錄上的 owner:0 次 harness(第三個語料專案出現同形:R96 taskq-final、R114 taskq-open)。
 - **正解**:報告加上 `resolved`(每個 signature 的 phase/step、當時記錄的 owner、出現次數、`enforcer_at_block → enforcer_at_resolution`、`harness_changed`)與 `resolved_after_harness_change`;人讀版加一行。owner 不改寫(R48)。
 - **驗證**:taskq-retry 實際輸出 `resolved: 10 (passed only after a harness change: 10)`;taskq-open、taskq-final 早於 R114 沒有解決紀錄,不受影響;沒有其他程式或測試讀這份報告。
+
+### 站5 — 4e675b4e 的守衛補登記
+
+10-07 以來所有修復 commit 的守衛都已登記於 `tests/REGRESSION_GUARDS.yaml`,唯 4e675b4e(bug-hunt finding 路徑座標)的 `tests/test_bug_hunt_finding_paths.py` 沒有;補登記兩條。
