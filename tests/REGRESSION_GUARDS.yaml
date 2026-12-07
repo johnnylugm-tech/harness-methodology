@@ -7073,3 +7073,19 @@
 - test: tests/test_deferred_fixes_recorder.py::test_an_unreadable_ledger_is_named_and_refused
   bug: "write-deferred-fixes parsed gate_verify.jsonl itself and called a corrupt ledger 'not measured'; read_verdicts raised on an unreadable ledger, crashing advance-phase's has_matching_pass"
   fixed_in: "write-deferred-fixes reads read_verdicts and names its error; read_verdicts returns OSError/UnicodeDecodeError as an error"
+
+- test: tests/test_a_later_phase_writes_its_own_gate1_result.py::test_a_later_phase_pass_is_written
+  bug: "finalize-gate refused to overwrite any per-FR PASS, so gate_results/gate1/FR-xx.json stayed at P3 and every later receipt digested it (taskq-retry/-open/-final 10/10 phase 3)"
+  fixed_in: "the per-FR writer refuses an overwrite only within the same phase"
+
+- test: tests/test_a_later_phase_writes_its_own_gate1_result.py::test_a_schema3_receipt_over_an_older_phases_result_is_a_finding
+  bug: "the evidence verifier returned [] for any phase mismatch, so a verdict whose own result was never written passed unchecked"
+  fixed_in: "receipt schema 3; a schema-3 receipt over an older phase's per-FR result is a finding"
+
+- test: tests/test_another_frs_gate1_result_is_not_recorded.py::test_another_frs_result_is_not_recorded_under_this_fr
+  bug: "finalize-gate --fr-id FR-02 on FR-03's .sessi-work result recorded FR-03's verdict, score, manifest entry and receipt under FR-02 (taskq-retry P7)"
+  fixed_in: "_finalize_gate_fr_checks refuses a result whose fr_id is another FR's before anything is recorded"
+
+- test: tests/test_another_frs_gate1_result_is_not_recorded.py::test_a_second_fr_step_waits_for_the_first
+  bug: "run-fr-step had no project-level mutual exclusion; 'one FR at a time' was prompt text and P7 ran three GATE1-DELTAs at once"
+  fixed_in: "cmd_run_fr_step holds .sessi-work/run_fr_step.lock around _run_fr_step"

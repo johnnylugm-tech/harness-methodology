@@ -227,6 +227,17 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
 
 
 def cmd_run_fr_step(args: argparse.Namespace) -> int:
+    """One FR step at a time per project: the steps share one tree and the
+    `.sessi-work/gate{N}_result.json` a Gate 1 verdict is read from. Saying so
+    in the workflow prompt did not serialise them — taskq-retry P7 ran FR-02,
+    FR-03 and FR-01 together and FR-02 recorded FR-03's verdict."""
+    from core.atomic_io import file_lock
+
+    with file_lock(Path(args.project).resolve() / ".sessi-work" / "run_fr_step.lock"):
+        return _run_fr_step(args)
+
+
+def _run_fr_step(args: argparse.Namespace) -> int:
     """Dispatch a single FR TDD step as sub-agent + push to GitHub on completion.
 
     Steps: TDD-RED | TDD-GREEN | TDD-IMPROVE | GATE1 | GATE1-DELTA

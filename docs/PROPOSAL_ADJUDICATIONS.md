@@ -11776,3 +11776,21 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 | `record-bug-hunt --chunks` 不拒絕負數(站9 review #5) | 生成器保證 chunks ≥ 1,0 已轉為 1;workflow 不可達 | 出現手動或 agent 以非正數呼叫的實例 |
 | `__dispatchFlushPreamble` 每次最多 40 筆(站9 review #6) | `docs/OBSERVABILITY.md` 明載的設計,控制 prompt 體積 | 出現 run 結束時遺留記錄超過 40 筆而失去觀測的實例 |
 | `write-deferred-fixes` 比對 phase、atomic write(站9 review #3 附帶) | Gate 2/3/4 各只在一個 phase 執行;atomic write 不在本問題範圍 | 出現同一 exit gate 在兩個 phase 執行,或 deferred_fixes.md 寫一半的實例 |
+
+## Round 119 — taskq-retry P1-P8 稽核:前輪修復到位,六個結構性缺陷(2026-12-08)
+
+老闆令:檢視 taskq-retry 的 P1~P8 紀錄與兩個 repo 的歷史,驗證前輪修復是否到位,找根本性/結構性問題,以正解修復。第一版方案被退回(「再次驗證方案是否是正解並且沒有引入其他副作用」),所有方案在 scratch(base=2360bfae / mod)實作、紅綠、逐項反證、語料重放、兩邊全套件後才定案;量測推翻第一版兩處(站1 驗證端、站6 定位)。老闆裁定站3 採嚴格沿用規則。
+
+**前輪修復到位(量測,不需改碼)**:taskq-retry 15 次中止(10 個 signature)全部解決、0 次復發,每一次都是在 harness 變更後才通過(`harness_changed=True` ×10);對應修復 commit 皆為 HEAD 祖先。P8 之後落地的修復以 taskq-retry 自己的事件重放:P7 FR-09 的引用 JSON 現為通過,12-04 的「5-hour limit」走 exit 55。ea591928 之後 158 次 verifier 有 1 次撞 StructuredOutput 上限,由重派接住,屬殘餘率。
+
+### 站1 — 每個 FR 的 Gate 1 結果停在 P3,驗證端略過
+
+- **缺陷(harness)**:`finalize-gate` 的 per-FR 寫入防護拒絕覆寫任何已完成的 PASS,不看 phase(b288c9d7),`gate_results/gate1/FR-xx.json` 從 P3 起再也不更新 —— taskq-retry/-open/-final 皆 10/10 `phase: 3`,在 P8 的 taskq-cc-new/-new 亦同;taskq-retry FR-02 的 P3~P8 五張收據是同一個 sha。`_per_fr_result_problems` 遇 phase 不符一律回 `[]`,其註解假設此檔每個 phase 都會重寫。
+- **正解**:防護只拒絕同一 phase 的覆寫;收據 schema 2 → 3,只有 schema-3 收據配上較舊 phase 的結果才是 finding(「本 phase 的結果從未寫入」)。第一版對所有 phase 不符的收據報 finding,會在 P8 的 taskq-cc-new/-new 升級後擋下 advance —— 一個 harness 造成的缺口由專案承擔;改依 schema 版本的既有先例與 Round 39/40「早於機制的紀錄不算違規」。
+- **驗證**:寫入端與驗證端各自紅→綠、各自反證;taskq-retry 副本 50 張收據 base/mod 皆 0 問題;既有負向控制 `test_the_stale_label_is_what_inverted_the_check` 維持綠。
+
+### 站2 — 一個 FR 的判定被記到另一個 FR 名下
+
+- **缺陷(harness)**:(a) `run-fr-step` 沒有專案層級互斥,「一次一個 FR」只是 prompt 文字 —— taskq-retry P7 的 FR-02/03/01 finalize 間隔 77s/51s(單次評估約 3 分鐘);(b) finalize-gate 讀共用的 `.sessi-work/gate1_result.json`,fr_id 不符時只改 per-FR 檔名,判定、分數、manifest 與收據照樣記給 `--fr-id`。FR-02 的 commit 289a94b 帶著 FR-03 的結果,記下 100.0(同樹同 harness 的 P5/P8 為 99.23)。重現:FR-03 的結果配 `--fr-id FR-02` → exit 0、`.gate1_scores.json["7"]["FR-02"]=100.0`。
+- **正解**:(b) `_finalize_gate_fr_checks` 在記錄任何東西之前,結果檔的 fr_id 不是 `--fr-id` 且未帶 `--force` 即拒絕(return 1,兩個 FR 都不記);(a) `cmd_run_fr_step` 以 `file_lock(.sessi-work/run_fr_step.lock)` 包住整個執行,主體原封搬到 `_run_fr_step`。lock 放 `.sessi-work/`(各專案皆 gitignore,抽查 7/7);程式與 prompt 都沒有在 run-fr-step 內再呼叫它,各 per-FR 迴圈為循序,不會死鎖也不會變慢。
+- **既有測試的改變**:`TestFrIdConsistency` 原不變式「改名寫入、canonical 照寫」正是把別的 FR 判定記下的路徑,改為兩個 FR 都不記、無 canonical、manifest 不動;「不寫到 CLI 參數名下」的斷言保留,`--force` 不變。dirty-tree 測試的 fixture 補上 init-project 實際會寫的 `.sessi-work/` 排除項(R32:fixture 與正式環境同形),在 base 上同樣通過。

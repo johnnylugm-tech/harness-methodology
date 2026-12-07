@@ -1911,6 +1911,23 @@ def _finalize_gate_fr_checks(args: argparse.Namespace, project_path: Path) -> "i
                   "remove the test.")
             return 1
 
+    # The result file is the authority on whose verdict it is (the per-FR
+    # writer below already says so). Taking it for another FR records that
+    # FR's verdict, score and receipt under this one — taskq-retry P7: FR-02
+    # committed FR-03's result and recorded 100.0 (99.23 in P5 and P8 on the
+    # same tree). `--force` stays the operator's explicit override.
+    if fr_id and not getattr(args, "force", False):
+        _res_path = project_path / ".sessi-work" / f"gate{args.gate}_result.json"
+        try:
+            _res_fr = json.loads(_res_path.read_text(encoding="utf-8")).get("fr_id")
+        except (OSError, ValueError, AttributeError):
+            _res_fr = None
+        if _res_fr and _res_fr != fr_id:
+            print(f"[BLOCKED] {_res_path.relative_to(project_path)} is {_res_fr}'s "
+                  f"result, not {fr_id}'s — nothing was recorded. Re-run Gate "
+                  f"{args.gate} for {fr_id}; one FR's gate at a time.")
+            return 1
+
     # I-2: FR test file existence
     if args.gate == 1 and fr_id and _active_tests.is_dir():
         _fr_ok, _fr_msg = _check_fr_test_file_exists(project_path, fr_id)
@@ -2737,9 +2754,12 @@ def _cmd_finalize_gate_impl(args: argparse.Namespace) -> int:
                                         )
                                     except (OSError, json.JSONDecodeError):
                                         _gf_existing = {}
+                                    # Same phase only: a later phase's PASS is the FR's record (Round
+                                    # 119 站1 — refusing it froze every slot at P3 on three projects).
                                     if (
                                         _gf_existing.get("quality_complete") is True
                                         and _gf_existing.get("verdict") == "PASS"
+                                        and _gf_existing.get("phase") == args.phase
                                     ):
                                         print(
                                             f"  [BLOCKED] per-FR result already complete: "

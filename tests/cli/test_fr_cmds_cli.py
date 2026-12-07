@@ -1060,6 +1060,9 @@ class TestRunFrStep:
         import harness_cli
 
         _setup_preflight_fixtures(tmp_path, step="GATE1")
+        # The working directory every project ignores (harness/git_strategy.py
+        # _GITIGNORE_ENTRIES): run-fr-step keeps its lock there.
+        (tmp_path / ".gitignore").write_text(".sessi-work/\n")
         # Baseline commit so the guard only ever sees dirt introduced by the
         # step under test, not the fixture setup itself.
         _sp.run(["git", "add", "-A"], cwd=str(tmp_path), check=False)

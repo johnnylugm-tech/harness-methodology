@@ -158,11 +158,18 @@ EVIDENCE_SOURCE_SKIP = "skip"
 # anything and is not compared. Existence of the per-FR file is checked for
 # both: that file has been written since 2026-07-15 (Fix H-E), so a receipt of
 # either vintage had one.
-RECEIPT_SCHEMA = 2
+#
+# Schema 3 (Round 119 站1): written by a finalize whose per-FR writer rewrites
+# the slot in every phase. Before it, the writer refused any overwrite of a
+# PASS, so every slot stayed at its Phase 3 result and each later receipt
+# digested that file (taskq-retry: five receipts, one sha). Only a schema-3
+# receipt over an older phase's result is evidence that its own was never
+# written; a schema-2 one over it is the old writer, as recorded.
+RECEIPT_SCHEMA = 3
 # Schema 1 receipts stay readable. A hard cut here would refuse every receipt
 # on every existing project — the opposite of Round 39/40's rule that a record
 # predating a mechanism is not a violation.
-RECEIPT_SCHEMAS_ACCEPTED = frozenset({1, 2})
+RECEIPT_SCHEMAS_ACCEPTED = frozenset({1, 2, 3})
 
 
 def format_finalize_receipt(
@@ -433,7 +440,17 @@ def _per_fr_result_problems(
         ).get("phase")
     except (OSError, ValueError):
         _on_disk_phase = None
-    if _on_disk_phase is not None and _on_disk_phase != receipt.get("phase"):
+    _receipt_phase = receipt.get("phase")
+    if (int(receipt.get("schema") or 1) >= 3
+            and isinstance(_on_disk_phase, int) and isinstance(_receipt_phase, int)
+            and _on_disk_phase < _receipt_phase):
+        return [
+            f"{fr_id} (phase {_receipt_phase}): {per_fr.relative_to(project)} "
+            f"still holds the phase {_on_disk_phase} result — the result this "
+            f"receipt was taken on was never written. Re-run finalize-gate for "
+            f"this FR in phase {_receipt_phase}."
+        ]
+    if _on_disk_phase is not None and _on_disk_phase != _receipt_phase:
         return []
 
     expected = receipt.get("result_sha256")

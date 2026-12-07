@@ -146,8 +146,11 @@ def _per_fr_path(tmp_path: Path, fr_id: str) -> Path:
 
 
 class TestFrIdConsistency:
-    """Bug B invariant (1): the per-FR file is named after the JSON's
-    fr_id, not the CLI arg, when they disagree."""
+    """Bug B invariant (1): a result whose fr_id disagrees with the CLI arg is
+    never recorded under the CLI arg. Round 119 站2: it is not recorded at all —
+    the verdict, score, manifest entry and receipt used to go to the CLI arg
+    while only the per-FR file was renamed (taskq-retry P7: FR-02 recorded
+    FR-03's result). The owner's own finalize records it."""
 
     def test_mismatch_writes_per_fr_file_under_json_owner(self, monkeypatch, tmp_path):
         # CLI says FR-09, but the .sessi-work/gate1_result.json says FR-08 —
@@ -167,21 +170,18 @@ class TestFrIdConsistency:
                                              "score_source": "framework"},
             },
         }
-        _call_finalize(monkeypatch, tmp_path, fr_id="FR-09", gate1_result=payload)
+        code, _ = _call_finalize(monkeypatch, tmp_path, fr_id="FR-09", gate1_result=payload)
 
-        # The canonical summary is written under the JSON's fr_id (FR-08),
-        # not the CLI arg (FR-09). This is the fix: the JSON is authoritative.
-        assert _per_fr_path(tmp_path, "FR-08").exists(), (
-            "per-FR file should be written under JSON-owner fr_id (FR-08), "
-            "not under the CLI arg (FR-09) — the CLI arg is a route hint, "
-            "not the source of truth"
+        assert code != 0
+        assert not _per_fr_path(tmp_path, "FR-08").exists(), (
+            "FR-08's own finalize records FR-08's result; this call is FR-09's"
         )
         assert not _per_fr_path(tmp_path, "FR-09").exists(), (
             "per-FR file must NOT be written under the CLI arg when the JSON "
             "disagrees — that is exactly the pollute-the-directory bug"
         )
 
-    def test_mismatch_emits_blocked_but_canonical_summary_still_written(self, monkeypatch, tmp_path):
+    def test_mismatch_records_nothing_for_either_fr(self, monkeypatch, tmp_path):
         payload = json.loads(json.dumps({
             "gate": 1, "phase": 3, "fr_id": "FR-08",
             "score": 95.0, "quality_complete": True,
@@ -197,15 +197,15 @@ class TestFrIdConsistency:
                                              "score_source": "framework"},
             },
         }))
-        _call_finalize(monkeypatch, tmp_path, fr_id="FR-09", gate1_result=payload)
+        code, out = _call_finalize(monkeypatch, tmp_path, fr_id="FR-09", gate1_result=payload)
 
-        # Canonical summary (the aggregate finalization) is still written.
-        canonical = tmp_path / ".methodology" / "gate1_result.json"
-        assert canonical.exists(), (
-            "canonical summary must still be written even when per-FR is "
-            "renamed — the worker JS reads the canonical as the gate's "
-            "authoritative verdict"
+        assert code != 0 and "FR-08's result, not FR-09's" in out
+        assert not (tmp_path / ".methodology" / "gate1_result.json").exists(), (
+            "no canonical summary: it would carry FR-08's verdict as this "
+            "call's — the gate's aggregate is FR-09's and FR-09 was not judged"
         )
+        manifest = json.loads((tmp_path / ".methodology" / "quality_manifest.json").read_text())
+        assert not ((manifest.get("gate_results") or {}).get("gate1") or {}).get("FR-09")
 
     def test_force_overrides_mismatch_and_writes_under_cli_arg(self, monkeypatch, tmp_path):
         payload = {
