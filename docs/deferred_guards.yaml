@@ -2771,8 +2771,10 @@ entries:
 
   - round: 119
     item: "讓 step log 跨 advance 保留"
-    verdict: NOT_MET
-    guard: "manual"
+    verdict: MET
+    condition_met_in: "Round 119 站7(外部 review 指出站6 的回歸,2026-12-08)"
+    guard: "tests/test_a_phase_transition_keeps_its_own_running_log.py::test_the_running_advance_log_survives_the_transition"
+    resolved_in: "Round 119 站7"
     evidence: >-
       2026-12-08: 條件是「出現中止後因 log 已被清掉而無法歸因的實例」。站2 的 P7 事件即因 /tmp log 消失而無法逐位元組重現,但當時的 log 不在 .sessi-work;改到 .sessi-work 之後尚無實例。
 

@@ -2380,31 +2380,31 @@ entries:
     reason: "Gate 2/3/4 各只在一個 phase 執行;atomic write 不在本問題範圍"
     reopen: "出現同一 exit gate 在兩個 phase 執行,或 deferred_fixes.md 寫一半的實例"
   - round: 119
-    line: 11827
+    line: 11836
     kind: table_row
     item: "`recordBlock` 傳 `--exit-code` 以決定中止歸屬"
     reason: "R114 量測:harness 缺陷都經由被判 project 的碼(48/5/25)出現,exit code 決定不了歸屬;站4 讓事後證據可見"
     reopen: "出現 exit code 能區分 harness 缺陷的中止類型"
   - round: 119
-    line: 11828
+    line: 11837
     kind: table_row
     item: "發版前要求 `harness-e2e` 證據"
     reason: "taskq-retry 15/15 中止都要 harness 變更才通過,屬發版流程決策而非程式缺陷"
     reopen: "老闆指定"
   - round: 119
-    line: 11829
+    line: 11838
     kind: table_row
     item: "非 hunt agent 的 StructuredOutput 重試上限讓整個 run crash"
     reason: "R28 的取捨(runtime 終止、relaunch 由 cache 續跑);本 run 只發生一次(P3 10-11)"
     reopen: "同一 run 中出現第二次,或 relaunch 未能由 cache 續跑"
   - round: 119
-    line: 11830
+    line: 11839
     kind: table_row
     item: "讓 step log 跨 advance 保留"
     reason: "`.sessi-work` 在每次 advance 被清掉(`ADVANCE_CLEARED_DIRS`);保留需另立可提交或不清除的位置"
     reopen: "出現中止後因 log 已被清掉而無法歸因的實例"
   - round: 119
-    line: 11831
+    line: 11840
     kind: table_row
     item: "Gate 1 讀取的文件(如 TEST_SPEC.md)單獨變動不觸發沿用失效(站3)"
     reason: "advance 的豁免一直以 src/test 根目錄為範圍;本站只讓兩個消費端一致並加上 enforcer 條件"

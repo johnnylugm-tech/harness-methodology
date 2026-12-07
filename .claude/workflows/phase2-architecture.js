@@ -180,8 +180,8 @@ log('REPO = ' + REPO + ' | PY = ' + PY)
 // ---- J: WRITE SCOPE convention for LLM agent debug artifacts ----
 // All agent-generated debug scripts, coverage reports, and exploration
 // artifacts MUST go under ${REPO}/.sessi-work/tmp/<random_id>/. This
-// directory is gitignored and goes with .sessi-work at every advance-phase
-// (core/evidence_retention.ADVANCE_CLEARED_DIRS). Direct writes
+// directory is gitignored and survives advance-phase's .sessi-work cleanup
+// (core/evidence_retention.ADVANCE_KEPT_SUBDIRS). Direct writes
 // to 03-development/, scripts/, .claude/, harness/, .methodology/, or
 // .github/ require explicit user approval per agent scope rules.
 //

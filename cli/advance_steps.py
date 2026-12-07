@@ -24,7 +24,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -41,7 +40,7 @@ from core import claude_md
 from core.atomic_io import atomic_write_json, file_lock, state_lock_path
 from core.degradation_ledger import record_degradation
 from core.doctor import run_doctor
-from core.evidence_retention import ADVANCE_CLEARED_DIRS
+from core.evidence_retention import ADVANCE_CLEARED_DIRS, ADVANCE_KEPT_SUBDIRS
 from core.harness_config import get_timeout
 from core.harness_provenance import (
     enforcer_sha,
@@ -308,26 +307,21 @@ def _advance_step_run_fsm_transition(args, last_fr_id, last_gate_num, project) -
     # cannot leave the two disagreeing.
     for _cleared_rel in ADVANCE_CLEARED_DIRS:
         cleared_dir = project / _cleared_rel
-        sentinels_dir = cleared_dir / "sentinels"
-        _sentinels_backup: Optional[Path] = None
-        # Bug H1 fix: wrap backup→rm→restore in try/finally so the temp dir is
-        # cleaned up even if shutil.rmtree / copytree raises a non-OSError
-        # (KeyboardInterrupt, RuntimeError, etc.) that ignore_errors won't swallow.
-        try:
-            if sentinels_dir.is_dir():
-                _sentinels_backup = Path(tempfile.mkdtemp(prefix="harness-sentinels-"))
-                shutil.copytree(sentinels_dir, _sentinels_backup / "sentinels")
-            if cleared_dir.is_dir():
-                shutil.rmtree(cleared_dir, ignore_errors=True)
-                print(f"  [advance-phase] Cleared stale {cleared_dir}")
-            if _sentinels_backup is not None:
-                sentinels_dir.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(_sentinels_backup / "sentinels", sentinels_dir, dirs_exist_ok=True)
-                _n = sum(1 for _ in sentinels_dir.iterdir() if _.is_file())
-                print(f"  [advance-phase] Preserved {_n} sentinel(s) under {sentinels_dir}")
-        finally:
-            if _sentinels_backup is not None:
-                shutil.rmtree(_sentinels_backup, ignore_errors=True)
+        if not cleared_dir.is_dir():
+            continue
+        # In place, child by child: a kept subdirectory keeps its inodes, so a
+        # file open for writing (this command's own background log) is not
+        # unlinked under its writer — the backup/rmtree/restore this replaces
+        # could only restore a copy taken before the cleanup.
+        for _child in cleared_dir.iterdir():
+            if _child.name in ADVANCE_KEPT_SUBDIRS:
+                continue
+            if _child.is_dir() and not _child.is_symlink():
+                shutil.rmtree(_child, ignore_errors=True)
+            else:
+                _child.unlink(missing_ok=True)
+        print(f"  [advance-phase] Cleared stale {cleared_dir} "
+              f"(kept: {', '.join(sorted(ADVANCE_KEPT_SUBDIRS))})")
 
 
 def _advance_step_seed_p8_archive(next_phase, project) -> None:

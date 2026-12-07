@@ -7117,3 +7117,11 @@
 - test: tests/test_no_workflow_writes_under_the_hosts_tmp.py::test_no_workflow_names_an_absolute_tmp_path
   bug: "workflow verdicts were read from /tmp/gate1_<FR>.log, /tmp/envcheck_phase<N>.log and /tmp/load_<name>, keyed only by FR/phase/name — two projects on one host could read each other's"
   fixed_in: "every framework log and relay path names WRITE_SCOPE_TMP (REPO/.sessi-work/tmp), created by TMP_MK"
+
+- test: tests/test_a_phase_transition_keeps_its_own_running_log.py::test_the_running_advance_log_survives_the_transition
+  bug: "advance-phase deleted all of .sessi-work, so P3's backgrounded advance log (.sessi-work/tmp/advance_r<N>.log, Round 119 站6) was unlinked under its writer and everything after the transition was lost"
+  fixed_in: "in-place cleanup keeping ADVANCE_KEPT_SUBDIRS (sentinels, tmp) with their inodes"
+
+- test: tests/test_a_phase_transition_keeps_its_own_running_log.py::test_stale_results_go_and_sentinels_and_tmp_stay
+  bug: "the cleanup must still remove the stale result JSONs CV-13 exists for while keeping sentinels/ and tmp/"
+  fixed_in: "only children outside ADVANCE_KEPT_SUBDIRS are deleted"

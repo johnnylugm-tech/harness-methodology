@@ -11817,8 +11817,17 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 
 - **缺陷(harness)**:生成器 33 處(run-all.js 54 處)把 log 與中繼檔寫到 `/tmp/`,其中幾處是**判定**的來源:P3 GATE1 從 `/tmp/gate1_<FR>.log` 的 `RC=` 行讀 run-fr-step 的 exit code,env-check 讀 `/tmp/envcheck_phase<N>.log`,`loadFileViaPython` 經 `/tmp/load_<name>` 中繼。檔名只以 FR/phase/檔名區分,同一台主機上兩個專案同時跑會讀到彼此的判定。生成器自己的 WRITE_SCOPE 規約(`WRITE_SCOPE_TMP = REPO/.sessi-work/tmp`)早已規定 agent 產物放那裡 —— 框架自己違反自己的規約。
 - **正解**:33 處全改用 `WRITE_SCOPE_TMP`;寫入前以新常數 `TMP_MK`(`mkdir -p <dir> && `)建立目錄(17 處:nohup 啟動、sbr heredoc、loader 的 `rm -f`);`standalone-mutmut` 補 `WRITE_SCOPE_BLOCK`(唯一缺的);WRITE_SCOPE 註解「gets cleaned automatically」不實,改為「隨 advance-phase 清掉 .sessi-work 而消失」。`WRITE_SCOPE_TMP` 宣告早於首次使用(無 TDZ)。
-- **第一版定位被量測修正**:第一版說此站能保住 P7 的現場 log;`.sessi-work` 在每次換 phase 時被清掉(`ADVANCE_CLEARED_DIRS`),log 只活到下一次 advance,救不回已結束 phase 的證據。本站的價值是專案隔離。
+- **第一版定位被量測修正**:第一版說此站能保住 P7 的現場 log;`.sessi-work` 在每次換 phase 時被清掉(`ADVANCE_CLEARED_DIRS`),log 只活到下一次 advance,救不回已結束 phase 的證據。本站的價值是專案隔離。(站7 更正:本站把 P3 背景 advance 的 log 也搬進 `.sessi-work/tmp`,advance-phase 在寫它的同時把它刪掉 —— 回歸;站7 讓 `tmp/` 跨 advance 保留。)
 - **ratchet**:`RUNALL_MAX_BYTES` 460052 → 461691(實測 461591 + 100;mkdir 壓縮進 `TMP_MK` 一次:+2094 → +1571,加上註解修正 +68)。`test_workflowgen.py::TestRelayReceipt` 斷言改為 `TMP_MK + 'rm -f …'`,意義不變。
+
+### 站7 — advance-phase 刪掉自己正在寫的 log(站6 引入的回歸)
+
+- **缺陷(harness,本輪站6 引入,e17e5367 已 push)**:站6 把 P3 背景執行的 advance log 從 `/tmp` 搬到 `.sessi-work/tmp/advance_r<N>.log`;advance-phase 的 FSM transition(`_advance_step_run_fsm_transition`)把整個 `.sessi-work` 刪掉,只備份還原 `sentinels/` —— log 在被寫的同時被 unlink,agent 事後 `cat` 找不到。外部 review 指出,以真實函式與 P3 實際的背景重導向重現:函式 rc=0、log 消失、只剩 `sentinels/`。advance 是否成功由 `state.json.current_phase` 判定,所以成功的 advance 不會被判失敗;遺失的是 transition 之後的輸出 —— handover commit 失敗(exit 6)的 `[BLOCKED]`(重試協定要靠它接續)、doctor 輸出、prompt 承諾的「與同步執行相同的完整輸出」。只有 P3 的 advance 背景執行。
+- **根因**:不是 log 路徑,而是 advance-phase 刪掉 workflow 指定給框架進行中 I/O 的暫存目錄(`WRITE_SCOPE_TMP`),包括自己的呼叫者正在寫的檔案。
+- **正解**:`core/evidence_retention.ADVANCE_KEPT_SUBDIRS = {"sentinels", "tmp"}`(與 `ADVANCE_CLEARED_DIRS` 並列);清理改為就地逐項刪除不在保留集合的子項 —— 保留的子目錄保有原 inode,開著寫的檔案不會被 unlink;不再需要 mkdtemp 備份與其 try/finally。`tmp/` 內框架的寫入都先截斷(`>`、`cat >`、loader 的 `rm -f`),sbr 檔名帶 phase 與 round,沒有東西會被讀到舊內容。WRITE_SCOPE 註解改為「跨 advance 保留」;run-all.js 大小不變。
+- **未採用 review 的候選**:A(備份還原)—— 還原的是清理前的拷貝,寫入者仍握著被 unlink 的 inode;B(log 搬到系統 `/tmp` 或 `.methodology/`)—— 違反站6 守衛或污染追蹤樹;C(就地清理、跳過 `tmp/advance_*.log`)—— 機制相同,但把 Python 清理綁到 JS 的一個檔名,下一個換名字的背景 log 會再犯。
+- **驗證**:新測試 2 支(執行中的 advance log 在 transition 後仍有前後兩行;過期結果被清、sentinels 與 tmp 保留)base 2 紅、mod 2 綠;反證:只保留 sentinels → 2 紅;就地刪除換回含 tmp 的備份還原 → 執行中 log 那支紅(證明只有就地刪除保得住開著的檔);兩邊全套件 mod 獨有失敗僅 split golden(已重生)。review 提到的 `test_backup_tempdir_cleaned_when_rmtree_sessi_work_raises` 與 `substrate_probe_ok.json` 測試維持綠。
+- **連帶**:§不做「讓 step log 跨 advance 保留」改為 MET。agent 的除錯產物 `tmp/<random_id>/` 也跨 phase 留存(WRITE_SCOPE 已要求自行清理);R72 站6「判定不得引用被清掉的目錄」仍列 `.sessi-work`,維持保守。
 
 ### §不做(附 re-open 條件)
 

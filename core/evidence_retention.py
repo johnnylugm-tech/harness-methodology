@@ -55,6 +55,7 @@ from pathlib import Path
 
 __all__ = [
     "ADVANCE_CLEARED_DIRS",
+    "ADVANCE_KEPT_SUBDIRS",
     "cited_evidence_dir",
     "evidence_in_cleared_dirs",
 ]
@@ -66,6 +67,14 @@ __all__ = [
 ADVANCE_CLEARED_DIRS: tuple[str, ...] = (
     ".sessi-work",
 )
+
+# What survives inside them. `sentinels/` is the gate-completion evidence the
+# next phase reads (Bug #H). `tmp/` is the workflows' WRITE_SCOPE_TMP: the
+# framework's own logs and relays, one of them the log advance-phase itself is
+# writing (P3 launches it in the background into tmp/advance_r<N>.log), so
+# deleting it unlinked the output the agent then `cat`s (Round 119 站7). Every
+# framework write there truncates first, so nothing in it is read stale.
+ADVANCE_KEPT_SUBDIRS: frozenset[str] = frozenset({"sentinels", "tmp"})
 
 
 def cited_evidence_dir(project: "str | Path") -> Path:
