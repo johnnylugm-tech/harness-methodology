@@ -104,3 +104,27 @@ def test_a_blocked_gate_writes_the_json_beside_last_block_md(tmp_path):
     assert (tmp_path / ".methodology" / "last_block.md").is_file()
     doc = json.loads((tmp_path / ".methodology" / "last_block.json").read_text())
     assert doc["gate"] == 3 and any("adversarial_review" in r["headline"] for r in doc["reasons"])
+
+
+# Round 118 站9 (review #3): the ledger has one reader. A ledger it cannot use
+# leaves the checks open (no measurement is not a pass) and the item says why.
+def _ledger_items(tmp_path: Path, raw: bytes) -> list[str]:
+    meth = tmp_path / ".methodology"
+    meth.mkdir()
+    (meth / "gate_verify.jsonl").write_bytes(raw)
+    return [ln for ln in _open(_write(tmp_path)) if "D4" in ln or "CRG" in ln]
+
+
+def test_a_corrupt_ledger_is_named_not_called_unmeasured(tmp_path):
+    good = json.dumps({"gate": 3, "checks": {"spec_coverage_rc": 0, "crg_rc": 0}})
+    opened = _ledger_items(tmp_path, (good + "\n{not json\n").encode())
+    assert len(opened) == 2 and all("gate_verify.jsonl line 2 is not valid JSON" in ln for ln in opened), opened
+
+
+def test_an_unreadable_ledger_is_named_and_refused(tmp_path):
+    from core.quality_gate.gate_verify import has_matching_pass
+
+    opened = _ledger_items(tmp_path, b"\xff\xfe{not utf-8")
+    assert len(opened) == 2 and all("gate_verify.jsonl is unreadable" in ln for ln in opened), opened
+    ok, why = has_matching_pass(tmp_path, 3)
+    assert ok is False and "gate_verify.jsonl is unreadable" in why

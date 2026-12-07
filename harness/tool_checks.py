@@ -67,17 +67,9 @@ def _probe(check_cmd: str, cwd: str | None, env: dict[str, str] | None):
     )
 
 
-def _why_spec_failed(spec, cwd: str | None, env: dict[str, str] | None) -> str:
-    """Why run_spec_check said False: "not found" only when it is absent.
-
-    Absent means an isolated environment that is not built, or a shell that
-    could not find the command (exit 127).
-
-    Any other exit is a probe that ran and failed, reported with its exit code
-    and last output line — measured on CI 2026-12-04: scancode 32.4.1 crashed
-    on pluggy 1.7 and was reported "not found", so every advance round went
-    after an install that had already succeeded.
-    """
+def _spec_env(spec, env: dict[str, str] | None):
+    """(present, env) for probing *spec*: an isolated tool whose environment
+    is not built is absent, whatever PATH holds."""
     from harness.toolchains.bootstrap import env_for_spec, isolated_package_for_tool
 
     package = isolated_package_for_tool(spec.tool_id)
@@ -85,8 +77,27 @@ def _why_spec_failed(spec, cwd: str | None, env: dict[str, str] | None) -> str:
         from core.utils.isolated_tools import executable
 
         if executable(package) is None:
-            return "not found"
-    result = _probe(spec.check_cmd, cwd, env_for_spec(spec, env))
+            return False, None
+    return True, env_for_spec(spec, env)
+
+
+def _spec_check_failure(spec, cwd: str | None, env: dict[str, str] | None) -> str:
+    """Why *spec*'s check fails, from one probe; "" when it passes.
+
+    "not found" only when it is absent: an isolated environment that is not
+    built, or a shell that could not find the command (exit 127). Any other
+    exit is a probe that ran and failed, reported with its exit code and last
+    output line — measured on CI 2026-12-04: scancode 32.4.1 crashed on pluggy
+    1.7 and was reported "not found", so every advance round went after an
+    install that had already succeeded. The reason is the probe that decided:
+    a second run can answer differently, and doubles a failing probe's cost.
+    """
+    present, spec_env = _spec_env(spec, env)
+    if not present:
+        return "not found"
+    result = _probe(spec.check_cmd, cwd, spec_env)
+    if result.returncode == 0:
+        return ""
     if result.returncode == 127:
         return "not found"
     tail = ((result.stdout or "") + (result.stderr or "")).strip().splitlines()[-1:]
@@ -100,18 +111,11 @@ def run_spec_check(spec, cwd: str | None = None, env: dict[str, str] | None = No
     An isolated tool whose environment is not built is absent, whatever PATH
     holds: `semgrep --version` answered by another semgrep on PATH (the
     project venv's, a pipx copy) is exactly the copy the gate will not use.
-    Every probe of a registry tool goes through here so env-check, repair and
-    the run cannot disagree.
+    Every probe of a registry tool resolves through `_spec_env` so env-check,
+    repair and the run cannot disagree.
     """
-    from harness.toolchains.bootstrap import env_for_spec, isolated_package_for_tool
-
-    package = isolated_package_for_tool(spec.tool_id)
-    if package is not None:
-        from core.utils.isolated_tools import executable
-
-        if executable(package) is None:
-            return False
-    return run_tool_check(spec.check_cmd, cwd=cwd, env=env_for_spec(spec, env))
+    present, spec_env = _spec_env(spec, env)
+    return present and run_tool_check(spec.check_cmd, cwd=cwd, env=spec_env)
 
 
 def check_tool_for_dim(
@@ -149,11 +153,10 @@ def check_tool_for_dim(
     spec = get_tool_spec(resolved) if resolved else None
     if spec is not None:
         try:
-            ok = run_spec_check(spec, cwd=project_root, env=check_env)
-            if ok:
+            why = _spec_check_failure(spec, project_root, check_env)
+            if not why:
                 return True, ""
-            return False, (f"{dim_name}: {spec.human_name} ({resolved}) "
-                           + _why_spec_failed(spec, project_root, check_env))
+            return False, f"{dim_name}: {spec.human_name} ({resolved}) {why}"
         except Exception:
             return False, f"{dim_name}: {spec.human_name} ({resolved}) check failed"
 

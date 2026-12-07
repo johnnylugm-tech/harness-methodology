@@ -66,3 +66,63 @@ def test_env_repair_restores_too(tmp_path):
     outcome = env_repair.repair_missing_tools(tmp_path, ["scancode"], run=run, reprobe=lambda ids, _r: list(ids))
     assert any(c[2:4] == ["pip", "install"] and c[4:] == ["scancode-toolkit==32.4.1"] for c in calls)
     assert any("restored scancode-toolkit==32.4.1" in f for f in outcome.pip_failures), outcome.pip_failures
+
+
+# Round 118 站9 (review #4b on bdfcc4e8). pip rolls a failed uninstall back, so
+# installing the pin then is the in-place upgrade the uninstall exists to avoid;
+# and the restored version is the probe's own line, not stdout's first words.
+def _blocking_runner(*, probe_out="scancode-toolkit 32.4.1 installed, pin is 33.0.0\n",
+                     uninstall_rc=0, install_rc=1, stale=("scancode-toolkit",)):
+    calls: list[list[str]] = []
+
+    def run(argv, **_k):
+        calls.append(list(argv))
+        if "-c" in argv:
+            name = argv[-1].partition("==")[0]
+            if name in stale:
+                return subprocess.CompletedProcess(argv, 3, probe_out.replace("scancode-toolkit", name), "")
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        if argv[2:4] == ["pip", "uninstall"]:
+            rc = uninstall_rc if argv[-1] == stale[-1] else 0
+            return subprocess.CompletedProcess(argv, rc, "", "ERROR: Cannot uninstall" if rc else "")
+        if argv[2:4] == ["pip", "install"] and any("==33.0.0" in a for a in argv):
+            return subprocess.CompletedProcess(argv, install_rc, "", "ERROR: network unreachable")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    return run, calls
+
+
+def _installs(calls):
+    return [c[4:] for c in calls if c[2:4] == ["pip", "install"]]
+
+
+def test_the_restored_version_is_read_from_the_probes_own_line():
+    run, calls = _blocking_runner(
+        probe_out="WARNING: startup noise\nscancode-toolkit 32.4.1 installed, pin is 33.0.0\n")
+    proc = bootstrap_env.install_replacing_stale_pins("py", ("scancode-toolkit==33.0.0",), run=run)
+    assert _installs(calls)[-1] == ["scancode-toolkit==32.4.1"]
+    assert "restored scancode-toolkit==32.4.1" in proc.stderr
+
+
+def test_a_pin_that_could_not_be_uninstalled_is_not_upgraded_in_place():
+    run, calls = _blocking_runner(uninstall_rc=1, install_rc=0)
+    proc = bootstrap_env.install_replacing_stale_pins("py", ("scancode-toolkit==33.0.0", "mutmut==3.3.1"), run=run)
+    assert proc.returncode != 0
+    assert _installs(calls) == [["mutmut==3.3.1"]], calls
+    assert "could not uninstall scancode-toolkit" in proc.stderr and "Cannot uninstall" in proc.stderr
+    assert "restored" not in proc.stderr
+
+
+def test_a_lone_pin_that_could_not_be_uninstalled_runs_no_install():
+    run, calls = _blocking_runner(uninstall_rc=1, install_rc=0)
+    proc = bootstrap_env.install_replacing_stale_pins("py", ("scancode-toolkit==33.0.0",), run=run)
+    assert proc.returncode != 0 and _installs(calls) == []
+
+
+def test_the_other_stale_pins_are_still_replaced():
+    run, calls = _blocking_runner(uninstall_rc=1, install_rc=0, stale=("import-linter", "scancode-toolkit"))
+    proc = bootstrap_env.install_replacing_stale_pins(
+        "py", ("import-linter==33.0.0", "scancode-toolkit==33.0.0"), run=run)
+    assert proc.returncode != 0
+    assert [c[-1] for c in calls if c[2:4] == ["pip", "uninstall"]] == ["import-linter", "scancode-toolkit"]
+    assert _installs(calls) == [["import-linter==33.0.0"]]

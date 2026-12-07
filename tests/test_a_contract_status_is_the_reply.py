@@ -42,3 +42,18 @@ def test_a_quoted_project_body_spelled_like_a_status_does_not_win():
 def test_a_status_that_is_not_a_string_is_skipped_not_raised():
     reply = '{"status": {"code": 1}}\n{"status": "DONE", "commit": "abc1234", "summary": "s"}'
     assert _extract_inner_result_json(reply)["commit"] == "abc1234"
+
+
+# Round 118 站9 (review #1 on bdfcc4e8): a bare `DONE` has no fields to tell it
+# from one the agent quotes, so it is the reply only with `commit`/`summary`.
+def test_a_bare_done_quoted_after_the_verdict_does_not_replace_it():
+    reply = ('{"status": "DONE", "commit": "abc1234", "summary": "FR-03 green"}\n'
+             'The format asked for {"status": "DONE"}.')
+    assert _extract_inner_result_json(reply)["commit"] == "abc1234"
+    assert _validate_inner_json({"result": reply}, "TDD-GREEN") is None
+
+
+def test_a_bare_done_alone_is_still_an_empty_commit():
+    """Counterexample: with nothing else to read, a bare DONE is still the reply."""
+    out = _validate_inner_json({"result": 'ok {"status": "DONE"}'}, "TDD-GREEN")
+    assert out is not None and "returned empty commit" in out["output"]

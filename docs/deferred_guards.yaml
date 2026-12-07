@@ -2724,3 +2724,27 @@ entries:
     guard: "manual"
     evidence: >-
       2026-12-07: 條件是「出現 Agent A 回覆被其引用的 JSON 取代的實例」。未搜尋 sessions_spawn.log。
+  - round: 118
+    item: "`bootstrap_env` 的 `-r requirements.txt` 不經 pin 檢查(站9 review #4a)"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-07: 條件是「出現 requirements.txt 中的套件升級後刪掉另一套件檔案的實例」。只量過 scancode-toolkit 32.4.1 -> 33.0.0;未對 requirements.txt 的套件做升級量測。
+  - round: 118
+    item: "`record-bug-hunt --chunks` 不拒絕負數(站9 review #5)"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-07: 條件是「出現手動或 agent 以非正數呼叫的實例」。只確認生成器 `spec_phase4.py:265` 保證 chunks ≥ 1;未搜尋語料中的呼叫紀錄。
+  - round: 118
+    item: "`__dispatchFlushPreamble` 每次最多 40 筆(站9 review #6)"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-07: 條件是「出現 run 結束時遺留記錄超過 40 筆而失去觀測的實例」。未搜尋語料中 run 結束時的遺留筆數。
+  - round: 118
+    item: "`write-deferred-fixes` 比對 phase、atomic write(站9 review #3 附帶)"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-07: 條件是「出現同一 exit gate 在兩個 phase 執行,或 deferred_fixes.md 寫一半的實例」。只讀了 run-all.js 的 3 處 write-deferred-fixes 呼叫(Gate 2/3/4 各一)。

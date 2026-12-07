@@ -193,31 +193,44 @@ def install_replacing_stale_pins(python, packages, *, run=subprocess.run):
     Uninstalling first also means a failed install (offline, a resolver
     conflict) would leave the tool gone where an in-place upgrade left the old
     version. So the versions taken out are put back when the install fails,
-    and the outcome is appended to the returned process's stderr.
+    and the outcome is appended to the returned process's stderr. A pin whose
+    uninstall fails is left at its old version and reported, not installed over
+    it; the step's other packages still install.
     """
     removed: list[str] = []
+    notes: list[str] = []
+    rest = list(packages)
     for spec in packages:
         if "==" not in spec:
             continue
         proc = run([str(python), "-c", _PIN_PROBE, spec], capture_output=True, text=True)
         if getattr(proc, "returncode", 1) == _PIN_MISMATCH:
             name = spec.partition("==")[0]
-            run([str(python), "-m", "pip", "uninstall", "-y", name],
-                capture_output=True, text=True)
-            # The probe printed "<name> <installed> installed, pin is <pin>".
-            have = (getattr(proc, "stdout", "") or "").split()[1:2]
+            un = run([str(python), "-m", "pip", "uninstall", "-y", name],
+                     capture_output=True, text=True)
+            if getattr(un, "returncode", 1) != 0:
+                # pip rolls a failed uninstall back, so the old version is still
+                # there; installing over it is the in-place upgrade this order avoids.
+                rest.remove(spec)
+                why = ((getattr(un, "stderr", "") or "").strip().splitlines() or [""])[-1]
+                notes.append(f"could not uninstall {name}, so {spec} was not installed over it: {why}")
+                continue
+            # The probe's last line is "<name> <installed> installed, pin is <pin>".
+            have = ((getattr(proc, "stdout", "") or "").strip().splitlines() or [""])[-1].split()[1:2]
             if have:
                 removed.append(f"{name}=={have[0]}")
-    argv = [str(python), "-m", "pip", "install", *packages]
-    proc = run(argv, capture_output=True, text=True)
+    argv = [str(python), "-m", "pip", "install", *rest]
+    proc = run(argv, capture_output=True, text=True) if rest else subprocess.CompletedProcess(argv, 0, "", "")
     rc = getattr(proc, "returncode", 1)
-    if rc == 0 or not removed:
+    if rc != 0 and removed:
+        back = run([str(python), "-m", "pip", "install", *removed], capture_output=True, text=True)
+        done = "restored" if getattr(back, "returncode", 1) == 0 else "COULD NOT restore"
+        notes.append(f"install failed; {done} {', '.join(removed)}")
+    if not notes:
         return proc
-    back = run([str(python), "-m", "pip", "install", *removed], capture_output=True, text=True)
-    done = "restored" if getattr(back, "returncode", 1) == 0 else "COULD NOT restore"
     return subprocess.CompletedProcess(
-        argv, rc, getattr(proc, "stdout", ""),
-        f"{getattr(proc, 'stderr', '') or ''}\n[bootstrap-env] install failed; {done} {', '.join(removed)}")
+        argv, rc or 1, getattr(proc, "stdout", ""),
+        (getattr(proc, "stderr", "") or "") + "".join(f"\n[bootstrap-env] {n}" for n in notes))
 
 
 def bootstrap(

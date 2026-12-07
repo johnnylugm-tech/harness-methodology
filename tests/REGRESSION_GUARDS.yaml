@@ -7057,3 +7057,19 @@
 - test: tests/test_an_exit_gates_block_record_outlives_a_per_fr_block.py::test_a_per_fr_block_does_not_replace_the_exit_gates_record
   bug: "a per-FR Gate 1 block overwrote last_block.json, so deferred_fixes.md listed only gateN-unrecorded; the reader did not check phase"
   fixed_in: "write_block_json records exit gates only; write-deferred-fixes matches phase; last_block.json registered as harness-volatile and gitignored"
+
+- test: tests/test_a_contract_status_is_the_reply.py::test_a_bare_done_quoted_after_the_verdict_does_not_replace_it
+  bug: "a bare {\"status\": \"DONE\"} quoted after the real verdict became the reply, so a real commit was judged 'returned empty commit' (regression from bdfcc4e8 F4)"
+  fixed_in: "a DONE joins the contract replies only with commit/summary"
+
+- test: tests/test_a_failed_pin_install_restores_the_old_version.py::test_a_pin_that_could_not_be_uninstalled_is_not_upgraded_in_place
+  bug: "install_replacing_stale_pins ignored the uninstall's rc: the pin was installed over the old version anyway and a never-removed version was 'restored'; the version was parsed from stdout's first words"
+  fixed_in: "a pin whose uninstall fails is left out and reported, the rest still install; the version is the probe's last line"
+
+- test: tests/test_a_failed_probe_is_not_not_found.py::test_a_failed_probe_runs_once_and_its_reason_is_that_run
+  bug: "check_tool_for_dim probed a failing tool twice, and its reason could describe the second run (False, 'exited 0')"
+  fixed_in: "_spec_check_failure: one probe gives both the verdict and the reason; _spec_env is the one resolution"
+
+- test: tests/test_deferred_fixes_recorder.py::test_an_unreadable_ledger_is_named_and_refused
+  bug: "write-deferred-fixes parsed gate_verify.jsonl itself and called a corrupt ledger 'not measured'; read_verdicts raised on an unreadable ledger, crashing advance-phase's has_matching_pass"
+  fixed_in: "write-deferred-fixes reads read_verdicts and names its error; read_verdicts returns OSError/UnicodeDecodeError as an error"

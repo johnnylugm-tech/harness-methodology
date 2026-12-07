@@ -11737,6 +11737,22 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **RUNALL_MAX_BYTES**:455287 → 460052;實測 459952,壓縮一次(+5416 → +4765,並撤回一個 guard)。`core/agent_spawner.py` 1326 → 1339、`harness/git_strategy.py` 1335 → 1336。
 - **誠實邊界**:F2 舊報告(無 `pair` 欄)第一次重組不沿用,等同現狀。F5 回滾需取得舊版(pip cache 或網路),離線無 cache 時回報 COULD NOT restore,工具仍缺 —— 非原子,但不再靜默。F6 只涵蓋本次審查範圍。hunt 列契約只在 `record-bug-hunt` 檢查。
 
+### 站9 — 外部 review 6 項重驗,修 #1 #4b #2 #3(2026-12-07)
+
+老闆令:重驗一份對已 push 的 bdfcc4e8 的 6 項 review,列出真實且必修者;隨後令修 #1 #4b #2 #3。第一版方案被退回(「再次驗證方案是否是正解並且沒有引入其他副作用」),以真實資料與真實工具重驗,量出第一版的兩個副作用並更正。歸屬:全部 harness 缺陷;未動 workflow JS。
+
+- **缺陷與正解**:
+  1. #1(我在站8 F4 引入的回歸)`_extract_inner_result_json` 讓不帶欄位的 `{"status": "DONE"}` 進入 `last_contract`;引用在真回覆之後即勝出,真 commit 被判「returned empty commit」。同輸入在 9cef3101 為 None。正解:`DONE` 須帶 `commit`/`summary` 才算回覆;no-op / blocked 不需要(F4 成立)。
+  2. #4b(站8 F5)`install_replacing_stale_pins` 不看 uninstall 的 rc,且從 stdout 開頭取版號。正解:uninstall 失敗的 pin 移出安裝清單並記錄(pip 會回滾失敗的 uninstall,此時安裝它就是本函式要避免的就地升級),同步驟其餘套件照裝,rc ≠ 0;版號取 probe 的最後一行。第一版「uninstall 失敗即整步返回」被量測推翻:真 pip 上同步驟無關的套件也不裝。
+  3. #2(53386fdc)`check_tool_for_dim` 失敗時為了說明再跑一次 probe;說明可能來自另一次執行,失敗 probe 成本加倍。正解:`_spec_check_failure` 一次 probe 同時給判定與理由;`_spec_env` 是 isolated/`env_for_spec` 的唯一解析,`run_spec_check` 仍經 `run_tool_check`(6 支測試以它為 seam,review 的「0 支 mock」漏了這點)。
+  4. #3 `write-deferred-fixes` 自己解析 `gate_verify.jsonl`,與 `read_verdicts` 成為兩個讀者;壞行被說成「not measured」。正解:改讀 `read_verdicts`,未量測項附上帳本錯誤,仍為 open。第一版的副作用:`read_verdicts` 對 OSError / UnicodeDecodeError 會拋出(`has_matching_pass` 早已因此崩潰),改讀後 write-deferred-fixes 也會崩。正解:`read_verdicts` 捕捉兩者並回傳「gate_verify.jsonl is unreadable: …」,三個讀者(write-deferred-fixes、advance-phase、doctor)皆以理由 fail-closed。
+- **未採納的 review 項**:#4a(`-r requirements.txt` 不經 pin 檢查:跨 distribution 搬檔只在 gate-extras 的 scancode 量到)、#5(`--chunks -1`:生成器 `spec_phase4.py:265` 保證 ≥ 1,0 已轉為 1,workflow 不可達)、#6(每次 flush 40 筆:`docs/OBSERVABILITY.md` 明載的設計;review 引的 `artifact_limits.py:28` 是 run-all.js 位元組上限,與此無關)、#3 附帶的 phase 過濾(Gate 2/3/4 各只在一個 phase)與 atomic write(範圍外)。
+- **重現**:新測試 10 支,bdfcc4e8 上 8 紅、反例 2 綠;修後全綠。
+- **副作用查證(真實資料 / 真實工具)**:#1 語料 3,771 份真 sub-agent 回覆(2,162 份 session transcript + 各 sessions_spawn.log 的 error_output)× step None / TDD-GREEN / GATE1,經 9cef3101 / bdfcc4e8 / 新版萃取,0 處判定不同。#4b 真 pip 24.0 離線、手製 wheel:stdout 前有雜訊時舊碼使套件消失(「COULD NOT restore r121pin==startup」)、新碼還原;site-packages 唯讀時舊碼假稱 restored、新碼不安裝且舊版完好;`chflags uchg` 擋住一個 pin 時舊碼連無關套件都沒裝、新碼照裝。#2 本機 45 個維度與 35 個 spec 新舊一致;精簡 PATH 下 31 個失敗維度一致;真失敗 stub 舊碼 2 次 probe、新碼 1 次;時好時壞 stub 舊碼判 False 卻寫「exited 0」。#3 語料 21 份帳本 × Gate 2/3/4 共 63 組輸出新舊一致;無程式或 workflow 解析這些訊息字串。
+- **守衛**:`tests/test_a_contract_status_is_the_reply.py`(+2)、`tests/test_a_failed_pin_install_restores_the_old_version.py`(+4)、`tests/test_a_failed_probe_is_not_not_found.py`(+1)、`tests/test_deferred_fixes_recorder.py`(+2)。反證:逐檔還原 agent_spawner 1 紅、bootstrap_env 4 紅(只還原 rc 檢查 3 紅、只還原末行解析 1 紅)、tool_checks 1 紅、gates 2 紅、gate_verify 1 紅,皆以 sha256 還原。
+- **ratchet**:`core/agent_spawner.py` 1339 → 1341。
+- **誠實邊界**:#1 真 DONE 之後被引用的 `{"status": "INFRA_BLOCKED"}` 仍勝出(F4 的優先序,blocked 回覆沒有欄位可分辨)。#4b 被擋住的 pin 停在舊版並回報,工具可能仍不可用,由 env-check 指出。#3 `checks` 不是 dict 時仍會拋出(既有,未動)。
+
 ### §不做(附 re-open 條件)
 
 | 項目 | 理由 | re-open |
@@ -11756,3 +11772,7 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 | `install_replacing_stale_pins` 的回滾非原子(站8 F5) | 回滾依賴 pip cache 或網路;離線無 cache 時回報 COULD NOT restore | 出現 COULD NOT restore 的實例 |
 | hunt 列契約只在 `record-bug-hunt` 檢查(站8 F1) | 唯一的 hunt 寫入路徑是 workflow 經由它記錄 | 出現不經 `record-bug-hunt` 寫入的 hunt 報告 |
 | `cli/fr_cmds.py::_extract_agent_output_json` 取第一個符合者(站8 F4 同形) | Agent A 文件輸出,契約不同(需 files/confidence/citations/summary) | 出現 Agent A 回覆被其引用的 JSON 取代的實例 |
+| `bootstrap_env` 的 `-r requirements.txt` 不經 pin 檢查(站9 review #4a) | 跨 distribution 搬檔只在 gate-extras 的 scancode-toolkit 量到 | 出現 requirements.txt 中的套件升級後刪掉另一套件檔案的實例 |
+| `record-bug-hunt --chunks` 不拒絕負數(站9 review #5) | 生成器保證 chunks ≥ 1,0 已轉為 1;workflow 不可達 | 出現手動或 agent 以非正數呼叫的實例 |
+| `__dispatchFlushPreamble` 每次最多 40 筆(站9 review #6) | `docs/OBSERVABILITY.md` 明載的設計,控制 prompt 體積 | 出現 run 結束時遺留記錄超過 40 筆而失去觀測的實例 |
+| `write-deferred-fixes` 比對 phase、atomic write(站9 review #3 附帶) | Gate 2/3/4 各只在一個 phase 執行;atomic write 不在本問題範圍 | 出現同一 exit gate 在兩個 phase 執行,或 deferred_fixes.md 寫一半的實例 |

@@ -115,10 +115,12 @@ def read_verdicts(project: Path) -> "tuple[list[dict], str]":
     path = _ledger_path(Path(project))
     if not path.is_file():
         return [], "no gate_verify.jsonl"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [], f"{LEDGER_NAME} is unreadable: {exc}"
     rows: list[dict] = []
-    for lineno, line in enumerate(
-        path.read_text(encoding="utf-8").splitlines(), 1
-    ):
+    for lineno, line in enumerate(text.splitlines(), 1):
         if not line.strip():
             continue
         try:

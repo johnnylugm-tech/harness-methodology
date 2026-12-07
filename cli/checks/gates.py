@@ -360,13 +360,13 @@ def cmd_write_deferred_fixes(args: argparse.Namespace) -> int:
             block = doc
     except (OSError, json.JSONDecodeError):
         pass
-    checks: dict = {}
-    try:
-        rows = [json.loads(ln) for ln in (meth / "gate_verify.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
-        mine = [r for r in rows if isinstance(r, dict) and r.get("gate") == gate]
-        checks = (mine[-1].get("checks") or {}) if mine else {}
-    except (OSError, json.JSONDecodeError):
-        pass
+    from core.quality_gate.gate_verify import read_verdicts
+
+    # The ledger's one reader: a corrupt line makes the whole ledger unusable,
+    # as it does for advance-phase, and the open item says so.
+    rows, ledger_err = read_verdicts(project)
+    mine = [r for r in rows if r.get("gate") == gate]
+    checks: dict = (mine[-1].get("checks") or {}) if mine else {}
 
     opened: list[str] = []
     if block and block.get("reasons"):
@@ -383,7 +383,8 @@ def cmd_write_deferred_fixes(args: argparse.Namespace) -> int:
                             ("CRG architecture", "crg_rc", "architecture score >= 80")):
         rc = checks.get(key)
         if rc is None:
-            opened.append(f"- [ ] **{name}** — not measured by verify-gate for Gate {gate} (required: {need})")
+            opened.append(f"- [ ] **{name}** — not measured by verify-gate for Gate {gate} (required: {need})"
+                          + (f"; {ledger_err}" if ledger_err else ""))
         elif rc != 0:
             opened.append(f"- [ ] **{name}** — verify-gate rc={rc} (required: {need})")
         else:

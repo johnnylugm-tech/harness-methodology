@@ -281,7 +281,8 @@ _VERDICT_FIELDS = frozenset({"commit", "summary"})
 #: The statuses the prompts ask the agent to report, spelled as they spell them
 #: (`"DONE"` in every [OUTPUT FORMAT]; the blocked and no-op words their STOP
 #: rules name). A body the agent quotes from the project — `{"status": "ok"}`,
-#: a task's `{"status": "done"}` — is not one of them.
+#: a task's `{"status": "done"}` — is not one of them. A `DONE` is the reply only
+#: with its `commit`/`summary`: a bare `{"status": "DONE"}` quoted after it is not.
 _CONTRACT_STATUSES = frozenset({"DONE"}) | _INNER_NOOP_SIGNATURES | _INNER_BLOCKED_SIGNATURES
 
 
@@ -328,7 +329,8 @@ def _extract_inner_result_json(text: str) -> dict:
             # example from the prompt, or a prior round's result).
             if _VERDICT_FIELDS & obj.keys():
                 last_verdict = obj
-            if isinstance(obj["status"], str) and obj["status"] in _CONTRACT_STATUSES:
+            if (isinstance(obj["status"], str) and obj["status"] in _CONTRACT_STATUSES
+                    and (obj["status"] != "DONE" or _VERDICT_FIELDS & obj.keys())):
                 last_contract = obj
     # The last dict whose status is one the prompts ask for is the reply; then
     # one that carries the reply contract's fields; then any `status` dict.
