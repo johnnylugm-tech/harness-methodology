@@ -848,7 +848,7 @@ class TestGate1LiveCoverageCheck:
         """DELTA phase with code unchanged → auto-skip, return 0, pytest not called."""
         self._make_manifest(tmp_path, ["FR-01", "FR-02"])
         with mock.patch.object(
-            gate1_evidence, "fr_code_changed_since_last_gate1", return_value=False
+            gate1_evidence, "gate1_verdict_carries", return_value="abc1234"
         ):
             with mock.patch.object(
                 gate1_evidence, "validate_fr_coverage_immediate"
@@ -916,7 +916,7 @@ class TestGate1LiveCoverageCheck:
         from unittest.mock import patch
         self._make_manifest(tmp_path, ["FR-01", "FR-02", "FR-03"])
         # No gate_timestamps for phase 7 at all → without auto-skip this would return 14.
-        with patch("core.quality_gate.gate1_evidence.fr_code_changed_since_last_gate1", return_value=False):
+        with patch("core.quality_gate.gate1_evidence.gate1_verdict_carries", return_value="abc1234"):
             assert self._run_check(tmp_path, 7) == 0
 
     def test_delta_loop_no_skip_when_changed(self, tmp_path):
@@ -924,8 +924,8 @@ class TestGate1LiveCoverageCheck:
         from unittest.mock import patch
         self._make_manifest(tmp_path, ["FR-01", "FR-02"])
         # One FR changed → not all unchanged → falls through to timestamp check → missing → 14.
-        with patch("core.quality_gate.gate1_evidence.fr_code_changed_since_last_gate1",
-                   side_effect=lambda fr, project: fr == "FR-02"):
+        with patch("core.quality_gate.gate1_evidence.gate1_verdict_carries",
+                   side_effect=lambda fr, project: None if fr == "FR-02" else "abc1234"):
             assert self._run_check(tmp_path, 7) == 14
 
     def test_delta_loop_autoskip_includes_p4(self, tmp_path):
@@ -933,7 +933,7 @@ class TestGate1LiveCoverageCheck:
         must also auto-satisfy P4 coverage when no FR's code changed (range is 4,5,7,8)."""
         from unittest.mock import patch
         self._make_manifest(tmp_path, ["FR-01", "FR-02"])
-        with patch("core.quality_gate.gate1_evidence.fr_code_changed_since_last_gate1", return_value=False):
+        with patch("core.quality_gate.gate1_evidence.gate1_verdict_carries", return_value="abc1234"):
             assert self._run_check(tmp_path, 4) == 0
 
 def _setup_advance_prechecks_env(tmp_path, monkeypatch):
@@ -2119,8 +2119,8 @@ class TestCmdPlanAllPreservesManifest:
 # =============================================================================
 #
 # When advancing from P4/P5/P7/P8, _check_gate1_live_coverage consults
-# _fr_code_changed_since_last_gate1 for every FR. If ALL FRs are unchanged
-# since their last Gate 1 PASS, the live pytest run is skipped (return 0)
+# gate1_evidence.gate1_verdict_carries for every FR (Round 119 站3). If every
+# FR's last Gate 1 PASS still holds, the live pytest run is skipped (return 0)
 # to avoid wasting 8 redundant coverage runs per advance.
 #
 # These tests verify the batch auto-skip is robust: empty FR list, missing
@@ -2144,7 +2144,7 @@ class TestGate1DeltaBatchAutoSkip:
         WITHOUT invoking the live pytest validator."""
         self._manifest(tmp_path, ["FR-01", "FR-02"])
         with mock.patch.object(
-            gate1_evidence, "fr_code_changed_since_last_gate1", return_value=False
+            gate1_evidence, "gate1_verdict_carries", return_value="abc1234"
         ), mock.patch.object(
             gate1_evidence, "validate_fr_coverage_immediate"
         ) as mock_pytest:
@@ -2158,8 +2158,8 @@ class TestGate1DeltaBatchAutoSkip:
         self._manifest(tmp_path, ["FR-01", "FR-02"])
         # FR-01 changed, FR-02 unchanged → not "all unchanged"
         with mock.patch.object(
-            gate1_evidence, "fr_code_changed_since_last_gate1",
-            side_effect=lambda fr, p: fr == "FR-01",
+            gate1_evidence, "gate1_verdict_carries",
+            side_effect=lambda fr, p: None if fr == "FR-01" else "abc1234",
         ), mock.patch.object(
             gate1_evidence, "validate_fr_coverage_immediate", return_value=95.0,
         ) as mock_pytest:
@@ -2184,7 +2184,7 @@ class TestGate1DeltaBatchAutoSkip:
         """If the changed-check raises, default to running pytest (safe)."""
         self._manifest(tmp_path, ["FR-01"])
         with mock.patch.object(
-            gate1_evidence, "fr_code_changed_since_last_gate1",
+            gate1_evidence, "gate1_verdict_carries",
             side_effect=RuntimeError("git error"),
         ), mock.patch.object(
             gate1_evidence, "validate_fr_coverage_immediate", return_value=85.0,

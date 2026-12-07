@@ -65,7 +65,7 @@ def _check_gate1_live_coverage(project: Path, completed_phase: int) -> int:
     if completed_phase in (4, 5, 7, 8):
         try:
             _all_unchanged = all(
-                not gate1_evidence.fr_code_changed_since_last_gate1(fr, project)
+                gate1_evidence.gate1_verdict_carries(fr, project) is not None
                 for fr in fr_ids_manifest
             )
         except Exception as exc:  # pylint: disable=broad-exception-caught

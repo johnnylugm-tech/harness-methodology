@@ -7089,3 +7089,15 @@
 - test: tests/test_another_frs_gate1_result_is_not_recorded.py::test_a_second_fr_step_waits_for_the_first
   bug: "run-fr-step had no project-level mutual exclusion; 'one FR at a time' was prompt text and P7 ran three GATE1-DELTAs at once"
   fixed_in: "cmd_run_fr_step holds .sessi-work/run_fr_step.lock around _run_fr_step"
+
+- test: tests/test_a_gate1_verdict_that_still_holds_carries.py::test_a_verdict_on_an_unmoved_tree_carries
+  bug: "run-fr-step's GATE1-DELTA required a PASS from this phase while advance-phase exempted unchanged FRs, so P5/P7/P8 re-evaluated 30 verdicts on a tree whose source and tests had not changed (taskq-retry)"
+  fixed_in: "gate1_evidence.gate1_verdict_carries — one rule for the done-check and both advance exemptions"
+
+- test: tests/test_a_gate1_verdict_that_still_holds_carries.py::test_a_verdict_another_harness_took_does_not_carry
+  bug: "a carried-forward Gate 1 verdict must not outlive the harness that judged it"
+  fixed_in: "gate1_verdict_carries compares the per-FR result's enforcer_sha with the one enforcing now"
+
+- test: tests/test_a_gate1_verdict_that_still_holds_carries.py::test_resume_does_not_send_an_unchanged_fr_back_to_tdd
+  bug: "resume-fr-phase asked fr_code_changed_since_last_gate1 with phase=, which answers 'changed' when this phase has no PASS, and prescribed TDD-RED for every unchanged FR"
+  fixed_in: "resume-fr-phase asks the cross-phase question"

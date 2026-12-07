@@ -164,7 +164,7 @@ def test_check_gate1_live_coverage_delta_auto_skip(tmp_path):
         encoding="utf-8",
     )
     with mock.patch(
-        "core.quality_gate.gate1_evidence.fr_code_changed_since_last_gate1", return_value=False
+        "core.quality_gate.gate1_evidence.gate1_verdict_carries", return_value="abc1234"
     ):
         with mock.patch("core.quality_gate.gate1_evidence.validate_fr_coverage_immediate") as mock_cov:
             rc = _check_gate1_live_coverage(tmp_path, completed_phase=5)
@@ -390,8 +390,8 @@ def test_phase_seven_judges_each_fr_on_its_own_modules(project_with_fr, capsys):
     from cli.phase_cmds import _check_gate1_live_coverage
 
     with mock.patch(
-        "core.quality_gate.gate1_evidence.fr_code_changed_since_last_gate1",
-        return_value=True,
+        "core.quality_gate.gate1_evidence.gate1_verdict_carries",
+        return_value=None,
     ), mock.patch(
         "core.quality_gate.gate1_evidence.validate_fr_coverage_immediate",
         return_value=90.0,
@@ -419,8 +419,8 @@ def test_phase_seven_still_blocks_on_the_whole_project_floor(project_with_fr, ca
     from cli.phase_cmds import _check_gate1_live_coverage
 
     with mock.patch(
-        "core.quality_gate.gate1_evidence.fr_code_changed_since_last_gate1",
-        return_value=True,
+        "core.quality_gate.gate1_evidence.gate1_verdict_carries",
+        return_value=None,
     ), mock.patch(
         "core.quality_gate.gate1_evidence.validate_fr_coverage_immediate",
         return_value=62.0,

@@ -24,6 +24,7 @@ from core.quality_gate.spec_coverage import _git_test_patterns
 __all__ = [
     "fr_gate1_commit_sha",
     "fr_code_changed_since_last_gate1",
+    "gate1_verdict_carries",
     "validate_fr_coverage_immediate",
     "fr_coverage_from_last_run",
     "fr_coverage_record",
@@ -829,8 +830,6 @@ def exit_gate_still_covers(project: Path, gate: int, phase: int) -> bool:
     """
     import subprocess as _sp
 
-    from core.utils.project_layout import ProjectLayout
-
     since = receipt_timestamp(_finalize_sentinel_path(project, gate, None, phase=phase))
     if since is None:
         return False
@@ -850,12 +849,71 @@ def exit_gate_still_covers(project: Path, gate: int, phase: int) -> bool:
                      if f"Gate{gate} PASS" in line.partition("\0")[2]), None)
     if gate_sha is None:
         return False
+    return _roots_unchanged_since(project, gate_sha)
+
+
+def _roots_unchanged_since(project: Path, sha: str) -> bool:
+    """Neither a commit after *sha* nor the working tree touches the source or
+    test root. Anything unreadable answers False."""
+    import subprocess as _sp
+
+    from core.utils.project_layout import ProjectLayout
+
     layout = ProjectLayout(project)
     roots = [layout.get_relative_str(layout.active_src_dir),
              layout.get_relative_str(layout.active_test_dir)]
-    changed = _git("diff", "--name-only", gate_sha, "HEAD", "--", *roots)
-    dirty = _git("status", "--porcelain", "--", *roots)
-    return changed == "" and dirty == ""
+    out = []
+    for cmd in (["diff", "--name-only", sha, "HEAD", "--", *roots],
+                ["status", "--porcelain", "--", *roots]):
+        try:
+            r = _sp.run(["git", *cmd], capture_output=True, text=True,
+                        cwd=str(project), timeout=30)
+        except (OSError, _sp.SubprocessError):
+            return False
+        if r.returncode != 0:
+            return False
+        out.append(r.stdout)
+    return out == ["", ""]
+
+
+def gate1_verdict_carries(fr_id: str, project: Path) -> "str | None":
+    """The commit of *fr_id*'s latest Gate 1 PASS when that verdict still holds.
+
+    Round 119 站3. It holds when nothing it was taken on has moved: the
+    manifest still marks the FR complete, no commit since and no working-tree
+    edit touches the source or test root (the rule `exit_gate_still_covers`
+    applies to an exit gate), and the harness that judged it is the one
+    enforcing now. One rule for every consumer: run-fr-step's GATE1-DELTA
+    skips on it and advance-phase exempts the FR's missing receipt on it —
+    they used to disagree, so P5/P7/P8 re-ran every FR that advance would have
+    let through (taskq-retry: 30 re-evaluations of an unchanged tree).
+    """
+    import subprocess as _sp
+
+    from core.harness_provenance import enforcer_sha
+    from core.state_io import load_quality_manifest
+
+    qc = (load_quality_manifest(project, lenient=True).get("gate_results", {})
+          .get("gate1", {}).get(fr_id, {}).get("quality_complete"))
+    if qc is not True:
+        return None
+    try:
+        r = _sp.run(["git", "log", "--grep", f"feat({fr_id}): Gate1 PASS", "-F", "-1", "--format=%H"],
+                    capture_output=True, text=True, cwd=str(project), timeout=30)
+    except (OSError, _sp.SubprocessError):
+        return None
+    sha = r.stdout.strip() if r.returncode == 0 else ""
+    if not sha or not _roots_unchanged_since(project, sha):
+        return None
+    try:
+        judged_by = json.loads(per_fr_result_path(project, 1, fr_id)
+                               .read_text(encoding="utf-8")).get("enforcer_sha")
+    except (OSError, ValueError, AttributeError):
+        return None
+    now = enforcer_sha()
+    if not judged_by or now in ("", "unknown") or judged_by != now:
+        return None
+    return sha
 
 
 def fr_gate1_commit_sha(fr_id: str, project: Path, phase: int | None = None) -> str | None:

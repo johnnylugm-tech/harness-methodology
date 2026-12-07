@@ -1,7 +1,7 @@
 {
   "schema": "harness/traceability/attestation/v1",
-  "git_sha": "9cef3101ff336c0111553b1e8198729e3777e0c6",
-  "content_sha256": "df907d33c3800b3efe7b030db793ae19a510ff9eff63139e08218a470c915b86",
+  "git_sha": "d2f4c7cbad3ee388eb57061b1d52edc9b48be05e",
+  "content_sha256": "1822828ea2d33a483c2a3c3829b3fa7b3175c0e154ef1b7631ab3a9cff42b89a",
   "tool": "scripts/build_trace_attestation.py",
   "overlay_used": "/Users/johnny/projects/harness-methodology/TRACEABILITY_MATRIX.overlay.yaml",
   "overlay_errors": [],
@@ -14,7 +14,7 @@
       "code_coverage": "100.0%",
       "test_coverage": "100.0%",
       "verification_rate": "100.0%",
-      "total_links": 128,
+      "total_links": 130,
       "missing_mappings": {
         "fr_without_srs": [
           "FR-01",
@@ -67,6 +67,7 @@
           "tests/cli/test_fr_cmds_cli.py",
           "tests/cli/test_project_cmds_cli.py",
           "tests/e2e/test_cli_journeys.py",
+          "tests/test_a_gate1_verdict_that_still_holds_carries.py",
           "tests/test_a_red_fr_does_not_blind_the_others.py",
           "tests/test_attestation_verify.py",
           "tests/test_canonical_form.py",
@@ -96,6 +97,7 @@
           "tests/cli/test_fr_cmds_cli.py",
           "tests/cli/test_project_cmds_cli.py",
           "tests/e2e/test_cli_journeys.py",
+          "tests/test_a_gate1_verdict_that_still_holds_carries.py",
           "tests/test_a_red_fr_does_not_blind_the_others.py",
           "tests/test_attestation_verify.py",
           "tests/test_canonical_form.py",

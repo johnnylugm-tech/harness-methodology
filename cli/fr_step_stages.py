@@ -351,6 +351,11 @@ def _fr_step_already_done(step: str, fr_id: str, project: Path, phase: int | Non
     # (2026-07-11 repro documented on that function). So: commit evidence
     # remains a hard requirement for every step here, TDD included.
     if not committed:
+        # Round 119 站3: no PASS in this phase — GATE1-DELTA's question is
+        # whether an earlier phase's verdict still holds, the rule advance-phase
+        # exempts the FR on (gate1_evidence.gate1_verdict_carries).
+        if step.upper() == "GATE1-DELTA" and phase is not None:
+            return gate1_evidence.gate1_verdict_carries(fr_id, project) is not None
         return False
 
     # GATE1 / GATE1-DELTA: commit pattern alone is insufficient — a "Gate1 PASS"

@@ -274,12 +274,11 @@ def _precheck_per_fr_gate1_and_phase_truth(_fr_ids_for_finalize, _invalid_finali
                 # the per-FR finalize step was never called (correctly). Skip check
                 # for FRs where code hasn't changed — same logic as _check_gate1_live_coverage.
                 try:
-                    # No phase= here on purpose: this exemption checks whether code
-                    # changed since the LAST Gate 1 PASS from ANY earlier phase (DELTA
-                    # carry-forward semantics) — completed_phase's own sentinel was
-                    # just proven absent above, so scoping to completed_phase would
-                    # always find nothing and defeat the exemption.
-                    if not gate1_evidence.fr_code_changed_since_last_gate1(_frid, project):
+                    # The FR's latest Gate 1 PASS from ANY earlier phase still holds
+                    # (gate1_evidence.gate1_verdict_carries — the rule run-fr-step's
+                    # GATE1-DELTA skips on, Round 119 站3): completed_phase's own
+                    # sentinel was just proven absent above.
+                    if gate1_evidence.gate1_verdict_carries(_frid, project) is not None:
                         continue
                 except Exception as exc:
                     print(f"[WARN] advance-phase: DELTA auto-skip check for {_frid} "

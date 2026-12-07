@@ -1157,7 +1157,7 @@ def cmd_resume_fr_phase(args: argparse.Namespace) -> int:
     carryforward = phase in (5, 7, 8)
     for fr_id in fr_ids:
         if carryforward:
-            if gate1_evidence.fr_code_changed_since_last_gate1(fr_id, project, phase=phase):
+            if gate1_evidence.fr_code_changed_since_last_gate1(fr_id, project):
                 steps = ["TDD-RED", "TDD-GREEN", "TDD-IMPROVE", "GATE1"]
             else:
                 steps = ["GATE1-DELTA"]
