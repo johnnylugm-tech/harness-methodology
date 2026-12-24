@@ -423,6 +423,14 @@ run-all stops
 project's fault, so go edit the framework" would give a repair agent a standing
 motive to change the judge.
 
+The row's `detail` is what the halted step last reported. It is an agent's
+text: read it for the cause, but it never decides the owner.
+
+An advance round that finds a block it may not fix (a defect in `harness/`, a
+decision a human must make) ends its report with `ADVANCE: ESCALATE`. The loop
+stops there instead of running its remaining rounds, unless `state.json` shows
+the phase did advance.
+
 ### The repair is checked, not trusted
 
 `repair-harness --land` marks the block resolved. If the same coordinate blocks

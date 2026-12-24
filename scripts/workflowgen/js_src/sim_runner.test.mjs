@@ -2241,3 +2241,32 @@ test('round120: a halt hands its step\'s last report to record-block', async () 
   assert.equal(rec.length, 1)
   assert.match(rec[0].prompt, /--detail '[^'`]*X-MARK[^'`]*'/)
 })
+
+test('round120: an escalated advance stops after one round and its reason reaches the ledger command', async () => {
+  for (const [n, lab] of [[3, 'advance-r'], [4, 'advance-r'], [5, 'advance-r'], [6, 'tag-advance-r'], [7, 'advance-r'], [8, 'advance-r']]) {
+    const o = [cursorAt(n),
+      { match: /advance-verify/, respond: () => ({ current_phase: n }) },
+      { match: /^(tag-)?advance-r/, respond: "C5 `TC-\\d+` can't match our ids.\nADVANCE: ESCALATE — harness/scripts/phase_auditor.py" },
+      ...happyOverrides()]
+    const { result, events } = await runWorkflow(RUNALL, makeHappyResponder(o))
+    const rounds = events.agents.filter((a) => a.label.startsWith(lab))
+    assert.equal(rounds.length, 1, `P${n}: ${rounds.length} rounds; ${JSON.stringify(result).slice(0, 300)}`)
+    const rec = events.agents.filter((a) => a.label === 'record-block')
+    assert.equal(rec.length, 1)
+    assert.match(rec[0].prompt, /--detail '[^'`]*phase_auditor\.py'/)
+  }
+})
+test('round120: a failed advance hands its report to the next round', async () => {
+  const o = [cursorAt(4), { match: /advance-verify/, respond: () => ({ current_phase: 4 }) },
+    { match: /^advance-r/, respond: 'found X-MARK\nADVANCE: FAIL — X' }, ...happyOverrides()]
+  const { events } = await runWorkflow(RUNALL, makeHappyResponder(o))
+  const r = events.agents.filter((a) => /^advance-r/.test(a.label))
+  assert.equal(r.length, 5)
+  assert.ok(!r[0].prompt.includes('X-MARK')); assert.ok(r[1].prompt.includes('X-MARK'))
+})
+test('round120: ESCALATE never overrides a state.json that did advance', async () => {
+  const o = [cursorAt(8), { match: /advance-verify/, respond: () => ({ current_phase: 9 }) },
+    { match: /^advance-r/, respond: 'ADVANCE: ESCALATE — x' }, ...happyOverrides()]
+  const { result } = await runWorkflow(RUNALL, makeHappyResponder(o))
+  assert.equal(result.error, undefined, JSON.stringify(result).slice(0, 300))
+})

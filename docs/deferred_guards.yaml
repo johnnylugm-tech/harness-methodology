@@ -2784,3 +2784,17 @@ entries:
     guard: "manual"
     evidence: >-
       2026-12-08: 條件是「出現 TEST_SPEC.md 變動後沿用的 Gate 1 判定與重評不一致的實例」。新機制,尚無執行紀錄。
+
+  - round: 120
+    item: "統一 `gate4-…-score98`(捨去)與 `harness-v4-…-score99`(四捨五入)兩種 release tag"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-24: 條件是「老闆指定」。已提出,尚未指定。
+
+  - round: 120
+    item: "Gate 3/4 記錄的 CRG 影響範圍為 0 個節點"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-24: 條件是「出現讀這些欄位做判定的程式」。grep 過 cli/core/scripts/harness,只有 gate_crg.py 寫入,evaluate_dimension.md 註明僅供參考。

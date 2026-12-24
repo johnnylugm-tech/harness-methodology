@@ -1346,7 +1346,8 @@ for (let round = 1; round <= ADVANCE_MAX_ROUNDS; round++) {
     + '3. advance-phase: `' + PY + ' ' + REPO + '/harness_cli.py advance-phase --completed 4 --project ' + REPO + '`\n'
     + '   advance-phase independently re-verifies EVERYTHING before it will advance — its own output tells you exactly what is missing. If it prints "[BLOCKED] ...", that message IS the fix instruction: read it verbatim and do exactly what it says, then re-run this same advance-phase command. Do NOT guess what might be wrong — trust only what advance-phase itself reports. It is safe to re-run repeatedly within this round.\n'
     + '4. Read ' + REPO + '/.methodology/state.json; confirm current_phase = 5 (advance-phase atomically writes state.json when complete).\n\n'
-    + 'Report final line: "ADVANCE: PASS|FAIL — <details>". If still FAIL after exhausting this round\'s turn, report the LAST [BLOCKED] message verbatim so the next round starts from where this one left off. PHASE_5_PLAN: ' + REPO + '/.methodology/phase5_plan.md\n\n'
+    + (advanceReport ? '=== PREVIOUS ROUND REPORT ===\n' + String(advanceReport).slice(-1500) + '\n=== END ===\n' : '')
+    + 'Report final line: "ADVANCE: PASS|FAIL|ESCALATE — <details>". ESCALATE = not fixable within your SCOPE RULES (harness/ defect, human decision): name it and its file; no further round runs. If still FAIL after exhausting this round\'s turn, report the LAST [BLOCKED] message verbatim so the next round starts from where this one left off. PHASE_5_PLAN: ' + REPO + '/.methodology/phase5_plan.md\n\n'
     + 'SCOPE RULES:\n- DO NOT re-do P4 testing.\n- DO NOT use --no-verify.\n- DO NOT modify harness/ (HR-17).\n- ONLY verify-gate + push-milestone p4-pre-gate3 + advance-phase + verify HANDOVER.md + the specific fixes advance-phase\'s own output asked for.\n- Any diagnostic/debug script MUST be written under .sessi-work/tmp/ (never repo root or source dirs) and self-cleaned before you exit.',
     { label: 'advance-r' + round, phase: 'Advance', agentType: 'general-purpose' },
   )
@@ -1380,6 +1381,9 @@ for (let round = 1; round <= ADVANCE_MAX_ROUNDS; round++) {
       { label: 'cleanup-r' + round, phase: 'Advance', agentType: 'general-purpose' },
     )
     break
+  }
+  if (/ADVANCE:\s*ESCALATE/.test(advanceReport)) {
+    return halt('advance', { error: 'Advance is blocked by something outside this step\'s scope', raw: String(advanceReport).slice(-1500) })
   }
   log('  Advance not yet PASS [state.json current_phase=' + (advV ? advV.current_phase : '?') + '] — retry round ' + (round + 1))
 }

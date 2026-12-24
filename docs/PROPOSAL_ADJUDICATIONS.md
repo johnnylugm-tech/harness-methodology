@@ -11838,3 +11838,45 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 | 非 hunt agent 的 StructuredOutput 重試上限讓整個 run crash | R28 的取捨(runtime 終止、relaunch 由 cache 續跑);本 run 只發生一次(P3 10-11) | 同一 run 中出現第二次,或 relaunch 未能由 cache 續跑 |
 | 讓 step log 跨 advance 保留 | `.sessi-work` 在每次 advance 被清掉(`ADVANCE_CLEARED_DIRS`);保留需另立可提交或不清除的位置 | 出現中止後因 log 已被清掉而無法歸因的實例 |
 | Gate 1 讀取的文件(如 TEST_SPEC.md)單獨變動不觸發沿用失效(站3) | advance 的豁免一直以 src/test 根目錄為範圍;本站只讓兩個消費端一致並加上 enforcer 條件 | 出現 TEST_SPEC.md 變動後沿用的 Gate 1 判定與重評不一致的實例 |
+
+## Round 120 — taskq-retry P1-P8 再稽核:四個結構性缺陷與一個上游迴歸(2026-12-24)
+
+老闆令:重新完整檢視 taskq-retry 的 P1~P8 紀錄與兩個 repo 的歷史,驗證前輪修復,找根本性/結構性問題,以正解修復。五項皆先在 scratch(base=72f391fd)做原型、紅綠、以真實語料重放、跑全套件後才定案。
+
+### 站1 — release tag 讀到 finalize 前的草稿
+
+- **缺陷(harness)**:`gate4-tag` 用 `gate_result_paths`,第一順位是 `.sessi-work/gate4_result.json`(agent 的草稿,沒有 `composite_score`),於是以 `XX` 建 tag;taskq-retry P6 把 `harness-v4-20261204-scoreXX` 推上 origin,taskq-open、taskq-redo 亦有同名形狀。`phase_auditor` C10 讀同一份草稿,在 Gate 4 PASS 旁邊報 `quality_complete=False` 擋下 advance,agent 手動移走草稿才通過。R26 已為 run-report 修過同一個讀錯順序,這兩個讀者沒跟上。
+- **正解**:兩者只讀正式結果;沒有 `quality_complete: true` 或分數不是數字就不建 tag(exit 1)。
+- **既有測試的改變**:C10「`.sessi-work/` 是 primary path」陳述的就是缺陷,改為「只有草稿 = missing」。
+
+### 站2 — 指紋的定義變了,紀錄沒說是哪個定義(bdfcc4e8 的迴歸)
+
+- **缺陷(harness)**:Round 118 站8 把 `last_block.json` 加入 `HARNESS_VOLATILE_PATHS`,含有該檔的樹指紋全部改變;doctor 拿舊紀錄與現算值相比,taskq-retry P4~P8 全被報成「commit 不含當時判定的樹」(9cef3101 下 8/8 相符)。全語料 15 筆,3 個專案。該函式的 docstring 早已寫明不可跨定義比較。
+- **正解**:`digest_scope_id()`;advance-phase 記 `digest_scope`,doctor 只在相同時比較,不同或缺欄位 = 無法比較,不是 finding。
+- **量測推翻的第一版**:缺欄位時退回 gate verdict 列比較 —— 6 個專案新增 10 筆警告。
+- **驗證**:全語料 15 → 0,無新增;同定義下錯誤的指紋仍會報。
+
+### 站3 — 讀者離開被當成 harness 崩潰
+
+- **缺陷(harness)**:`harness_cli.py ... | head` 關閉 pipe 後,下一個 print 拋 `BrokenPipeError`,被記成 `[HARNESS-BUG]`、exit 70、crash bundle,指令停在一半。語料現存 3 份 bundle 全是它,其中 2 份在 `advance-phase`。R83 站2 只修了 degradation ledger 的那支 print。
+- **正解**:`main()` 包住 stdout/stderr,第一次 broken pipe 時把 descriptor 指向 null device,指令照常做完並回傳自己的 exit code。其他 stream 的 broken pipe 仍到 crash boundary。
+- **未採用**:在 boundary 攔下回傳固定碼 —— advance-phase 仍會停在一半。
+
+### 站4 — 中止紀錄沒有原因
+
+- **缺陷(harness)**:halt 物件帶有 `raw`/`reason`/`detail`,run-all 只把 `outcome.error` 交給 record-block。taskq-retry 10 個 signature 有 8 個 owner unknown,訊息只有「5 輪沒過」;P3 10-11 的原因隨 transcript 消失,已無法追查。
+- **正解**:`record-block --detail`,存在列上、顯示於 run-report JSON。它是 agent 的文字,不進分類器也不進 signature(R48)。與 Round 119 不做的 `--exit-code` 不同:本站不決定歸屬。
+
+### 站5 — advance 迴圈每輪從零開始,也停不下來
+
+- **缺陷(harness)**:prompt 要求回報最後的 [BLOCKED]「讓下一輪接續」,但沒有任何一輪收到上一輪的回報;agent 查明是 harness 缺陷(HR-17 不得改)時,也沒有可回報的結果。taskq-retry P4 12-04 兩次各跑滿 5 輪(pluggy 版本、TC id 文法),10 份回報都說需要老闆決定;第 1 輪之後約 155 分鐘與 8 分鐘。
+- **正解**:下一輪收到上一輪回報;最後一行新增 `ESCALATE`,在讀過 `state.json` 之後判斷 —— 只能提早結束,不能判過,也不能蓋掉已推進的結果。P3~P8 共用同一組 renderer。
+- **未採用**:「連續兩輪擋下訊息相同即停」—— 仍多跑一輪,且可能誤停正在等 CI 的情況。
+- **誠實邊界**:JS 行為由 sim 驗證;真實 agent 是否照規則回報 ESCALATE 尚無執行紀錄。
+
+### §不做(附 re-open 條件)
+
+| 項目 | 理由 | re-open |
+|---|---|---|
+| 統一 `gate4-…-score98`(捨去)與 `harness-v4-…-score99`(四捨五入)兩種 release tag | 兩個產出者各有讀者(交付文件 / CI 樣板);選哪一個是命名決策 | 老闆指定 |
+| Gate 3/4 記錄的 CRG 影響範圍為 0 個節點 | 僅供參考、不影響分數;成因未查 | 出現讀這些欄位做判定的程式 |

@@ -1298,6 +1298,36 @@ def advance_session_block_message(step_label: str) -> str:
     )
 
 
+def render_advance_prior_round() -> str:
+    """The previous round's own report, for the round that continues it.
+
+    The prompt always asked for the last block "so the next round starts from
+    where this one left off", and no round was ever given it: taskq-retry's P4
+    diagnosed the same harness defect from scratch five times, twice.
+    """
+    return (
+        "    + (advanceReport ? '=== PREVIOUS ROUND REPORT ===\\n' "
+        "+ String(advanceReport).slice(-1500) + '\\n=== END ===\\n' : '')\n"
+    )
+
+
+ADVANCE_FINAL_LINE = (
+    'Report final line: \"ADVANCE: PASS|FAIL|ESCALATE — <details>\". '
+    'ESCALATE = not fixable within your SCOPE RULES (harness/ defect, human decision): name it and its file; no further round runs. '
+)
+
+
+def render_advance_escalation(step: str) -> str:
+    """Stop on ESCALATE. After the state.json verdict, so it can end a run early
+    but never pass one or override a pass."""
+    return (
+        "  if (/ADVANCE:\\s*ESCALATE/.test(advanceReport)) {\n"
+        f"    return halt('{step}', {{ error: 'Advance is blocked by something outside this step\\'s scope', "
+        "raw: String(advanceReport).slice(-1500) })\n"
+        "  }\n"
+    )
+
+
 def render_advance_loop(
     *,
     phase: int,
@@ -1382,7 +1412,8 @@ def render_advance_loop(
         + "    + 'Steps:\\n'\n"
         + render_advance_guard_step(next_phase)
         + numbered
-        + f"    + 'Report final line: \"ADVANCE: PASS|FAIL — <details>\". If still FAIL after exhausting this round\\'s turn, report the LAST [BLOCKED] message verbatim so the next round starts from where this one left off. PHASE_{next_phase}_PLAN: ' + REPO + '/.methodology/phase{next_phase}_plan.md\\n\\n'\n"
+        + render_advance_prior_round()
+        + f"    + '{ADVANCE_FINAL_LINE}If still FAIL after exhausting this round\\'s turn, report the LAST [BLOCKED] message verbatim so the next round starts from where this one left off. PHASE_{next_phase}_PLAN: ' + REPO + '/.methodology/phase{next_phase}_plan.md\\n\\n'\n"
         + f"    + 'SCOPE RULES:\\n{scope_extra}- DO NOT use --no-verify.\\n- DO NOT modify harness/ (HR-17).\\n- ONLY {only_extra}advance-phase + verify HANDOVER.md + the specific fixes advance-phase\\'s own output asked for.\\n- Any diagnostic/debug script MUST be written under .sessi-work/tmp/ (never repo root or source dirs) and self-cleaned before you exit.',\n"
         + "    { label: 'advance-r' + round, phase: 'Advance', agentType: 'general-purpose' },\n"
         + "  )\n"
@@ -1406,6 +1437,7 @@ def render_advance_loop(
         + on_pass_extra
         + "    break\n"
         + "  }\n"
+        + render_advance_escalation('advance')
         + "  log('  Advance not yet PASS [state.json current_phase=' + (advV ? advV.current_phase : '?') + '] — retry round ' + (round + 1))\n"
         + "}\n"
         + "\n"

@@ -2409,3 +2409,15 @@ entries:
     item: "Gate 1 讀取的文件(如 TEST_SPEC.md)單獨變動不觸發沿用失效(站3)"
     reason: "advance 的豁免一直以 src/test 根目錄為範圍;本站只讓兩個消費端一致並加上 enforcer 條件"
     reopen: "出現 TEST_SPEC.md 變動後沿用的 Gate 1 判定與重評不一致的實例"
+  - round: 120
+    line: 11881
+    kind: table_row
+    item: "統一 `gate4-…-score98`(捨去)與 `harness-v4-…-score99`(四捨五入)兩種 release tag"
+    reason: "兩個產出者各有讀者(交付文件 / CI 樣板);選哪一個是命名決策"
+    reopen: "老闆指定"
+  - round: 120
+    line: 11882
+    kind: table_row
+    item: "Gate 3/4 記錄的 CRG 影響範圍為 0 個節點"
+    reason: "僅供參考、不影響分數;成因未查"
+    reopen: "出現讀這些欄位做判定的程式"

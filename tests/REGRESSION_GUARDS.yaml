@@ -7145,3 +7145,7 @@
 - test: tests/test_a_halt_keeps_what_the_step_reported.py::test_the_report_is_stored_and_shown
   bug: "run-all passed only outcome.error to record-block and dropped the raw/reason/detail the halt carried; eight of taskq-retry's ten halts read owner=unknown with a message such as 'Advance did not PASS in 5 rounds', and nothing on disk said what blocked"
   fixed_in: "record-block --detail, stored on the row, outside the signature and the classifier"
+
+- test: tests/test_workflow_sim.py::test_sim_testbed_passes
+  bug: "the advance loop's prompt asked for the last block 'so the next round starts from where this one left off' and no round was given it, and an agent that could not fix the block within its scope had no way to say so; taskq-retry's P4 diagnosed the same harness defect five times over, twice (12-04, about 155 and 8 minutes after round 1)"
+  fixed_in: "render_advance_prior_round, and ADVANCE: ESCALATE halts the loop after the state.json verdict (sim: round120 scenarios, P3-P8)"
