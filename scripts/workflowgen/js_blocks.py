@@ -355,9 +355,9 @@ const VERIFY_SCHEMA = {
   type: 'object',
   properties: {
     is_real: { type: 'boolean' }, refutation_attempt: { type: 'string' },
-    evidence: { type: 'string' }, severity_agrees: { type: 'boolean' },
+    evidence: { type: 'string' }, severity: { type: 'string', enum: ['critical', 'high', 'medium', 'low'] },
   },
-  required: ['is_real', 'refutation_attempt', 'evidence', 'severity_agrees'],
+  required: ['is_real', 'refutation_attempt', 'evidence', 'severity'],
 }""",
     "HUNT_RECORD_SCHEMA": """\
 const HUNT_RECORD_SCHEMA = {

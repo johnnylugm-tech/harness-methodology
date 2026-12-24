@@ -7225,3 +7225,15 @@
 - test: tests/test_env_defaults_match_the_spec.py::test_every_preflight_fixer_is_told_which_side_to_change
   bug: "a blocked agent not told which side to change could edit SPEC.md to match its code"
   fixed_in: "Round 128 站5"
+
+- test: tests/test_workflow_sim.py::test_sim_testbed_passes
+  bug: "hunters and verifiers were pointed at a severity rubric they never received, the verifiers' rating was read by nobody, and bug-report-hunt.md was written before the resolver"
+  fixed_in: "Round 128 站6 (sim: severity cases, report-after-resolver case)"
+
+- test: tests/test_the_risk_register_reads_this_project.py::test_the_prompt_reads_the_findings_and_names_no_test_bed_risk
+  bug: "the Phase 7 prompt named one test bed's risks to every project and never named the bug hunt report"
+  fixed_in: "Round 128 站6"
+
+- test: tests/test_the_risk_register_reads_this_project.py::test_the_test_plan_reuses_the_inventorys_case_ids
+  bug: "51 of taskq-retry's TEST_PLAN ids named a different test than TEST_INVENTORY.yaml"
+  fixed_in: "Round 128 站6"

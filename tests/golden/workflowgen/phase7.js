@@ -610,7 +610,7 @@ const docsReport = await dispatch(
   'YOU ARE THE P7 RISK AUTHOR. Generate the risk deliverables.\n'
   + 'REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
   + 'Steps (create 07-risk/ if missing):\n'
-  + '1. RISK_REGISTER: write ' + REPO + '/07-risk/RISK_REGISTER.md. Review open issues from Gate 3/4, .methodology/deferred_fixes.md, .sessi-work/issue_registry.json. For each risk: ID, name, likelihood (1–5), impact (1–5), category, mitigation approach. Seed from SPEC.md §9 risk matrix (R1 concurrent write / R2 subprocess hang / R3 breaker deadlock / R4 stale cache).\n'
+  + '1. RISK_REGISTER: write ' + REPO + '/07-risk/RISK_REGISTER.md. Review .methodology/deferred_fixes.md and .methodology/bug_hunt_report.json: every finding with confirmed true and resolution.status open belongs to a risk, whose row cites its id verbatim. For each risk: ID, name, likelihood (1–5), impact (1–5), category, mitigation approach. If SPEC.md has a risk section, carry every risk it lists.\n'
   + '2. RISK_MITIGATION_PLANS: write ' + REPO + '/07-risk/RISK_MITIGATION_PLANS.md. For HIGH risks (likelihood × impact ≥ 9): formal mitigation plan with owner + deadline.\n'
   + '3. RISK_STATUS_REPORT: write ' + REPO + '/07-risk/RISK_STATUS_REPORT.md. Summary of all risks, current status, mitigation owner, target date.\n\n'
   + 'All 3 must be NON-trivial (validate-handoff checks presence + well-formedness).\n'

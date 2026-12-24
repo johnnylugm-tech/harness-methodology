@@ -408,9 +408,9 @@ const VERIFY_SCHEMA = {
   type: 'object',
   properties: {
     is_real: { type: 'boolean' }, refutation_attempt: { type: 'string' },
-    evidence: { type: 'string' }, severity_agrees: { type: 'boolean' },
+    evidence: { type: 'string' }, severity: { type: 'string', enum: ['critical', 'high', 'medium', 'low'] },
   },
-  required: ['is_real', 'refutation_attempt', 'evidence', 'severity_agrees'],
+  required: ['is_real', 'refutation_attempt', 'evidence', 'severity'],
 }
 const HUNT_RECORD_SCHEMA = {
   type: 'object',
@@ -3244,8 +3244,8 @@ const testPlanReport = await dispatch(
   'YOU ARE THE P4 TEST PLAN AUTHOR. Generate TEST_PLAN.md (runs once before per-FR testing).\n'
   + 'REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
   + 'Steps (create 04-testing/ if missing):\n'
-  + '1. Read 01-requirements/SRS.md FR acceptance criteria + .methodology/quality_manifest.json FR list.\n'
-  + '2. Write ' + REPO + '/04-testing/TEST_PLAN.md. For each FR: test case ID, description, input, expected output, priority. Include positive, negative, boundary, and edge-case categories. Cover ALL FRs + NFRs.\n'
+  + '1. Read 01-requirements/SRS.md FR acceptance criteria + .methodology/quality_manifest.json FR list + TEST_INVENTORY.yaml (if present).\n'
+  + '2. Write ' + REPO + '/04-testing/TEST_PLAN.md. For each FR: test case ID, description, input, expected output, priority. Include positive, negative, boundary, and edge-case categories. Cover ALL FRs + NFRs. A case already in TEST_INVENTORY.yaml keeps that tc_id and names its test_function; any other case takes an ID the inventory does not use.\n'
   + '3. Verify TEST_PLAN.md covers every FR from the manifest.\n\n'
   + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if TEST_PLAN.md was written and covers every FR; reason = one-line summary.\n\n'
   + 'SCOPE RULES:\n- DO NOT run TDD/run-gate/bug-hunt/advance.\n- DO NOT modify harness/.\n- ONLY author TEST_PLAN.md.',
@@ -3609,19 +3609,25 @@ if (huntScout === null || huntScout === undefined || huntScout === '' || typeof 
   return { session_limit_blocked: true, phase: 4, step: 'bug-hunt', message: 'hunt-scout gave no reply (session/rate limit or API error); relaunch after the quota resets.' }
 }
 if (huntTodo.length && (typeof huntScout !== 'string' || huntScout.length < 50)) return halt('bug-hunt', { error: 'CRG scout returned nothing', owner: 'infra' })
+const HUNT_RUBRIC = "SEVERITY RUBRIC (decide by it, not by feel):\n- **critical**:資料遺失/錯誤結果回傳給呼叫者、功能整體不可達(死碼路徑)、\n  吞掉 CancelledError/SystemExit 級別的控制流破壞\n- **high**:可達的 hang/leak/race(生產事故級)、安全邊界缺失\n- **medium**:特定條件下的錯誤行為、可恢復的資源問題\n- **low**:防禦性缺失、文案/警告一致性\n"
 const huntPrompt = (p) => (p.kind === 'threat'
   ? 'YOU ARE A THREAT-MODEL HUNTER (hunt_bugs.md). Declared threat ' + p.threat.threat_id + ' (' + p.threat.category + '): ' + p.threat.description + '\nDeclared mitigation: ' + p.threat.mitigation + '\nOwner file: ' + REPO + '/' + p.path + '\n'
-    + 'Try to carry out the attack against the code as written. Decide whether the declared mitigation actually blocks it (not merely whether defensive-looking code exists). Report one row: attack_vector, attempted_exploit, mitigation_effective, evidence (file:line), plus the finding fields (severity per the hunt_bugs.md rubric if the mitigation fails, else low).\n'
+    + 'Try to carry out the attack against the code as written. Decide whether the declared mitigation actually blocks it (not merely whether defensive-looking code exists). Report one row: attack_vector, attempted_exploit, mitigation_effective, evidence (file:line), plus the finding fields (severity by the rubric if the mitigation fails, else low).\n'
   : 'YOU ARE A BUG HUNTER, LENS=' + p.lens + ' (hunt_bugs.md Phase 2). LENS FOCUS: ' + HUNT_LENSES[p.lens] + '\nTARGET: ' + REPO + '/' + p.path + (p.note ? '\nNOTE: ' + p.note : '') + '\n'
     + 'Read the target fully; use CRG callers_of/callees_of/tests_for. Report only bugs reachable on the current code path with a concrete failure scenario; no style nits, no hypotheticals, nothing static preflight already blocks. An empty findings list is a valid result.\n')
-  + 'Each finding: module, lens, severity, title, description, file (relative to REPO, as in TARGET), line_start, line_end, code_snippet (<=8 verbatim lines), reasoning (cite the proving line + trigger), suggested_fix, confidence. READ ONLY — edit nothing.\n\nSCOUT CONTEXT:\n' + huntScout
+  + HUNT_RUBRIC + 'Each finding: module, lens, severity (by the rubric), title, description, file (relative to REPO, as in TARGET), line_start, line_end, code_snippet (<=8 verbatim lines), reasoning (cite the proving line + trigger), suggested_fix, confidence. READ ONLY — edit nothing.\n\nSCOUT CONTEXT:\n' + huntScout
 const huntHunt = async (p, i, sfx) => await dispatch(huntPrompt(p), { label: 'hunt-' + i + '-' + p.lens + sfx, phase: 'P4 · Bug Hunt', agentType: 'Explore', model: HUNT_MODEL, schema: p.kind === 'threat' ? THREAT_HUNT_SCHEMA : HUNT_RESULT_SCHEMA })
 const huntVerify = async (f, i, j, role, sfx) => await dispatch(
   (role === 'refute'
     ? 'Try to REFUTE this bug finding (hunt_bugs.md Phase 3). Default is_real=false unless undeniable. Is the cited code at the cited line? Does surrounding code already guard it? Is the scenario reachable? Cite line numbers.\n'
     : 'Independently CONFIRM this bug finding (hunt_bugs.md Phase 3). Default is_real=false unless provable: trace the data flow to the line, check tests_for (a passing test on this path suggests it is handled), and confirm only with a concrete trigger + expected vs actual, citing line numbers.\n')
-  + 'REPO: ' + REPO + '\nFINDING:\n' + JSON.stringify(f) + '\nREAD ONLY. Report ALL four fields: is_real, refutation_attempt, evidence (file:line), severity_agrees.',
+  + HUNT_RUBRIC + 'REPO: ' + REPO + '\nFINDING:\n' + JSON.stringify(Object.assign({}, f, { severity: undefined })) + '\nREAD ONLY. Report ALL four fields: is_real, refutation_attempt, evidence (file:line), severity (your own, by the rubric).',
   { label: 'hunt-' + i + '-' + j + '-' + role + (sfx || ''), phase: 'P4 · Bug Hunt', agentType: 'Explore', model: HUNT_MODEL, schema: VERIFY_SCHEMA })
+const huntSeverity = (own, real) => {
+  const rank = ['low', 'medium', 'high', 'critical']
+  const votes = [own].concat(real.map((v) => v.severity)).map((x) => rank.indexOf(x)).filter((x) => x >= 0).sort((a, b) => a - b)
+  return votes.length ? rank[votes[Math.floor(votes.length / 2)]] : own
+}
 const huntJudge = async (res, p, i) => {
   if (!res) return null
   const raw = p.kind === 'threat' ? [res] : (res.findings || [])
@@ -3636,6 +3642,7 @@ const huntJudge = async (res, p, i) => {
     const real = vs.filter((v) => v.is_real)
     const confirmed = real.length === 2 || (real.length === 1 && huntCited(real[0]))
     const refuter = vs.find((v) => !v.is_real)
+    if (confirmed) f.severity = huntSeverity(f.severity, real)
     out.push({ f: f, confirmed: confirmed, evidence: real.length ? String(real[0].evidence) : '', refute: refuter ? String(refuter.refutation_attempt || refuter.evidence) : 'no verifier confirmed' })
   }
   return out
@@ -3698,10 +3705,6 @@ if (huntRec === null || huntRec === undefined || typeof huntRec !== 'object') {
 if (!(huntRec && huntRec.rc === 0 && huntRec.findings === huntTotal && huntRec.confirmed === huntConfirmed)) {
   return halt('bug-hunt', { error: 'record-bug-hunt did not assemble the hunt as dispatched (expected ' + huntTotal + ' findings / ' + huntConfirmed + ' confirmed)', owner: 'infra', got: huntRec })
 }
-await dispatch(
-  'Write a concise markdown bug report in Traditional Chinese at ' + REPO + '/03-development/.audit/bug-report-hunt.md from ' + REPO + '/.methodology/bug_hunt_report.json (read it): summary table (module x severity), confirmed bugs by severity (location, problem, evidence, fix), refuted findings (one line each), fix priority, method. Cite file:line; at most 2000 words. Edit nothing else.',
-  { label: 'hunt-report-md', phase: 'P4 · Bug Hunt', agentType: 'general-purpose' },
-)
 }
 const huntPendingNow = async (tag) => await dispatch(
   'Run EXACTLY this via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py bug-hunt-pending --project ' + REPO + ' --json; echo RC=$?`\n'
@@ -3774,6 +3777,10 @@ if (huntPending.pending.length === 0) {
     return halt('bug-hunt', { error: huntAsk.length + ' confirmed critical/high bug-hunt finding(s) still block Gate 3 after two resolver rounds: ' + huntAsk.map((p) => p.id + ' (' + p.status + ')').join(', '), owner: 'project' })
   }
 }
+await dispatch(
+  'Write a concise markdown bug report in Traditional Chinese at ' + REPO + '/03-development/.audit/bug-report-hunt.md from ' + REPO + '/.methodology/bug_hunt_report.json (read it): summary table (module x severity), confirmed bugs by severity (location, problem, evidence, fix, and the resolution status recorded in the report), refuted findings (one line each), fix priority, method. Cite file:line; at most 2000 words. Edit nothing else.',
+  { label: 'hunt-report-md', phase: 'P4 · Bug Hunt', agentType: 'general-purpose' },
+)
 }
 
 
@@ -5037,7 +5044,7 @@ const docsReport = await dispatch(
   'YOU ARE THE P7 RISK AUTHOR. Generate the risk deliverables.\n'
   + 'REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
   + 'Steps (create 07-risk/ if missing):\n'
-  + '1. RISK_REGISTER: write ' + REPO + '/07-risk/RISK_REGISTER.md. Review open issues from Gate 3/4, .methodology/deferred_fixes.md, .sessi-work/issue_registry.json. For each risk: ID, name, likelihood (1–5), impact (1–5), category, mitigation approach. Seed from SPEC.md §9 risk matrix (R1 concurrent write / R2 subprocess hang / R3 breaker deadlock / R4 stale cache).\n'
+  + '1. RISK_REGISTER: write ' + REPO + '/07-risk/RISK_REGISTER.md. Review .methodology/deferred_fixes.md and .methodology/bug_hunt_report.json: every finding with confirmed true and resolution.status open belongs to a risk, whose row cites its id verbatim. For each risk: ID, name, likelihood (1–5), impact (1–5), category, mitigation approach. If SPEC.md has a risk section, carry every risk it lists.\n'
   + '2. RISK_MITIGATION_PLANS: write ' + REPO + '/07-risk/RISK_MITIGATION_PLANS.md. For HIGH risks (likelihood × impact ≥ 9): formal mitigation plan with owner + deadline.\n'
   + '3. RISK_STATUS_REPORT: write ' + REPO + '/07-risk/RISK_STATUS_REPORT.md. Summary of all risks, current status, mitigation owner, target date.\n\n'
   + 'All 3 must be NON-trivial (validate-handoff checks presence + well-formedness).\n'

@@ -11992,3 +11992,14 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **缺陷(harness)**:`config_liveness` 只問鍵名有沒有宣告。taskq-retry 的併發上限 SPEC 為 8、程式為 4,逾時 10.0 對 300.0。語料 8 個專案共 26 筆;SRS 或 `.env.example` 有列值的都與 SPEC 一致。
 - **正解**:比對 SPEC.md 表格「預設值」欄的 code span 與程式的字面值。沿用該檢查的阻擋時機:P4 起阻擋,P9 也算(老闆裁決)。修復選單寫明改程式、不改 SPEC.md。
 - **影響**:advance、api、cc、plus、renew、retry、super 升級後 CI 會紅,直到程式改成規格的預設值。
+
+### 站6 — bug hunt 與 P4、P7 的 prompt
+
+- **缺陷(workflow JS)**:
+  - 嚴重度準則只提到檔名,沒交給 hunter 與 verifier;`severity_agrees` 是必填欄位但沒有人讀。回傳錯誤結果的缺陷因此評為 medium,不進 Gate 3。
+  - `bug-report-hunt.md` 在 resolver 之前寫,已解決的仍寫成 open。
+  - P7 的 prompt 寫死某一個測床的四項風險,指向每次 advance 都會清掉的 `.sessi-work/issue_registry.json`,沒提到 bug hunt 報告。
+  - TEST_PLAN 的 prompt 沒提 `TEST_INVENTORY.yaml`;retry 與 open 各有 51 個、redo 17 個 ID 在兩份文件指不同測試。
+- **正解**:準則由 `hunt_bugs.md` 渲染進兩種 prompt;verifier 看不到 hunter 的評級,記錄三者的中位數(兩人時取較高者);報告移到 resolver 之後;P7 逐一引用未關的已確認問題;TEST_PLAN 沿用 inventory 的 tc_id。
+- **量測**:taskq-retry 24 個已確認問題各評一次,high 以上由 2 個變 7 個。TEST_PLAN 以真 prompt、真 agent 各跑:舊版 14 個 ID 全部撞號,新版兩次皆 0。
+- **誠實邊界**:評級仍會波動,也可能把 hunter 的 high 降為 medium(24 筆中 1 筆)。P7 的新 prompt 沒有用真 agent 跑過。

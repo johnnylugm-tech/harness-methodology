@@ -1678,8 +1678,8 @@ for (const name of ['phase4-testing.js', 'run-all.js']) {
 test('confirmation rule: 1/2 is_real with a line citation confirms; the resolver is dispatched for a confirmed high', async () => {
   const { events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
     { match: /^hunt-\d+-correctness$/, respond: { findings: [huntFinding()] } },
-    { match: /-refute$/, respond: { is_real: false, refutation_attempt: 'none', evidence: 'none', severity_agrees: true } },
-    { match: /-confirm$/, respond: { is_real: true, refutation_attempt: 'tried', evidence: 'reached at src/auth.py:12', severity_agrees: true } },
+    { match: /-refute$/, respond: { is_real: false, refutation_attempt: 'none', evidence: 'none', severity: 'high' } },
+    { match: /-confirm$/, respond: { is_real: true, refutation_attempt: 'tried', evidence: 'reached at src/auth.py:12', severity: 'high' } },
   ]))
   const f = huntRecord(events).findings.find((x) => x.lens === 'correctness')
   assert.equal(f.confirmed, true)
@@ -1688,11 +1688,38 @@ test('confirmation rule: 1/2 is_real with a line citation confirms; the resolver
   assert.ok(huntLabels(events).includes('hunt-resolve-r1'))
 })
 
+// The raters get hunt_bugs.md's rubric, the verifiers do not see the hunter's rating, and the
+// recorded severity is the middle of the three (taskq-retry: wrong results rated medium passed).
+for (const [own, refute, confirm, want] of [['medium', 'critical', 'critical', 'critical'], ['high', 'low', 'low', 'low'],
+  ['medium', 'medium', 'critical', 'medium']]) {
+  test(`severity: hunter ${own}, verifiers ${refute}/${confirm} -> ${want}`, async () => {
+    const { events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
+      { match: /^hunt-\d+-correctness$/, respond: { findings: [huntFinding({ severity: own })] } },
+      { match: /-refute$/, respond: { is_real: true, refutation_attempt: 'none', evidence: 'src/auth.py:12', severity: refute } },
+      { match: /-confirm$/, respond: { is_real: true, refutation_attempt: 'none', evidence: 'src/auth.py:12', severity: confirm } },
+    ]))
+    assert.equal(huntRecord(events).findings.find((x) => x.lens === 'correctness').severity, want)
+    const v = events.agents.find((a) => /^hunt-\d+-0-confirm$/.test(a.label))
+    assert.match(v.prompt, /SEVERITY RUBRIC/)
+    assert.ok(!JSON.parse(v.prompt.split('FINDING:\n')[1].split('\nREAD ONLY')[0]).severity, 'an anchored verifier only echoes the hunter')
+    assert.match(events.agents.find((a) => /^hunt-\d+-correctness$/.test(a.label)).prompt, /SEVERITY RUBRIC/)
+  })
+}
+
+test('the markdown report is written after the resolver', async () => {
+  const { events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
+    { match: /^hunt-\d+-correctness$/, respond: { findings: [huntFinding()] } },
+    { match: /-(refute|confirm)$/, respond: { is_real: true, refutation_attempt: 'none', evidence: 'src/auth.py:12', severity: 'high' } },
+  ]))
+  const ls = huntLabels(events)
+  assert.ok(ls.includes('hunt-resolve-r1') && ls.lastIndexOf('hunt-resolve-r1') < ls.indexOf('hunt-report-md'), ls.join())
+})
+
 test('confirmation rule: 1/2 is_real WITHOUT a citation is refuted with the refuter\'s words', async () => {
   const { events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
     { match: /^hunt-\d+-correctness$/, respond: { findings: [huntFinding()] } },
-    { match: /-refute$/, respond: { is_real: false, refutation_attempt: 'guarded by the caller', evidence: 'x', severity_agrees: true } },
-    { match: /-confirm$/, respond: { is_real: true, refutation_attempt: 'tried', evidence: 'seems real', severity_agrees: true } },
+    { match: /-refute$/, respond: { is_real: false, refutation_attempt: 'guarded by the caller', evidence: 'x', severity: 'high' } },
+    { match: /-confirm$/, respond: { is_real: true, refutation_attempt: 'tried', evidence: 'seems real', severity: 'high' } },
   ]))
   const f = huntRecord(events).findings.find((x) => x.lens === 'correctness')
   assert.equal(f.confirmed, false)
@@ -1747,8 +1774,8 @@ test('a verifier that returns nothing once is re-dispatched, and its verdict is 
   const { events } = await runWorkflow(WF('phase4-testing.js'), huntResponder([
     { match: /^hunt-\d+-correctness$/, respond: { findings: [huntFinding()] } },
     { match: /-refute$/, respond: null },
-    { match: /-refute-retry$/, respond: { is_real: true, refutation_attempt: 'none', evidence: 'src/auth.py:12', severity_agrees: true } },
-    { match: /-confirm$/, respond: { is_real: true, refutation_attempt: 'tried', evidence: 'src/auth.py:12', severity_agrees: true } },
+    { match: /-refute-retry$/, respond: { is_real: true, refutation_attempt: 'none', evidence: 'src/auth.py:12', severity: 'high' } },
+    { match: /-confirm$/, respond: { is_real: true, refutation_attempt: 'tried', evidence: 'src/auth.py:12', severity: 'high' } },
   ]))
   assert.ok(huntLabels(events).some((l) => /^hunt-\d+-0-refute-retry$/.test(l)))
   assert.ok(!huntLabels(events).some((l) => /-confirm-retry$/.test(l)), 'only the silent verifier is re-dispatched')
@@ -1773,7 +1800,7 @@ test('a finding no verifier judged is a session-limit block; it is never recorde
 // and a refutation of a confirmed finding is judged by two fresh verifiers.
 const huntConfirmedHigh = [
   { match: /^hunt-\d+-correctness$/, respond: { findings: [huntFinding()] } },
-  { match: /-(refute|confirm)$/, respond: { is_real: true, refutation_attempt: 'none', evidence: 'src/auth.py:12', severity_agrees: true } },
+  { match: /-(refute|confirm)$/, respond: { is_real: true, refutation_attempt: 'none', evidence: 'src/auth.py:12', severity: 'high' } },
 ]
 const pendingRow = (o = {}) => Object.assign({ id: 'auth#1', severity: 'high', status: 'open', needs_adjudication: false }, o)
 const pendingReply = (rows) => ({ rc: rows.length ? 1 : 0, test_dir: '03-development/tests', pending: rows })

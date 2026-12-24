@@ -222,7 +222,7 @@ export function makeHappyResponder(overrides = []) {
                  module: 'sim', severity: 'low', title: 'sim', file: 'src/app.py', line_start: 1, reasoning: 'sim', confidence: 'low' }
       }
       if (has('is_real') && has('refutation_attempt')) {
-        return { is_real: false, refutation_attempt: 'guard at src/app.py:1', evidence: 'src/app.py:1', severity_agrees: true }
+        return { is_real: false, refutation_attempt: 'guard at src/app.py:1', evidence: 'src/app.py:1', severity: 'high' }
       }
       if (has('findings')) return { findings: [] }
       // bug-hunt-current: no recorded hunt in a fresh sim, so it is stale and the hunt runs.

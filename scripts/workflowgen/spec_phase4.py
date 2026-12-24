@@ -4,7 +4,9 @@ for the cross-phase _render_meta.
 """
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 from . import js_blocks as B
 from . import spec_shared as S
@@ -46,8 +48,8 @@ def _render_test_plan() -> str:
         + "  'YOU ARE THE P4 TEST PLAN AUTHOR. Generate TEST_PLAN.md (runs once before per-FR testing).\\n'\n"
         + "  + 'REPO: ' + REPO + '\\nPYTHON: ' + PY + '\\n\\n'\n"
         + "  + 'Steps (create 04-testing/ if missing):\\n'\n"
-        + "  + '1. Read 01-requirements/SRS.md FR acceptance criteria + .methodology/quality_manifest.json FR list.\\n'\n"
-        + "  + '2. Write ' + REPO + '/04-testing/TEST_PLAN.md. For each FR: test case ID, description, input, expected output, priority. Include positive, negative, boundary, and edge-case categories. Cover ALL FRs + NFRs.\\n'\n"
+        + "  + '1. Read 01-requirements/SRS.md FR acceptance criteria + .methodology/quality_manifest.json FR list + TEST_INVENTORY.yaml (if present).\\n'\n"
+        + "  + '2. Write ' + REPO + '/04-testing/TEST_PLAN.md. For each FR: test case ID, description, input, expected output, priority. Include positive, negative, boundary, and edge-case categories. Cover ALL FRs + NFRs. A case already in TEST_INVENTORY.yaml keeps that tc_id and names its test_function; any other case takes an ID the inventory does not use.\\n'\n"
         + "  + '3. Verify TEST_PLAN.md covers every FR from the manifest.\\n\\n'\n"
         + "  + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if TEST_PLAN.md was written and covers every FR; reason = one-line summary.\\n\\n'\n"
         + "  + 'SCOPE RULES:\\n- DO NOT run TDD/run-gate/bug-hunt/advance.\\n- DO NOT modify harness/.\\n- ONLY author TEST_PLAN.md.',\n"
@@ -217,22 +219,30 @@ const huntScout = huntTodo.length === 0 ? 'nothing left to hunt' : await agent(
 )
 __NOREPLY:huntScout:string:hunt-scout__
 if (huntTodo.length && (typeof huntScout !== 'string' || huntScout.length < 50)) return halt('bug-hunt', { error: 'CRG scout returned nothing', owner: 'infra' })
+// hunt_bugs.md's rubric: raters without it called wrong results returned to callers medium.
+const HUNT_RUBRIC = __HUNT_RUBRIC__
 const huntPrompt = (p) => (p.kind === 'threat'
   ? 'YOU ARE A THREAT-MODEL HUNTER (hunt_bugs.md). Declared threat ' + p.threat.threat_id + ' (' + p.threat.category + '): ' + p.threat.description + '\nDeclared mitigation: ' + p.threat.mitigation + '\nOwner file: ' + REPO + '/' + p.path + '\n'
-    + 'Try to carry out the attack against the code as written. Decide whether the declared mitigation actually blocks it (not merely whether defensive-looking code exists). Report one row: attack_vector, attempted_exploit, mitigation_effective, evidence (file:line), plus the finding fields (severity per the hunt_bugs.md rubric if the mitigation fails, else low).\n'
+    + 'Try to carry out the attack against the code as written. Decide whether the declared mitigation actually blocks it (not merely whether defensive-looking code exists). Report one row: attack_vector, attempted_exploit, mitigation_effective, evidence (file:line), plus the finding fields (severity by the rubric if the mitigation fails, else low).\n'
   : 'YOU ARE A BUG HUNTER, LENS=' + p.lens + ' (hunt_bugs.md Phase 2). LENS FOCUS: ' + HUNT_LENSES[p.lens] + '\nTARGET: ' + REPO + '/' + p.path + (p.note ? '\nNOTE: ' + p.note : '') + '\n'
     + 'Read the target fully; use CRG callers_of/callees_of/tests_for. Report only bugs reachable on the current code path with a concrete failure scenario; no style nits, no hypotheticals, nothing static preflight already blocks. An empty findings list is a valid result.\n')
-  + 'Each finding: module, lens, severity, title, description, file (relative to REPO, as in TARGET), line_start, line_end, code_snippet (<=8 verbatim lines), reasoning (cite the proving line + trigger), suggested_fix, confidence. READ ONLY — edit nothing.\n\nSCOUT CONTEXT:\n' + huntScout
+  + HUNT_RUBRIC + 'Each finding: module, lens, severity (by the rubric), title, description, file (relative to REPO, as in TARGET), line_start, line_end, code_snippet (<=8 verbatim lines), reasoning (cite the proving line + trigger), suggested_fix, confidence. READ ONLY — edit nothing.\n\nSCOUT CONTEXT:\n' + huntScout
 const huntHunt = async (p, i, sfx) => await agent(huntPrompt(p), { label: 'hunt-' + i + '-' + p.lens + sfx, phase: 'Bug Hunt', agentType: 'Explore', model: HUNT_MODEL, schema: p.kind === 'threat' ? THREAT_HUNT_SCHEMA : HUNT_RESULT_SCHEMA })
 const huntVerify = async (f, i, j, role, sfx) => await agent(
   (role === 'refute'
     ? 'Try to REFUTE this bug finding (hunt_bugs.md Phase 3). Default is_real=false unless undeniable. Is the cited code at the cited line? Does surrounding code already guard it? Is the scenario reachable? Cite line numbers.\n'
     : 'Independently CONFIRM this bug finding (hunt_bugs.md Phase 3). Default is_real=false unless provable: trace the data flow to the line, check tests_for (a passing test on this path suggests it is handled), and confirm only with a concrete trigger + expected vs actual, citing line numbers.\n')
-  + 'REPO: ' + REPO + '\nFINDING:\n' + JSON.stringify(f) + '\nREAD ONLY. Report ALL four fields: is_real, refutation_attempt, evidence (file:line), severity_agrees.',
+  + HUNT_RUBRIC + 'REPO: ' + REPO + '\nFINDING:\n' + JSON.stringify(Object.assign({}, f, { severity: undefined })) + '\nREAD ONLY. Report ALL four fields: is_real, refutation_attempt, evidence (file:line), severity (your own, by the rubric).',
   { label: 'hunt-' + i + '-' + j + '-' + role + (sfx || ''), phase: 'Bug Hunt', agentType: 'Explore', model: HUNT_MODEL, schema: VERIFY_SCHEMA })
 // A verifier that returned nothing gave no verdict: it is re-dispatched once, and a finding
 // still missing either verdict is UNJUDGED — never "refuted" (Round 115 站1: `.filter(Boolean)`
 // recorded absence of evidence as a refutation, the one state Gate 3 does not block on).
+// Middle of the hunter's and the confirming verifiers' ratings (the higher of two).
+const huntSeverity = (own, real) => {
+  const rank = ['low', 'medium', 'high', 'critical']
+  const votes = [own].concat(real.map((v) => v.severity)).map((x) => rank.indexOf(x)).filter((x) => x >= 0).sort((a, b) => a - b)
+  return votes.length ? rank[votes[Math.floor(votes.length / 2)]] : own
+}
 const huntJudge = async (res, p, i) => {
   if (!res) return null
   const raw = p.kind === 'threat' ? [res] : (res.findings || [])
@@ -247,6 +257,7 @@ const huntJudge = async (res, p, i) => {
     const real = vs.filter((v) => v.is_real)
     const confirmed = real.length === 2 || (real.length === 1 && huntCited(real[0]))
     const refuter = vs.find((v) => !v.is_real)
+    if (confirmed) f.severity = huntSeverity(f.severity, real)
     out.push({ f: f, confirmed: confirmed, evidence: real.length ? String(real[0].evidence) : '', refute: refuter ? String(refuter.refutation_attempt || refuter.evidence) : 'no verifier confirmed' })
   }
   return out
@@ -306,10 +317,6 @@ __NOREPLY:huntRec:object:hunt-record-assemble__
 if (!(huntRec && huntRec.rc === 0 && huntRec.findings === huntTotal && huntRec.confirmed === huntConfirmed)) {
   return halt('bug-hunt', { error: 'record-bug-hunt did not assemble the hunt as dispatched (expected ' + huntTotal + ' findings / ' + huntConfirmed + ' confirmed)', owner: 'infra', got: huntRec })
 }
-await agent(
-  'Write a concise markdown bug report in Traditional Chinese at ' + REPO + '/03-development/.audit/bug-report-hunt.md from ' + REPO + '/.methodology/bug_hunt_report.json (read it): summary table (module x severity), confirmed bugs by severity (location, problem, evidence, fix), refuted findings (one line each), fix priority, method. Cite file:line; at most 2000 words. Edit nothing else.',
-  { label: 'hunt-report-md', phase: 'Bug Hunt', agentType: 'general-purpose' },
-)
 }
 // Round 115 站2: when the resolver is done is Gate 3's own rule (`bug-hunt-pending`), not the
 // resolver's `pass`; a refutation of a confirmed finding is judged by two fresh verifiers, not
@@ -371,6 +378,11 @@ __HUNT_ADJ_GUARD__      const upheld = vs.every((v) => v.upheld === true && hunt
     return halt('bug-hunt', { error: huntAsk.length + ' confirmed critical/high bug-hunt finding(s) still block Gate 3 after two resolver rounds: ' + huntAsk.map((p) => p.id + ' (' + p.status + ')').join(', '), owner: 'project' })
   }
 }
+// After the resolver, so it states each finding's final status.
+await agent(
+  'Write a concise markdown bug report in Traditional Chinese at ' + REPO + '/03-development/.audit/bug-report-hunt.md from ' + REPO + '/.methodology/bug_hunt_report.json (read it): summary table (module x severity), confirmed bugs by severity (location, problem, evidence, fix, and the resolution status recorded in the report), refuted findings (one line each), fix priority, method. Cite file:line; at most 2000 words. Edit nothing else.',
+  { label: 'hunt-report-md', phase: 'Bug Hunt', agentType: 'general-purpose' },
+)
 '''
 
 
@@ -403,8 +415,17 @@ def _render_no_reply_guards(js: str) -> str:
         message=_NO_RELAY.format(label=m.group(4))), js)
 
 
+def _hunt_rubric_js() -> str:
+    """hunt_bugs.md's `### Severity rubric` list as a JS string literal — one source."""
+    text = (Path(__file__).resolve().parents[2] / "harness/ssi/prompts/hunt_bugs.md").read_text(encoding="utf-8")
+    rubric = text.split("### Severity rubric", 1)[1].split("\n## ", 1)[0].strip()
+    if not rubric.startswith("- **critical**"):
+        raise ValueError("hunt_bugs.md: the severity rubric is not where the hunt reads it")
+    return json.dumps("SEVERITY RUBRIC (decide by it, not by feel):\n" + rubric + "\n", ensure_ascii=False)
+
+
 def _render_bug_hunt() -> str:
-    body = _BUG_HUNT_JS.replace("__HUNT_HEARD_GUARD__", S.render_session_block_guard(
+    body = _BUG_HUNT_JS.replace("__HUNT_RUBRIC__", _hunt_rubric_js()).replace("__HUNT_HEARD_GUARD__", S.render_session_block_guard(
         "huntHeard", "bug-hunt", 4, payload="object", message="' + huntSilentN + ' " + _NO_REPLY,
     )).replace("__HUNT_ADJ_GUARD__", S.render_session_block_guard(
         "huntAdjHeard", "bug-hunt", 4, payload="object", indent="      ", message="an adjudicator for ' + p.id + ' gave no reply (session/rate limit or terminal API error); relaunch after the quota resets.",
