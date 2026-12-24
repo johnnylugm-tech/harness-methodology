@@ -45,10 +45,10 @@ _LABEL = re.compile(r"label:\s*'([^']*)'")
 
 # The only agent dispatches allowed to sit after the exit gate's verdict.
 # Every one of them commits, tags, pushes or reads state — none authors a
-# deliverable. A ninth name appearing here is a decision, not a typo.
+# deliverable. Another name appearing here is a decision, not a typo.
 _POST_VERDICT_LABELS = frozenset({
     "advance-r", "advance-verify-r", "tag-advance-r", "cleanup-r",
-    "sync-", "sync-handover-note", "record-block",
+    "sync-", "sync-verify-", "sync-handover-note", "record-block",
 })
 
 

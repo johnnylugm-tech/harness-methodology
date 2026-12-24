@@ -78,7 +78,7 @@ their own commits; all 7 prompt-side TRACE-PRECHECK ritual lines deleted
 dispatch labels (carrier / judgment / mixed × verdict anchor js-regex /
 schema / text-token / none); a new dispatch fails CI until classified;
 carriers may not gate on LLM prose (1 grandfathered exception asserted).
-Remaining text-token rows are the hardening queue (sync* first).
+The hardening queue this left (sync* first) was emptied in Round 124.
 
 **S3 — Checker false positives are asymmetrically expensive.**
 → 站3a: spec-satisfiability probe — provably-impossible spec constraints

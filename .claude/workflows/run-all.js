@@ -818,6 +818,7 @@ async function runSubTask(cfg) {
 
 
 
+
 async function persistApproval(deliverableId, b2, diskPath) {
   const approvalPayload = JSON.stringify({
     fr: deliverableId,
@@ -1008,7 +1009,7 @@ async function runPeerReview(approvedDocs) {
 phase('P1 · Preflight')
 log('Preflight: bootstrap-env + run-phase 1 + CI wiring + load-context (orchestrator-side retry: max 3 per plan)')
 
-let preflightReport = ''
+let preflightReport = null
 for (let pfAttempt = 1; pfAttempt <= 3; pfAttempt++) {
   log('  --- Preflight attempt ' + pfAttempt + '/3 ---')
   preflightReport = await dispatch(
@@ -1028,23 +1029,23 @@ for (let pfAttempt = 1; pfAttempt <= 3; pfAttempt++) {
     + '   If any missing: ' + PY + ' ' + REPO + '/harness_cli.py init-project --phase 1 --project ' + REPO + ' --overwrite\n'
     + '3. mkdir -p ' + REPO + '/.sessi-work && ' + PY + ' ' + REPO + '/harness_cli.py load-context --phase 1 --project ' + REPO + ' --json > ' + REPO + '/.sessi-work/phase1_ctx.json\n\n'
     + '4. READ THE LESSONS BLOCK: Bash `cat ' + REPO + '/.sessi-work/phase1_ctx.json` and READ the `lessons` field (compact markdown, "" if none). DO NOT repeat those past failure modes in your preflight or any follow-up P1 work. (Direction C — past lessons injection)\n\n'
-    + 'Report final outcome as plain text: "PREFLIGHT: PASS" or "PREFLIGHT: FAIL — <one-line reason>".\n\n'
+    + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if every step above succeeded; reason = one-line summary (on FAIL: which step + verbatim error tail).\n\n'
     + 'ABSOLUTE SCOPE RULES (violations will break the pipeline):\n'
     + '- ONLY run the 4 steps above. Zero other harness commands.\n'
     + '- DO NOT run validate-handoff — Phase 1 is the FIRST phase; there is no upstream phase to validate.\n'
     + '- DO NOT run advance-phase, push-checkpoint, run-gate, or any phase-transition command.\n'
     + '- DO NOT do B-2 review, constitution-check, or peer-review work.\n'
     + '- DO NOT write any new P1 deliverables (you MAY edit existing ones if needed to fix Drift/Constitution).',
-    { label: 'preflight-a' + pfAttempt, phase: 'P1 · Preflight', agentType: 'general-purpose' },
+    { label: 'preflight-a' + pfAttempt, phase: 'P1 · Preflight', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
   )
-  if (typeof preflightReport === 'string' && /PREFLIGHT:\s*PASS/.test(preflightReport)) {
+  if (preflightReport && preflightReport.pass === true) {
     log('  PREFLIGHT PASSED (attempt ' + pfAttempt + ')')
     break
   }
   log('  attempt ' + pfAttempt + ' did not PASS — retry')
 }
-if (!(typeof preflightReport === 'string' && /PREFLIGHT:\s*PASS/.test(preflightReport))) {
-  return halt('preflight', { error: 'Phase 1 preflight did not PASS in 3 orchestrator attempts', raw: String(preflightReport ?? '').slice(-800) })
+if (!(preflightReport && preflightReport.pass === true)) {
+  return halt('preflight', { error: 'Phase 1 preflight did not PASS in 3 orchestrator attempts', raw: String((preflightReport && preflightReport.reason) ?? '').slice(-800) })
 }
 
 
@@ -1316,25 +1317,24 @@ const testInvB2 = testInvResult.b2
 phase('P1 · Constitution Check')
 log('Run check-constitution until PASS (max 5 retries; then human escalation)')
 
-let constitutionResult = ''
+let constitutionResult = null
 for (let cAttempt = 1; cAttempt <= 5; cAttempt++) {
   log('  --- Constitution attempt ' + cAttempt + '/5 ---')
-  const cR = await dispatch(
+  constitutionResult = await dispatch(
     'Run EXACTLY this command via Bash:\n'
     + PY + ' ' + REPO + '/harness_cli.py check-constitution --phase 1 --project ' + REPO + '\n\n'
-    + 'Report final outcome as plain text: "CONSTITUTION: PASS" or "CONSTITUTION: FAIL — <one-line reason>".\n\n'
+    + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if the LAST run of that command exited 0; reason = its verbatim output tail.\n\n'
     + 'If FAIL: fix documents (add missing keywords), then re-run until PASS. Max 5 attempts total.',
-    { label: 'constitution-' + cAttempt, phase: 'P1 · Constitution Check', agentType: 'general-purpose' },
+    { label: 'constitution-' + cAttempt, phase: 'P1 · Constitution Check', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
   )
-  constitutionResult = String(cR ?? '')
-  if (/CONSTITUTION:\s*PASS/.test(constitutionResult)) {
+  if (constitutionResult && constitutionResult.pass === true) {
     log('  CONSTITUTION PASSED (attempt ' + cAttempt + ')')
     break
   }
   log('  attempt ' + cAttempt + ' did not PASS — retry')
 }
-if (!/CONSTITUTION:\s*PASS/.test(constitutionResult)) {
-  return halt('constitution', { error: 'Constitution check did not PASS in 5 attempts', raw: String(constitutionResult ?? '').slice(-800) })
+if (!(constitutionResult && constitutionResult.pass === true)) {
+  return halt('constitution', { error: 'Constitution check did not PASS in 5 attempts', raw: String((constitutionResult && constitutionResult.reason) ?? '').slice(-800) })
 }
 
 
@@ -1357,15 +1357,15 @@ log('check-artifact-consistency --forward-refs-only (catch invented filenames be
 const fwdRefRaw = await dispatch(
   'Run EXACTLY this command via Bash:\n'
   + PY + ' ' + REPO + '/harness_cli.py check-artifact-consistency --forward-refs-only --project ' + REPO + '\n\n'
-  + 'Report final outcome as plain text: "FWDREF: PASS" or "FWDREF: FAIL — <one-line reason>".\n\n'
+  + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if that command exited 0; reason = its verbatim output tail.\n\n'
   + 'If FAIL, also report which file(s) contain illegal forward references.',
-  { label: 'forward-ref-check', phase: 'P1 · Forward Ref Check', agentType: 'general-purpose' },
+  { label: 'forward-ref-check', phase: 'P1 · Forward Ref Check', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
 )
-if (!/FWDREF:\s*PASS/.test(String(fwdRefRaw ?? ''))) {
-  return {
+if (!(fwdRefRaw && fwdRefRaw.pass === true)) {
+  return halt('forward-ref-check', {
     error: 'Forward ref check FAILED — illegal forward reference in P1 artifact (invented filename like ARCHITECTURE.md). Fix the artifact before push.',
-    raw: String(fwdRefRaw ?? '').slice(-500),
-  }
+    raw: String((fwdRefRaw && fwdRefRaw.reason) ?? '').slice(-500),
+  })
 }
 log('  Forward ref check PASSED')
 
@@ -1418,25 +1418,24 @@ if (!previewClean) {
 phase('P1 · Push')
 log('push-checkpoint --phase 1 (retry until success; NO --no-verify)')
 
-let pushResult = ''
+let pushResult = null
 for (let pAttempt = 1; pAttempt <= 5; pAttempt++) {
   log('  --- Push attempt ' + pAttempt + '/5 ---')
-  const pR = await dispatch(
+  pushResult = await dispatch(
     'Run EXACTLY this command via Bash:\n'
     + PY + ' ' + REPO + '/harness_cli.py push-checkpoint --phase 1 --project ' + REPO + '\n\n'
-    + 'Report final outcome as plain text: "PUSH: PASS" or "PUSH: FAIL — <one-line reason>".\n\n'
+    + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if the LAST run of that command exited 0; reason = its verbatim output tail.\n\n'
     + 'Do NOT use --no-verify. Read the error and fix if FAIL.',
-    { label: 'push-' + pAttempt, phase: 'P1 · Push', agentType: 'general-purpose' },
+    { label: 'push-' + pAttempt, phase: 'P1 · Push', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
   )
-  pushResult = String(pR ?? '')
-  if (/PUSH:\s*PASS/.test(pushResult)) {
+  if (pushResult && pushResult.pass === true) {
     log('  PUSH PASSED (attempt ' + pAttempt + ')')
     break
   }
   log('  attempt ' + pAttempt + ' did not PASS — read error + retry')
 }
-if (!/PUSH:\s*PASS/.test(pushResult)) {
-  return halt('push-checkpoint', { error: 'push-checkpoint did not PASS in 5 attempts', raw: String(pushResult ?? '').slice(-800) })
+if (!(pushResult && pushResult.pass === true)) {
+  return halt('push-checkpoint', { error: 'push-checkpoint did not PASS in 5 attempts', raw: String((pushResult && pushResult.reason) ?? '').slice(-800) })
 }
 
 
@@ -1905,7 +1904,7 @@ phase('P2 · Entry & Preflight')
 log('ENTRY-CHECK + P1-ARTIFACTS + run-phase 2 + validate-handoff + CI + load-context')
 
 const MAX_PREFLIGHT_ATTEMPTS = 3
-let preflightPass = false, preflightReport = ''
+let preflightPass = false, preflightReport = null
 for (let attempt = 1; attempt <= MAX_PREFLIGHT_ATTEMPTS; attempt++) {
   log('  preflight attempt ' + attempt + '/' + MAX_PREFLIGHT_ATTEMPTS)
   preflightReport = await dispatch(
@@ -1919,22 +1918,22 @@ for (let attempt = 1; attempt <= MAX_PREFLIGHT_ATTEMPTS; attempt++) {
     + '5. PREFLIGHT-CI: confirm `' + REPO + '/.github/workflows/harness_quality_gate.yml` (CI workflow) + `' + REPO + '/.git/hooks/prepare-commit-msg` (git hook) both exist; confirm state.json current_phase=2. If stale: `' + PY + ' ' + REPO + '/harness_cli.py init-project --phase 2 --project ' + REPO + ' --overwrite`.\n'
     + '6. LOAD-CONTEXT: `mkdir -p ' + REPO + '/.sessi-work && ' + PY + ' ' + REPO + '/harness_cli.py load-context --phase 2 --project ' + REPO + ' --json > ' + REPO + '/.sessi-work/phase2_ctx.json`.\n\n'
     + '7. READ THE LESSONS BLOCK: after step 6, Bash `cat ' + REPO + '/.sessi-work/phase2_ctx.json` and READ the `lessons` field (compact markdown, "" if none). DO NOT repeat those past failure modes in this preflight or any follow-up P2 work. (Direction C — past lessons injection)\n\n'
-    + 'Report plain text: "PREFLIGHT: PASS" or "PREFLIGHT: FAIL — <one-line reason>".\n\n'
+    + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if ALL steps above succeeded; reason = one-line summary (on FAIL: which step + verbatim error tail).\n\n'
     + 'SCOPE RULES:\n'
     + '- DO NOT write any P2 deliverable (SAD/ADR/TEST_SPEC).\n'
     + '- DO NOT run advance-phase, push-checkpoint, run-gate.\n'
     + '- DO NOT modify files inside harness/ (HR-17).\n'
     + '- ONLY run the commands above, fix preflight issues, and report.',
-    { label: 'preflight-' + attempt, phase: 'P2 · Entry & Preflight', agentType: 'general-purpose' },
+    { label: 'preflight-' + attempt, phase: 'P2 · Entry & Preflight', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
   )
-if (preflightReport === null || preflightReport === undefined || preflightReport === '' || typeof preflightReport !== 'string') {
+if (preflightReport === null || preflightReport === undefined || typeof preflightReport !== 'object') {
   log('  preflight agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
   return { session_limit_blocked: true, phase: 2, step: 'preflight', message: 'Agent hit session/rate limit during preflight. Resume after quota reset — state.json is untouched.' }
 }
-  preflightPass = typeof preflightReport === 'string' && /PREFLIGHT:\s*PASS/.test(preflightReport)
+  preflightPass = preflightReport.pass === true
   if (preflightPass) break
 }
-if (!preflightPass) return halt('preflight', { error: 'Phase 2 preflight did not PASS after ' + MAX_PREFLIGHT_ATTEMPTS + ' attempts', raw: String(preflightReport ?? '').slice(-600) })
+if (!preflightPass) return halt('preflight', { error: 'Phase 2 preflight did not PASS after ' + MAX_PREFLIGHT_ATTEMPTS + ' attempts', raw: String((preflightReport && preflightReport.reason) ?? '').slice(-600) })
 
 
 
@@ -2033,20 +2032,21 @@ const adrConstReport = await dispatch(
   + 'Command: `' + PY + ' ' + REPO + '/harness_cli.py check-constitution --phase 2 --project ' + REPO + ' --file 02-architecture/adr/ADR.md`\n'
   + '- PASS → proceed to the next command below.\n'
   + '- FAIL → the output lists `missing: <keywords>` on each sub-threshold dimension. Add substantive content covering those exact terms (e.g. a traceability table linking each decision to the SRS FR-IDs and specification it satisfies), remove any template-stub markers, re-run until PASS. Do NOT keyword-stuff — fold the terms into real decision context.\n'
-  + '- File missing ([SKIP] exit 0) → report "ADR-CONSTITUTION: FAIL — ADR.md missing" (escalate).\n\n'
+  + '- File missing ([SKIP] exit 0) → pass=false, reason: ADR.md missing (escalate).\n\n'
   + 'After check-constitution PASSes, ALSO run: `' + PY + ' ' + REPO + '/harness_cli.py check-artifact-consistency --project ' + REPO + '`\n'
-  + '- PASS → report "ADR-CONSTITUTION: PASS".\n'
+  + '- Both PASS → done.\n'
   + '- FAIL on nfr_not_traced → the output names the missing NFR-ID. Read the corresponding SRS.md NFR section, then add a genuine traceability-table row for it (a real owning decision, or — if the NFR is cross-cutting with no single owning decision — a short honest ADR entry saying so). Do NOT invent test file paths, benchmark designs, gate numbers, or phase-mechanics that are not already documented elsewhere in this project (SRS.md / SAD.md / SPEC.md) — cite only what those files actually say. Re-run both commands until both PASS.\n'
   + '- FAIL on illegal_forward_ref → remove/correct the invented filename reference. Re-run both commands until both PASS.\n\n'
+  + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if the LAST run of BOTH commands exited 0; reason = the verbatim output tail.\n\n'
   + 'SCOPE RULES:\n- DO NOT touch SAD/TEST_SPEC.\n- DO NOT run phase-transition commands.\n- ONLY check-constitution + check-artifact-consistency on ADR.md and fix it.',
-  { label: 'constitution-adr', phase: 'P2 · Constitution Check — ADR', agentType: 'general-purpose' },
+  { label: 'constitution-adr', phase: 'P2 · Constitution Check — ADR', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
 )
-if (adrConstReport === null || adrConstReport === undefined || adrConstReport === '' || typeof adrConstReport !== 'string') {
+if (adrConstReport === null || adrConstReport === undefined || typeof adrConstReport !== 'object') {
   log('  adr-constitution agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
   return { session_limit_blocked: true, phase: 2, step: 'adr-constitution', message: 'Agent hit session/rate limit during adr-constitution. Resume after quota reset — state.json is untouched.' }
 }
-if (!(typeof adrConstReport === 'string' && /ADR-CONSTITUTION:\s*PASS/.test(adrConstReport))) {
-  return halt('adr-constitution', { error: 'ADR constitution check did not PASS', raw: String(adrConstReport ?? '').slice(-500) })
+if (adrConstReport.pass !== true) {
+  return halt('adr-constitution', { error: 'ADR constitution check did not PASS', raw: String(adrConstReport.reason ?? '').slice(-500) })
 }
 {
   const aciVerify = await dispatch(
@@ -2137,41 +2137,42 @@ const sabReport = await dispatch(
   + '2. SAB-VALIDATE: `' + PY + ' ' + REPO + '/harness/scripts/generate_sab.py --validate --project ' + REPO + '`. Must exit 0. Fix unknown NFR type / phase-as-string until PASS.\n'
   + '3. SAB-GENERATE: `' + PY + ' ' + REPO + '/harness/scripts/generate_sab.py --project ' + REPO + '` (add --overwrite if SAB.json exists). Produces .methodology/SAB.json.\n'
   + '4. Write .importlinter: one contract per import-linter-typed constraint, exactly matching it. `' + PY + ' ' + REPO + '/harness_cli.py check-constraint-config --project ' + REPO + '` must exit 0.\n\n'
-  + 'Report plain text: "SAB: PASS" or "SAB: FAIL — <reason>".\n\n'
+  + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if steps 2-4 all exited 0 on their last run; reason = the verbatim output tail.\n\n'
   + 'SCOPE RULES:\n- DO NOT modify harness/ source (running harness/scripts/generate_sab.py is allowed, editing it is NOT — HR-17).\n- DO NOT run advance-phase / push / run-gate.\n- ONLY edit SAD.md §5 SAB block + .importlinter + run generate_sab.py validate/generate.',
-  { label: 'sab-generation', phase: 'P2 · SAB Generation', agentType: 'general-purpose' },
+  { label: 'sab-generation', phase: 'P2 · SAB Generation', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
 )
-if (sabReport === null || sabReport === undefined || sabReport === '' || typeof sabReport !== 'string') {
+if (sabReport === null || sabReport === undefined || typeof sabReport !== 'object') {
   log('  sab-generation agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
   return { session_limit_blocked: true, phase: 2, step: 'sab-generation', message: 'Agent hit session/rate limit during sab-generation. Resume after quota reset — state.json is untouched.' }
 }
-if (!(typeof sabReport === 'string' && /SAB:\s*PASS/.test(sabReport))) {
-  return halt('sab-generation', { error: 'SAB generation did not PASS', raw: String(sabReport ?? '').slice(-500) })
+if (sabReport.pass !== true) {
+  return halt('sab-generation', { error: 'SAB generation did not PASS', raw: String(sabReport.reason ?? '').slice(-500) })
 }
 
 
 
 phase('P2 · Constitution Check')
 log('check-constitution --phase 2 until PASS (max 5 attempts)')
-let constPass = false, constReport = ''
+let constPass = false, constReport = null
 for (let attempt = 1; attempt <= 5; attempt++) {
   log('  attempt ' + attempt + '/5')
   constReport = await dispatch(
     'YOU ARE THE PHASE-2 CONSTITUTION CHECKER. Run bash, fix, report.\n'
     + 'REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
     + 'Command: `' + PY + ' ' + REPO + '/harness_cli.py check-constitution --phase 2 --project ' + REPO + '`\n'
-    + 'If PASS: report "CONSTITUTION: PASS". If FAIL: the output lists `missing: <keywords>` on each sub-threshold dimension — surgically fold those exact terms into the relevant P2 doc as real content (e.g. a traceability table to SRS FR-IDs), do NOT remove content or keyword-stuff, re-run until PASS.\n\n'
+    + 'If FAIL: the output lists `missing: <keywords>` on each sub-threshold dimension — surgically fold those exact terms into the relevant P2 doc as real content (e.g. a traceability table to SRS FR-IDs), do NOT remove content or keyword-stuff, re-run until PASS.\n\n'
+    + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if the LAST run of that command exited 0; reason = its verbatim output tail.\n\n'
     + 'SCOPE RULES:\n- DO NOT run advance-phase/push/run-gate.\n- ONLY check-constitution + edit P2 deliverables to fix.',
-    { label: 'constitution-' + attempt, phase: 'P2 · Constitution Check', agentType: 'general-purpose' },
+    { label: 'constitution-' + attempt, phase: 'P2 · Constitution Check', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
   )
-if (constReport === null || constReport === undefined || constReport === '' || typeof constReport !== 'string') {
+if (constReport === null || constReport === undefined || typeof constReport !== 'object') {
   log('  constitution agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
   return { session_limit_blocked: true, phase: 2, step: 'constitution', message: 'Agent hit session/rate limit during constitution. Resume after quota reset — state.json is untouched.' }
 }
-  constPass = typeof constReport === 'string' && /CONSTITUTION:\s*PASS/.test(constReport)
+  constPass = constReport.pass === true
   if (constPass) break
 }
-if (!constPass) return halt('constitution', { error: 'Phase 2 constitution check FAIL after 5 attempts', raw: String(constReport ?? '').slice(-500) })
+if (!constPass) return halt('constitution', { error: 'Phase 2 constitution check FAIL after 5 attempts', raw: String((constReport && constReport.reason) ?? '').slice(-500) })
 
 log('check-artifact-consistency (post-SAB SEC-VALIDATE)')
 const aciPostSab = await dispatch(
@@ -2327,7 +2328,7 @@ if (!previewClean) {
 
 phase('P2 · Push')
 log('push-checkpoint --phase 2 (retry until success)')
-let pushOk = false, pushReport = ''
+let pushOk = false, pushReport = null
 for (let attempt = 1; attempt <= 5; attempt++) {
   log('  attempt ' + attempt + '/5')
   pushReport = await dispatch(
@@ -2336,18 +2337,18 @@ for (let attempt = 1; attempt <= 5; attempt++) {
     + 'Step 1 (Bash): `' + PY + ' ' + REPO + '/harness_cli.py push-checkpoint --phase 2 --project ' + REPO + '`\n'
     + '  - If blocked by a hook error: its output names what is wrong — fix that (NOT --no-verify), re-run. Retry until success.\n'
     + 'Step 2: Read ' + REPO + '/HANDOVER.md and confirm it exists.\n'
-    + 'Report: "PUSH: PASS|FAIL — <details>".\n\n'
+    + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if the LAST push-checkpoint run exited 0 and HANDOVER.md exists; reason = the verbatim output tail.\n\n'
     + 'SCOPE RULES:\n- DO NOT re-do any P2 deliverable.\n- DO NOT run advance-phase here.\n- DO NOT use --no-verify.\n- ONLY push + verify HANDOVER.md.',
-    { label: 'push-' + attempt, phase: 'P2 · Push', agentType: 'general-purpose' },
+    { label: 'push-' + attempt, phase: 'P2 · Push', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
   )
-if (pushReport === null || pushReport === undefined || pushReport === '' || typeof pushReport !== 'string') {
+if (pushReport === null || pushReport === undefined || typeof pushReport !== 'object') {
   log('  push-checkpoint agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
   return { session_limit_blocked: true, phase: 2, step: 'push-checkpoint', message: 'Agent hit session/rate limit during push-checkpoint. Resume after quota reset — state.json is untouched.' }
 }
-  pushOk = typeof pushReport === 'string' && /PUSH:\s*PASS/.test(pushReport)
+  pushOk = pushReport.pass === true
   if (pushOk) break
 }
-if (!pushOk) return halt('push-checkpoint', { error: 'push-checkpoint --phase 2 did not succeed in 5 attempts', raw: String(pushReport ?? '').slice(-500) })
+if (!pushOk) return halt('push-checkpoint', { error: 'push-checkpoint --phase 2 did not succeed in 5 attempts', raw: String((pushReport && pushReport.reason) ?? '').slice(-500) })
 
 
 
@@ -2953,7 +2954,13 @@ let syncPass = false
 for (let sAttempt = 1; sAttempt <= SYNC_MAX_ATTEMPTS; sAttempt++) {
   syncReport = await dispatch(SYNC_PROMPT, { label: 'sync-' + sAttempt, phase: 'P3 · Sync', agentType: 'general-purpose' })
   const syncText = String(syncReport ?? '')
-  syncPass = /SYNC:\s*PASS/.test(syncText)
+  const syncV = await dispatch(
+    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main; '
+    + 'git -C ' + REPO + ' merge-base --is-ancestor main origin/main ); echo "RC=$?"`\n'
+    + 'Do not fix or push anything. Report via the StructuredOutput tool: rc = the RC= line integer.',
+    { label: 'sync-verify-' + sAttempt, phase: 'P3 · Sync', agentType: 'general-purpose', schema: RC_SCHEMA },
+  )
+  syncPass = !!(syncV && syncV.rc === 0)
   if (syncPass) break
   if (/\[HARNESS-BUG\][^\n]*\n {2}This is a bug in harness-methodology itself/i.test(syncText)) {
     log('  Sync reports [HARNESS-BUG] — harness-methodology crashed; not a project blocker and not something a retry can clear')
@@ -5490,7 +5497,13 @@ let syncPass = false
 for (let sAttempt = 1; sAttempt <= SYNC_MAX_ATTEMPTS; sAttempt++) {
   syncReport = await dispatch(SYNC_PROMPT, { label: 'sync-' + sAttempt, phase: 'P8 · Sync', agentType: 'general-purpose' })
   const syncText = String(syncReport ?? '')
-  syncPass = /SYNC:\s*PASS/.test(syncText)
+  const syncV = await dispatch(
+    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main; '
+    + 'git -C ' + REPO + ' merge-base --is-ancestor main origin/main && for t in $(git -C ' + REPO + ' tag -l "harness-v*"); do git -C ' + REPO + ' ls-remote --exit-code origin "refs/tags/$t" >/dev/null || exit 1; done ); echo "RC=$?"`\n'
+    + 'Do not fix or push anything. Report via the StructuredOutput tool: rc = the RC= line integer.',
+    { label: 'sync-verify-' + sAttempt, phase: 'P8 · Sync', agentType: 'general-purpose', schema: RC_SCHEMA },
+  )
+  syncPass = !!(syncV && syncV.rc === 0)
   if (syncPass) break
   if (/\[HARNESS-BUG\][^\n]*\n {2}This is a bug in harness-methodology itself/i.test(syncText)) {
     log('  Sync reports [HARNESS-BUG] — harness-methodology crashed; not a project blocker and not something a retry can clear')

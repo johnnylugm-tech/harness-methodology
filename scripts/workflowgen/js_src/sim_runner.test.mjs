@@ -12,7 +12,9 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -102,6 +104,9 @@ function happyOverrides() {
     { match: /^persist|^write-approval/, respond: { pass: true, reason: '[write-approval] OK — wrote approval JSON (137 bytes)' } },
   ]
 }
+
+/** origin/main does not contain main: what a rejected push leaves behind. */
+const NOT_ON_ORIGIN = { match: /^sync-verify/, respond: { rc: 1 } }
 
 /** meta.phases titles declared at the top of a generated file. */
 async function declaredPhases(file) {
@@ -388,7 +393,7 @@ test('phase3 TDD loop: a rate-limited verifier is a session block, not a Gate 1 
 // safety net). phase7 is the simplest consumer (Sync is its last phase box).
 test('phase7 Sync: a FAIL verdict early-returns an error (post-advance push did not PASS)', async () => {
   const overrides = [
-    { match: /^sync-\d+$/, respond: 'SYNC: FAIL — simulated push rejection' },
+    NOT_ON_ORIGIN, { match: /^sync-\d+$/, respond: 'SYNC: FAIL — simulated push rejection' },
     ...happyOverrides(),
   ]
   const { result, events } = await runWorkflow(WF('phase7-risk.js'), makeHappyResponder(overrides))
@@ -397,7 +402,7 @@ test('phase7 Sync: a FAIL verdict early-returns an error (post-advance push did 
   // Round 43 站3: the step now retries WITH repair authority before giving up.
   // A content blocker needs a second attempt after the fix; an unbounded loop
   // would spin on a blocker no agent can clear.
-  const attempts = events.agents.filter((a) => a.label.startsWith('sync-')).length
+  const attempts = events.agents.filter((a) => /^sync-\d+$/.test(a.label)).length
   assert.equal(attempts, 3, 'Sync must exhaust its bounded retry, not stop at one')
 })
 
@@ -406,13 +411,13 @@ test('phase7 Sync: a FAIL verdict early-returns an error (post-advance push did 
 // there (Round 13 站2's routing rule).
 test('phase7 Sync: [HARNESS-BUG] stops the loop instead of retrying', async () => {
   const overrides = [
-    { match: /^sync-\d+$/, respond: 'SYNC: FAIL — harness-methodology itself crashed\n[HARNESS-BUG] ValueError: foo\n  This is a bug in harness-methodology itself\n  Crash bundle: .methodology/crash/x.json' },
+    NOT_ON_ORIGIN, { match: /^sync-\d+$/, respond: 'SYNC: FAIL — harness-methodology itself crashed\n[HARNESS-BUG] ValueError: foo\n  This is a bug in harness-methodology itself\n  Crash bundle: .methodology/crash/x.json' },
     ...happyOverrides(),
   ]
   const { result, events } = await runWorkflow(WF('phase7-risk.js'), makeHappyResponder(overrides))
   assert.equal(result.harness_bug_detected, true, JSON.stringify(result).slice(0, 200))
   assert.equal(result.step, 'sync')
-  const attempts = events.agents.filter((a) => a.label.startsWith('sync-')).length
+  const attempts = events.agents.filter((a) => /^sync-\d+$/.test(a.label)).length
   assert.equal(attempts, 1, 'a harness crash must stop the loop on the first sighting')
 })
 
@@ -863,12 +868,12 @@ test('run-all drops exactly the six foldable Sync dispatches, and nothing else',
   }
   const soloTotal = solo.reduce((n, r) => n + r.events.agents.length, 0)
   const runAllTotal = events.agents.length
-  // -6 sync dispatches, +1 phase-cursor read.
-  assert.equal(runAllTotal, soloTotal - SYNC_FOLDED.length + 1,
-    `expected ${soloTotal} - ${SYNC_FOLDED.length} + 1 dispatches, got ${runAllTotal}`)
+  // -6 sync dispatches and the git check each carries, +1 phase-cursor read.
+  assert.equal(runAllTotal, soloTotal - 2 * SYNC_FOLDED.length + 1,
+    `expected ${soloTotal} - 2 * ${SYNC_FOLDED.length} + 1 dispatches, got ${runAllTotal}`)
 
   for (let n = 1; n <= 8; n += 1) {
-    const syncCalls = phaseLabels(events, n).filter((l) => l.startsWith('sync-')).length
+    const syncCalls = phaseLabels(events, n).filter((l) => /^sync-\d+$/.test(l)).length
     assert.equal(syncCalls, SYNC_FOLDED.includes(n) ? 0 : 1,
       `P${n} sync dispatch count is wrong for the fold policy`)
   }
@@ -920,11 +925,11 @@ test('run-all fails closed when the cursor cannot be read', async () => {
 // the recordBlock calls could be dropped and every other test would stay green,
 // which is the exact blind spot Round 27 站6 opened this file for run-all to fix.
 test('round48: a phase that halts records where it stopped, exactly once', async () => {
-  // Only the cursor is pinned: with no happy-path overrides the run reaches
+  // Only the cursor and the push's outcome are pinned: the run reaches
   // Phase 8's post-advance push and stops there, which is the driver's
   // `outcome.error` branch — the one 93 of the 125 halt sites arrive through.
   const { result, events } = await runWorkflow(
-    RUNALL, makeHappyResponder([cursorAt(8)]),
+    RUNALL, makeHappyResponder([cursorAt(8), NOT_ON_ORIGIN]),
   )
   assert.match(String(result.error ?? ''), /Phase 8/)
   const recorded = events.agents.filter((a) => a.label === 'record-block')
@@ -1090,7 +1095,7 @@ test('run-all does nothing when the project is past Phase 8', async () => {
 // with an instruction to not retry or escalate on the one path whose job is
 // reporting why the pipeline failed.
 test('round48: recordBlock is schema-verified, not fire-and-forget', async () => {
-  const { events } = await runWorkflow(RUNALL, makeHappyResponder([cursorAt(8)]))
+  const { events } = await runWorkflow(RUNALL, makeHappyResponder([cursorAt(8), NOT_ON_ORIGIN]))
   const recorded = events.agents.filter((a) => a.label === 'record-block')
   assert.equal(recorded.length, 1)
   assert.ok(!recorded[0].prompt.includes('Do nothing else'))
@@ -1317,7 +1322,7 @@ for (const name of ALL_WORKFLOW_FILES) {
 // step at the site that knows it and the driver reads it back.
 test('round50: the recorded step is the one the halt site named', async () => {
   const { result, events } = await runWorkflow(
-    RUNALL, makeHappyResponder([cursorAt(8)]),
+    RUNALL, makeHappyResponder([cursorAt(8), NOT_ON_ORIGIN]),
   )
   assert.equal(result.halt_step, 'post-advance-push',
     'the driver returns the step the phase halted at, not a generic name')
@@ -2312,4 +2317,69 @@ test('round123: run-all does not start Phase 2 on a Phase 1 that did not advance
     { match: /^advance$/, respond: 'I cannot report "ADVANCE: PASS".\nADVANCE: FAIL — x' }, ...happyOverrides()]))
   assert.equal(events.agents.filter((a) => /^record-block/.test(a.label)).length, 1)
   assert.ok(!events.agents.some((a) => /^P2 /.test(String(a.phase))), JSON.stringify([...new Set(events.agents.map((a) => a.phase))]))
+})
+
+// Every remaining verdict that was a search for "<WORD>: PASS" in an agent's prose. The first
+// report is the shape a real preflight took: a step line says PASS, the verdict says FAIL.
+const structured = (label, text) => ({ match: label, respond: (c) => (c.schema
+  ? { pass: false, reason: text, verify_rc: 1, detail: text } : text) })
+for (const [file, label, word, step] of [
+  ['phase1-requirements.js', /^preflight/, 'PREFLIGHT', 'preflight'],
+  ['phase1-requirements.js', /^constitution/, 'CONSTITUTION', 'constitution'],
+  ['phase1-requirements.js', /^forward-ref-check/, 'FWDREF', 'forward-ref-check'],
+  ['phase1-requirements.js', /^push-/, 'PUSH', 'push-checkpoint'],
+  ['phase2-architecture.js', /^preflight/, 'PREFLIGHT', 'preflight'],
+  ['phase2-architecture.js', /^constitution-adr/, 'ADR-CONSTITUTION', 'adr-constitution'],
+  ['phase2-architecture.js', /^sab-generation/, 'SAB', 'sab-generation'],
+  ['phase2-architecture.js', /^constitution-\d/, 'CONSTITUTION', 'constitution'],
+  ['phase2-architecture.js', /^push-/, 'PUSH', 'push-checkpoint'],
+]) {
+  test(`round124: ${file} — a ${word} report whose step passed and whose verdict did not`, async () => {
+    const { result } = await runWorkflow(WF(file), makeHappyResponder([
+      structured(label, `- Step 2 ${word}: PASS\n- Step 3: FAIL\n${word}: FAIL — x`), ...happyOverrides()]))
+    assert.equal(result.halt_step, step, JSON.stringify(result).slice(0, 300))
+  })
+}
+for (const file of ['phase1-requirements.js', 'phase2-architecture.js', 'phase4-testing.js', 'phase5-verification.js',
+  'phase6-quality.js', 'phase7-risk.js', 'phase8-config.js']) {
+  test(`round124: ${file} — SYNC: PASS while origin lacks the commit`, async () => {
+    const { result } = await runWorkflow(WF(file), makeHappyResponder([
+      NOT_ON_ORIGIN,
+      { match: /^sync-\d/, respond: 'SYNC: PASS' }, ...sweepOverrides(file)]))
+    assert.equal(result.halt_step, 'post-advance-push', JSON.stringify(result).slice(0, 300))
+  })
+}
+test('round124: a push that landed counts, however the agent words it', async () => {
+  const { result } = await runWorkflow(WF('phase4-testing.js'), makeHappyResponder([
+    { match: /^sync-verify/, respond: { rc: 0 } },
+    { match: /^sync-\d/, respond: 'Everything up-to-date' }, ...sweepOverrides('phase4-testing.js')]))
+  assert.equal(result.error, undefined, JSON.stringify(result).slice(0, 300))
+})
+test('round124: no workflow decides on "<WORD>: PASS" found in prose', async () => {
+  for (const name of [...ALL_WORKFLOW_FILES, 'run-all.js']) {
+    const src = await readFile(WF(name), 'utf8')
+    assert.deepEqual(src.match(/\/[A-Z-]+:\\s\*PASS\/\.test\([^)]*\)/g) || [], [], name)
+  }
+})
+test('round124: the Sync check itself, run against real repositories', async () => {
+  const { events } = await runWorkflow(WF('phase8-config.js'), makeHappyResponder(sweepOverrides('phase8-config.js')))
+  const prompt = events.agents.find((a) => /^sync-verify/.test(a.label)).prompt
+  const command = prompt.match(/`(.+)`/s)[1]
+  const dir = await mkdtemp(join(tmpdir(), 'sync-verify-'))
+  try {
+    const sh = (c) => execFileSync('bash', ['-c', c], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    const g = 'git -C work -c user.name=t -c user.email=t@example.com '
+    sh(`git init -q --bare origin.git && git init -q -b main work && git -C work config core.hooksPath /dev/null && ${g} commit -q --allow-empty -m a && git -C work remote add origin ../origin.git && git -C work push -q origin main`)
+    const repo = command.match(/git -C (\S+) fetch/)[1]
+    const rc = () => +sh(command.replaceAll('git -C ' + repo + ' ', 'git -C work ')).match(/RC=(\d+)/)[1]
+    assert.equal(rc(), 0, 'pushed')
+    sh(`${g} commit -q --allow-empty -m b`)
+    assert.notEqual(rc(), 0, 'a commit origin does not have')
+    sh('git -C work push -q origin main && git -C work tag harness-v4-x-score99')
+    assert.notEqual(rc(), 0, 'a release tag origin does not have')
+    sh('git -C work push -q origin --tags')
+    assert.equal(rc(), 0, 'both published')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

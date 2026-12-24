@@ -202,7 +202,7 @@ And three verdict anchors, strongest → weakest:
 |---|---|---|
 | `js-regex` | JS regex/startsWith on a CANONICAL string printed by a deterministic tool | must rewrite echoed stdout |
 | `schema` | AJV-validated StructuredOutput transcription of tool output | mistype a field (Bug #122 class) |
-| `text-token` | JS regex on the LLM's OWN prose (`/SYNC:\s*PASS/` …) | just write the token |
+| `text-token` | JS regex on the LLM's OWN prose (`/<WORD>:\s*PASS/` …) | just write the token |
 
 Station-2 changes moved the highest-traffic verdicts up this ladder:
 
@@ -219,11 +219,10 @@ Station-2 changes moved the highest-traffic verdicts up this ladder:
   commit (`cli/_shared.ensure_fresh_attestation`, same freshness probe
   the prepare-commit-msg hook uses).
 
-Remaining `text-token` rows are hardening candidates, in priority order
-(traffic × blast radius): `sync*` (a git-log proxy carrier would be
-canonical), P1/P2 `preflight*`/`constitution*`/`forward-ref-check`
-(prose-token gates on fix loops), `push-*`/`milestone-*`/`advance*`
-(mitigated — their authoritative verdicts already come from the paired
-`*-verify-r` carriers; the prose token only steers retry pacing).
-`aci-post-sab` is a grandfathered carrier-on-prose exception, asserted
+Round 124 emptied the hardening queue: P1/P2 `preflight*`, `constitution*`,
+`forward-ref-check`, `sab-generation` and `push-*` report through
+VERDICT_SCHEMA as P3-P8 already did, and `sync-*` is judged by the
+`sync-verify-*` carrier (git: is main on origin). The remaining
+`text-token` rows (`advance*`, gate orchestrators) are narrative beside a
+`*-verify-r` carrier. `aci-post-sab` is a grandfathered carrier-on-prose exception, asserted
 as exactly-one in the registry test.

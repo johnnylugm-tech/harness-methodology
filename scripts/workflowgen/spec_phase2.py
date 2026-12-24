@@ -84,7 +84,7 @@ def _render_phase2_entry_preflight() -> str:
         + "log('ENTRY-CHECK + P1-ARTIFACTS + run-phase 2 + validate-handoff + CI + load-context')\n"
         + "\n"
         + "const MAX_PREFLIGHT_ATTEMPTS = 3\n"
-        + "let preflightPass = false, preflightReport = ''\n"
+        + "let preflightPass = false, preflightReport = null\n"
         + "for (let attempt = 1; attempt <= MAX_PREFLIGHT_ATTEMPTS; attempt++) {\n"
         + "  log('  preflight attempt ' + attempt + '/' + MAX_PREFLIGHT_ATTEMPTS)\n"
         + "  preflightReport = await agent(\n"
@@ -98,22 +98,23 @@ def _render_phase2_entry_preflight() -> str:
         + "    + '5. PREFLIGHT-CI: confirm `' + REPO + '/.github/workflows/harness_quality_gate.yml` (CI workflow) + `' + REPO + '/.git/hooks/prepare-commit-msg` (git hook) both exist; confirm state.json current_phase=2. If stale: `' + PY + ' ' + REPO + '/harness_cli.py init-project --phase 2 --project ' + REPO + ' --overwrite`.\\n'\n"
         + "    + '6. LOAD-CONTEXT: `mkdir -p ' + REPO + '/.sessi-work && ' + PY + ' ' + REPO + '/harness_cli.py load-context --phase 2 --project ' + REPO + ' --json > ' + REPO + '/.sessi-work/phase2_ctx.json`.\\n\\n'\n"
         + "    + '7. READ THE LESSONS BLOCK: after step 6, Bash `cat ' + REPO + '/.sessi-work/phase2_ctx.json` and READ the `lessons` field (compact markdown, \"\" if none). DO NOT repeat those past failure modes in this preflight or any follow-up P2 work. (Direction C — past lessons injection)\\n\\n'\n"
-        + "    + 'Report plain text: \"PREFLIGHT: PASS\" or \"PREFLIGHT: FAIL — <one-line reason>\".\\n\\n'\n"
+        + "    + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if ALL steps above succeeded; reason = one-line summary (on FAIL: which step + verbatim error tail).\\n\\n'\n"
         + "    + 'SCOPE RULES:\\n'\n"
         + "    + '- DO NOT write any P2 deliverable (SAD/ADR/TEST_SPEC).\\n'\n"
         + "    + '- DO NOT run advance-phase, push-checkpoint, run-gate.\\n'\n"
         + "    + '- DO NOT modify files inside harness/ (HR-17).\\n'\n"
         + "    + '- ONLY run the commands above, fix preflight issues, and report.',\n"
-        + "    { label: 'preflight-' + attempt, phase: 'Entry & Preflight', agentType: 'general-purpose' },\n"
+        + "    { label: 'preflight-' + attempt, phase: 'Entry & Preflight', agentType: 'general-purpose', schema: VERDICT_SCHEMA },\n"
         + "  )\n"
         + S.render_session_block_guard(
             'preflightReport', 'preflight', 2,
             message='Agent hit session/rate limit during preflight. Resume after quota reset — state.json is untouched.',
+            payload='object',
         )
-        + "  preflightPass = typeof preflightReport === 'string' && /PREFLIGHT:\\s*PASS/.test(preflightReport)\n"
+        + "  preflightPass = preflightReport.pass === true\n"
         + "  if (preflightPass) break\n"
         + "}\n"
-        + "if (!preflightPass) return halt('preflight', { error: 'Phase 2 preflight did not PASS after ' + MAX_PREFLIGHT_ATTEMPTS + ' attempts', raw: String(preflightReport ?? '').slice(-600) })\n"
+        + "if (!preflightPass) return halt('preflight', { error: 'Phase 2 preflight did not PASS after ' + MAX_PREFLIGHT_ATTEMPTS + ' attempts', raw: String((preflightReport && preflightReport.reason) ?? '').slice(-600) })\n"
     )
 
 
@@ -228,20 +229,22 @@ def _render_phase2_constitution_check_adr() -> str:
         "  + 'Command: `' + PY + ' ' + REPO + '/harness_cli.py check-constitution --phase 2 --project ' + REPO + ' --file 02-architecture/adr/ADR.md`\\n'\n"
         "  + '- PASS → proceed to the next command below.\\n'\n"
         "  + '- FAIL → the output lists `missing: <keywords>` on each sub-threshold dimension. Add substantive content covering those exact terms (e.g. a traceability table linking each decision to the SRS FR-IDs and specification it satisfies), remove any template-stub markers, re-run until PASS. Do NOT keyword-stuff — fold the terms into real decision context.\\n'\n"
-        "  + '- File missing ([SKIP] exit 0) → report \"ADR-CONSTITUTION: FAIL — ADR.md missing\" (escalate).\\n\\n'\n"
+        "  + '- File missing ([SKIP] exit 0) → pass=false, reason: ADR.md missing (escalate).\\n\\n'\n"
         "  + 'After check-constitution PASSes, ALSO run: `' + PY + ' ' + REPO + '/harness_cli.py check-artifact-consistency --project ' + REPO + '`\\n'\n"
-        "  + '- PASS → report \"ADR-CONSTITUTION: PASS\".\\n'\n"
+        "  + '- Both PASS → done.\\n'\n"
         "  + '- FAIL on nfr_not_traced → the output names the missing NFR-ID. Read the corresponding SRS.md NFR section, then add a genuine traceability-table row for it (a real owning decision, or — if the NFR is cross-cutting with no single owning decision — a short honest ADR entry saying so). Do NOT invent test file paths, benchmark designs, gate numbers, or phase-mechanics that are not already documented elsewhere in this project (SRS.md / SAD.md / SPEC.md) — cite only what those files actually say. Re-run both commands until both PASS.\\n'\n"
         "  + '- FAIL on illegal_forward_ref → remove/correct the invented filename reference. Re-run both commands until both PASS.\\n\\n'\n"
+        "  + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if the LAST run of BOTH commands exited 0; reason = the verbatim output tail.\\n\\n'\n"
         "  + 'SCOPE RULES:\\n- DO NOT touch SAD/TEST_SPEC.\\n- DO NOT run phase-transition commands.\\n- ONLY check-constitution + check-artifact-consistency on ADR.md and fix it.',\n"
-        "  { label: 'constitution-adr', phase: 'Constitution Check — ADR', agentType: 'general-purpose' },\n"
+        "  { label: 'constitution-adr', phase: 'Constitution Check — ADR', agentType: 'general-purpose', schema: VERDICT_SCHEMA },\n"
         ")\n"
         + S.render_session_block_guard(
             'adrConstReport', 'adr-constitution', 2,
             message='Agent hit session/rate limit during adr-constitution. Resume after quota reset — state.json is untouched.',
+            payload='object',
         )
-        + "if (!(typeof adrConstReport === 'string' && /ADR-CONSTITUTION:\\s*PASS/.test(adrConstReport))) {\n"
-        "  return halt('adr-constitution', { error: 'ADR constitution check did not PASS', raw: String(adrConstReport ?? '').slice(-500) })\n"
+        + "if (adrConstReport.pass !== true) {\n"
+        "  return halt('adr-constitution', { error: 'ADR constitution check did not PASS', raw: String(adrConstReport.reason ?? '').slice(-500) })\n"
         "}\n"
         "// Structural gate (2026-07-10 fix): don't just trust the agent's self-report — the\n"
         "// original bug was discovered because a P2-produced ADR.md silently lacked NFR-01\n"
@@ -342,16 +345,17 @@ def _render_phase2_sab_generation() -> str:
         + "  + '2. SAB-VALIDATE: `' + PY + ' ' + REPO + '/harness/scripts/generate_sab.py --validate --project ' + REPO + '`. Must exit 0. Fix unknown NFR type / phase-as-string until PASS.\\n'\n"
         + "  + '3. SAB-GENERATE: `' + PY + ' ' + REPO + '/harness/scripts/generate_sab.py --project ' + REPO + '` (add --overwrite if SAB.json exists). Produces .methodology/SAB.json.\\n'\n"
         + "  + '4. Write .importlinter: one contract per import-linter-typed constraint, exactly matching it. `' + PY + ' ' + REPO + '/harness_cli.py check-constraint-config --project ' + REPO + '` must exit 0.\\n\\n'\n"
-        + "  + 'Report plain text: \"SAB: PASS\" or \"SAB: FAIL — <reason>\".\\n\\n'\n"
+        + "  + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if steps 2-4 all exited 0 on their last run; reason = the verbatim output tail.\\n\\n'\n"
         + "  + 'SCOPE RULES:\\n- DO NOT modify harness/ source (running harness/scripts/generate_sab.py is allowed, editing it is NOT — HR-17).\\n- DO NOT run advance-phase / push / run-gate.\\n- ONLY edit SAD.md §5 SAB block + .importlinter + run generate_sab.py validate/generate.',\n"
-        + "  { label: 'sab-generation', phase: 'SAB Generation', agentType: 'general-purpose' },\n"
+        + "  { label: 'sab-generation', phase: 'SAB Generation', agentType: 'general-purpose', schema: VERDICT_SCHEMA },\n"
         + ")\n"
         + S.render_session_block_guard(
             'sabReport', 'sab-generation', 2,
             message='Agent hit session/rate limit during sab-generation. Resume after quota reset — state.json is untouched.',
+            payload='object',
         )
-        + "if (!(typeof sabReport === 'string' && /SAB:\\s*PASS/.test(sabReport))) {\n"
-        + "  return halt('sab-generation', { error: 'SAB generation did not PASS', raw: String(sabReport ?? '').slice(-500) })\n"
+        + "if (sabReport.pass !== true) {\n"
+        + "  return halt('sab-generation', { error: 'SAB generation did not PASS', raw: String(sabReport.reason ?? '').slice(-500) })\n"
         + "}\n"
     )
 
@@ -360,25 +364,27 @@ def _render_phase2_constitution_check() -> str:
     return (
         B.render_phase_header("Constitution Check")
         + "log('check-constitution --phase 2 until PASS (max 5 attempts)')\n"
-        + "let constPass = false, constReport = ''\n"
+        + "let constPass = false, constReport = null\n"
         + "for (let attempt = 1; attempt <= 5; attempt++) {\n"
         + "  log('  attempt ' + attempt + '/5')\n"
         + "  constReport = await agent(\n"
         + "    'YOU ARE THE PHASE-2 CONSTITUTION CHECKER. Run bash, fix, report.\\n'\n"
         + "    + 'REPO: ' + REPO + '\\nPYTHON: ' + PY + '\\n\\n'\n"
         + "    + 'Command: `' + PY + ' ' + REPO + '/harness_cli.py check-constitution --phase 2 --project ' + REPO + '`\\n'\n"
-        + "    + 'If PASS: report \"CONSTITUTION: PASS\". If FAIL: the output lists `missing: <keywords>` on each sub-threshold dimension — surgically fold those exact terms into the relevant P2 doc as real content (e.g. a traceability table to SRS FR-IDs), do NOT remove content or keyword-stuff, re-run until PASS.\\n\\n'\n"
+        + "    + 'If FAIL: the output lists `missing: <keywords>` on each sub-threshold dimension — surgically fold those exact terms into the relevant P2 doc as real content (e.g. a traceability table to SRS FR-IDs), do NOT remove content or keyword-stuff, re-run until PASS.\\n\\n'\n"
+        + "    + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if the LAST run of that command exited 0; reason = its verbatim output tail.\\n\\n'\n"
         + "    + 'SCOPE RULES:\\n- DO NOT run advance-phase/push/run-gate.\\n- ONLY check-constitution + edit P2 deliverables to fix.',\n"
-        + "    { label: 'constitution-' + attempt, phase: 'Constitution Check', agentType: 'general-purpose' },\n"
+        + "    { label: 'constitution-' + attempt, phase: 'Constitution Check', agentType: 'general-purpose', schema: VERDICT_SCHEMA },\n"
         + "  )\n"
         + S.render_session_block_guard(
             'constReport', 'constitution', 2,
             message='Agent hit session/rate limit during constitution. Resume after quota reset — state.json is untouched.',
+            payload='object',
         )
-        + "  constPass = typeof constReport === 'string' && /CONSTITUTION:\\s*PASS/.test(constReport)\n"
+        + "  constPass = constReport.pass === true\n"
         + "  if (constPass) break\n"
         + "}\n"
-        + "if (!constPass) return halt('constitution', { error: 'Phase 2 constitution check FAIL after 5 attempts', raw: String(constReport ?? '').slice(-500) })\n"
+        + "if (!constPass) return halt('constitution', { error: 'Phase 2 constitution check FAIL after 5 attempts', raw: String((constReport && constReport.reason) ?? '').slice(-500) })\n"
         + "\n"
         + "// T1-B audit fix: re-run check-artifact-consistency AFTER SAB Generation.\n"
         + "// The ADR constitution check ran aci against forward-refs only (SAB didn't exist\n"
@@ -516,7 +522,7 @@ def _render_phase2_push() -> str:
     return (
         B.render_phase_header("Push")
         + "log('push-checkpoint --phase 2 (retry until success)')\n"
-        + "let pushOk = false, pushReport = ''\n"
+        + "let pushOk = false, pushReport = null\n"
         + "for (let attempt = 1; attempt <= 5; attempt++) {\n"
         + "  log('  attempt ' + attempt + '/5')\n"
         + "  pushReport = await agent(\n"
@@ -525,18 +531,19 @@ def _render_phase2_push() -> str:
         + "    + 'Step 1 (Bash): `' + PY + ' ' + REPO + '/harness_cli.py push-checkpoint --phase 2 --project ' + REPO + '`\\n'\n"
         + "    + '  - If blocked by a hook error: its output names what is wrong — fix that (NOT --no-verify), re-run. Retry until success.\\n'\n"
         + "    + 'Step 2: Read ' + REPO + '/HANDOVER.md and confirm it exists.\\n'\n"
-        + "    + 'Report: \"PUSH: PASS|FAIL — <details>\".\\n\\n'\n"
+        + "    + 'Verdict: report via the StructuredOutput tool — pass=true ONLY if the LAST push-checkpoint run exited 0 and HANDOVER.md exists; reason = the verbatim output tail.\\n\\n'\n"
         + "    + 'SCOPE RULES:\\n- DO NOT re-do any P2 deliverable.\\n- DO NOT run advance-phase here.\\n- DO NOT use --no-verify.\\n- ONLY push + verify HANDOVER.md.',\n"
-        + "    { label: 'push-' + attempt, phase: 'Push', agentType: 'general-purpose' },\n"
+        + "    { label: 'push-' + attempt, phase: 'Push', agentType: 'general-purpose', schema: VERDICT_SCHEMA },\n"
         + "  )\n"
         + S.render_session_block_guard(
             'pushReport', 'push-checkpoint', 2,
             message='Agent hit session/rate limit during push-checkpoint. Resume after quota reset — state.json is untouched.',
+            payload='object',
         )
-        + "  pushOk = typeof pushReport === 'string' && /PUSH:\\s*PASS/.test(pushReport)\n"
+        + "  pushOk = pushReport.pass === true\n"
         + "  if (pushOk) break\n"
         + "}\n"
-        + "if (!pushOk) return halt('push-checkpoint', { error: 'push-checkpoint --phase 2 did not succeed in 5 attempts', raw: String(pushReport ?? '').slice(-500) })\n"
+        + "if (!pushOk) return halt('push-checkpoint', { error: 'push-checkpoint --phase 2 did not succeed in 5 attempts', raw: String((pushReport && pushReport.reason) ?? '').slice(-500) })\n"
     )
 
 

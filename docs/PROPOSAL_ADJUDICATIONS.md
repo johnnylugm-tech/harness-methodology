@@ -11919,3 +11919,15 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **未採用**:沿用 Round 122 的「最後一個判定行」—— 仍是相信 agent 的說法,擋不住與 `state.json` 矛盾的 PASS。
 - **既有測試的改變**:round113「第 1 輪失敗、第 2 輪推進」的 sim 補上與情境一致的 `state.json`;斷言不變。
 - **誠實邊界**:本機 journal 未發現 P1、P2 advance 實際誤判的紀錄,本缺陷由 sim 重現。P1、P2 的 PREFLIGHT、CONSTITUTION、SAB、FWDREF、PUSH 與共用的 SYNC 仍以文字判定,本輪未改。
+
+## Round 124 — 不再從 agent 的文字裡找「PASS」(2026-12-24)
+
+- **缺陷(harness)**:P1/P2 的 PREFLIGHT、CONSTITUTION、ADR-CONSTITUTION、SAB、FWDREF、PUSH,以及各 phase 的 SYNC,都以「整份回報任一處出現 `<WORD>: PASS`」判定。sim 對 9 個判定與 7 個 workflow 的 SYNC 全部重現誤判。真實回報存在該形狀:integration-test `wf_f6517a67-196` 的 P5 preflight 有 `Step 2 PREFLIGHT: PASS`,HANDOFF 失敗,末行 `PREFLIGHT: FAIL`(P5 之後已改用 schema;P2 的步驟名稱相同)。registry 早已把這些列為 hardening queue,sync 為首。
+- **正解**:
+  - 前六種改用 `VERDICT_SCHEMA`,與 P3~P8 相同,不增加 agent 呼叫。FWDREF 的中止補上 `halt_step`。
+  - SYNC 由 `sync-verify-*` 以 git 判定(`main` 是否已在 `origin/main`);P8 另查 `harness-v*` tag 是否在 origin,保留原本由文字承擔的檢查。回報文字只供 blocker 清單與 [HARNESS-BUG] 判斷。
+- **未採用**:沿用 Round 122 的「最後一個判定行」—— 仍是文字,且擋不住 origin 沒收到 commit 的 `SYNC: PASS`。
+- **既有測試的改變**:以 `SYNC: FAIL` 文字模擬推送失敗的 sim 補上對應的 git 狀態;斷言不變,dispatch 數多計一次 git 檢查。
+- **誠實邊界**:
+  - constitution 自減法 T3 起不在 advance-phase 重驗,該步驟是唯一關卡,其 pass 仍由執行修正的同一個 agent 轉述。
+  - run-all 對 P1、P2、P4~P7 以 `advance-phase --push` 取代 SYNC;推送失敗(exit 28)時 `state.json` 已推進,不會當場中止,由 P3 或 P8 的 sync-verify 擋下。

@@ -393,7 +393,7 @@ def render_session_block_guard(
     non-string — the runtime safety classifier's signature for
     blocked-by-classifier, and a quota cap's signature too. A short but
     non-empty string (e.g. `SAB: PASS`, 9 chars) falls through to the next
-    halt() check, which reads the sub-agent's PASS/FAIL verdict via regex.
+    check, which reads the sub-agent's verdict.
 
     `payload='object'` is the same guard for a dispatch that carries a schema:
     the blocked shapes are identical (`null` / `undefined`), but the "wrong

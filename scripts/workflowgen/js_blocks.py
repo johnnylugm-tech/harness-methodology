@@ -1494,8 +1494,13 @@ def render_sync_verified(
     *,
     extra_lines: list[str] | None = None,
     on_blocked: str | None = None,
+    extra_verify: str = "",
 ) -> str:
     """The phase-exit Sync step: publish the advance handover commit.
+
+    Whether it was published is read from git, not from the report
+    (Round 124); the report is kept for the blocker list it carries.
+    `extra_verify` is shell that must also succeed.
 
     Bounded retry WITH repair authority — see SYNC_REPAIR_CLAUSE above for why
     a bare re-send was wrong. `[HARNESS-BUG]` in the output stops the loop
@@ -1543,7 +1548,13 @@ def render_sync_verified(
         "  syncReport = await agent(SYNC_PROMPT, "
         "{ label: 'sync-' + sAttempt, phase: 'Sync', agentType: 'general-purpose' })\n"
         "  const syncText = String(syncReport ?? '')\n"
-        "  syncPass = /SYNC:\\s*PASS/.test(syncText)\n"
+        "  const syncV = await agent(\n"
+        "    'Run EXACTLY this command via the Bash tool:\\n`( git -C ' + REPO + ' fetch -q origin main; '\n"
+        f"    + 'git -C ' + REPO + ' merge-base --is-ancestor main origin/main{extra_verify} ); echo \"RC=$?\"`\\n'\n"
+        "    + 'Do not fix or push anything. Report via the StructuredOutput tool: rc = the RC= line integer.',\n"
+        "    { label: 'sync-verify-' + sAttempt, phase: 'Sync', agentType: 'general-purpose', schema: RC_SCHEMA },\n"
+        "  )\n"
+        "  syncPass = !!(syncV && syncV.rc === 0)\n"
         "  if (syncPass) break\n"
         f"  if ({HARNESS_BUG_RE_JS}.test(syncText)) {{\n"
         "    log('  Sync reports [HARNESS-BUG] — harness-methodology crashed; "

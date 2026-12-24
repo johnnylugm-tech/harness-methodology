@@ -789,7 +789,13 @@ let syncPass = false
 for (let sAttempt = 1; sAttempt <= SYNC_MAX_ATTEMPTS; sAttempt++) {
   syncReport = await dispatch(SYNC_PROMPT, { label: 'sync-' + sAttempt, phase: 'Sync', agentType: 'general-purpose' })
   const syncText = String(syncReport ?? '')
-  syncPass = /SYNC:\s*PASS/.test(syncText)
+  const syncV = await dispatch(
+    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main; '
+    + 'git -C ' + REPO + ' merge-base --is-ancestor main origin/main ); echo "RC=$?"`\n'
+    + 'Do not fix or push anything. Report via the StructuredOutput tool: rc = the RC= line integer.',
+    { label: 'sync-verify-' + sAttempt, phase: 'Sync', agentType: 'general-purpose', schema: RC_SCHEMA },
+  )
+  syncPass = !!(syncV && syncV.rc === 0)
   if (syncPass) break
   if (/\[HARNESS-BUG\][^\n]*\n {2}This is a bug in harness-methodology itself/i.test(syncText)) {
     log('  Sync reports [HARNESS-BUG] — harness-methodology crashed; not a project blocker and not something a retry can clear')

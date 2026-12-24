@@ -25,7 +25,7 @@ Verdict sources (`verdict`), strongest to weakest:
   schema     — AJV-validated StructuredOutput transcription of tool
                output. Hallucination = mistyping a field (Bug #122 class).
   text-token — workflow JS regex on the LLM's OWN prose (e.g.
-               /SYNC:\\s*PASS/). Weakest: the LLM can simply write the
+               /<WORD>:\\s*PASS/). Weakest: the LLM can simply write the
                token. Every text-token row is a hardening candidate,
                listed in the audit doc.
   none       — fire-and-report; no gate on the response.
@@ -231,10 +231,14 @@ DISPATCH_REGISTRY: list[tuple[str, str, str, str]] = [
      "gate orchestrator scores dims inline + fixes; its prose is "
      "narrative only — the -verify-r carrier is authoritative"),
     (r"^(test-plan|coverage|config-docs|archive|release-docs|"
-     r"risk-docs|verification-docs|sab-generation|"
+     r"risk-docs|verification-docs|"
      r"cleanup-r)$", "judgment", "text-token",
-     "doc/artifact authoring steps; SAB/ACI/etc. verdicts come from "
+     "doc/artifact authoring steps; ACI/etc. verdicts come from "
      "follow-up carrier or CLI checks where they exist"),
+    (r"^sab-generation$", "mixed", "schema",
+     "SAB block + generate_sab.py + .importlinter; VERDICT_SCHEMA"),
+    (r"^sync-verify-$", "carrier", "schema",
+     "is main (and P8's release tag) on origin; rc transcription (RC_SCHEMA)"),
     (r"^deferred-fixes-g[234]$", "carrier", "schema",
      "exhausted-retries deferred-fix recorder, shared by gates 2/3/4 via "
      "js_blocks.render_deferred_fixes_step (gate-qualified label so "
@@ -242,24 +246,23 @@ DISPATCH_REGISTRY: list[tuple[str, str, str, str]] = [
      "trace); relays write-deferred-fixes' rc (RC_SCHEMA) — the file is "
      "written by the CLI from last_block.json + gate_verify.jsonl, not by the agent"),
     # ── mixed: fixed command skeleton + fix-on-output loops ──
-    (r"^(preflight|preflight-|preflight-a)$", "mixed", "text-token",
-     "runs fixed command menu, fixes what run-phase reports; P3-8 use "
-     "VERDICT_SCHEMA (schema), P1/P2 use /PREFLIGHT:\\s*PASS/ prose"),
-    (r"^(constitution-|constitution-adr)$", "mixed", "text-token",
-     "check-constitution + content fixes; /CONSTITUTION:\\s*PASS/ prose"),
-    (r"^forward-ref-check$", "mixed", "text-token",
-     "check-artifact-consistency forward_refs + fixes; /FWDREF:\\s*PASS/"),
+    (r"^(preflight|preflight-|preflight-a)$", "mixed", "schema",
+     "runs fixed command menu, fixes what run-phase reports; VERDICT_SCHEMA"),
+    (r"^(constitution-|constitution-adr)$", "mixed", "schema",
+     "check-constitution + content fixes; VERDICT_SCHEMA"),
+    (r"^forward-ref-check$", "mixed", "schema",
+     "check-artifact-consistency forward_refs; VERDICT_SCHEMA"),
     (r"^(advance|advance-r)$", "mixed", "text-token",
      "advance-phase + fix-on-BLOCKED; advance-verify-r carrier is the "
      "authoritative gate — prose token is narrative"),
-    (r"^push-$", "mixed", "text-token",
-     "push-milestone/checkpoint + fix-on-BLOCKED; advance-phase's own "
+    (r"^push-$", "mixed", "schema",
+     "push-checkpoint + fix-on-BLOCKED (VERDICT_SCHEMA); advance-phase's own "
      "milestone check (exit 51) is authoritative where present"),
     (r"^milestone-", "mixed", "text-token",
      "push-milestone variants; GUARD step makes re-runs idempotent"),
     (r"^(sync-|sync|sync-push|sync-handover-note)$", "mixed", "text-token",
-     "git push origin main; /SYNC:\\s*PASS/ prose — hardening candidate "
-     "(a git-log proxy carrier would be canonical). Round 43 站3: the bare "
+     "git push origin main + fix-on-rejection; sync-verify- is the "
+     "authoritative check, the prose carries the blocker list. Round 43 站3: the bare "
      "`sync` label became `sync-' + sAttempt` (the extractor sees the literal "
      "prefix `sync-`) when every Sync step gained a bounded retry WITH repair "
      "authority; `sync-retry` is gone with P3's second Sync implementation"),

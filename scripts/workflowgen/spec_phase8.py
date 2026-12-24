@@ -147,7 +147,10 @@ def generate_phase8() -> str:
         ),
         B.render_sync_verified(extra_lines=[
             "3. `git -C ' + REPO + ' tag -l \\\"harness-v*\\\" | head -3` — confirm any Phase 6 gate4 tag is pushed; if there is a P6 tag but `git push origin --tags` hasn\\'t run yet, push tags.",
-        ]),
+        ], extra_verify=(
+            " && for t in $(git -C ' + REPO + ' tag -l \"harness-v*\"); do "
+            "git -C ' + REPO + ' ls-remote --exit-code origin \"refs/tags/$t\" >/dev/null || exit 1; done"
+        )),
         (
             "\nreturn {\n"
             + S.render_phase_complete_marker()
