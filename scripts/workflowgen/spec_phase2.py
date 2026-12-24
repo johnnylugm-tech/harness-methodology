@@ -642,7 +642,7 @@ def generate_phase2() -> str:
         B.render_preview_next_phase(2),
         _render_phase2_push(),
         _render_phase2_advance(),
-        B.render_sync_verified(),
+        B.render_sync_verified(2),
         (
             "\nlog('Phase 2 workflow complete. Open .methodology/phase3_plan.md to continue.')\n"
             "return {\n"

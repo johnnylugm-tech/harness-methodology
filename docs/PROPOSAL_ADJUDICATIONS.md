@@ -11940,3 +11940,12 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
   - 推送失敗時回滾 advance —— commit 已落地,回滾是為了網路錯誤毀掉成果(Round 23 站1 的理由仍成立)。
   - 由 advance agent 轉述 exit 28 —— 又回到相信回報(Round 124)。
 - **constitution 說明**:減法 T3 起 advance-phase 不再驗 constitution,但 `cli/phase_cmds.py` 三處與 `SAD.md` 三處仍寫成會驗,已更正;無行為變更。
+
+## Round 126 — SYNC 檢查 fail-closed,判定 carrier 撞上限時停下等重置(2026-12-24)
+
+- **來源**:外部審查 Round 124/125 的三項,逐項重現,皆屬實。
+- **缺陷與正解(harness)**:
+  - `fetch; merge-base` 吞掉 fetch 失敗。origin 連不上時由本機舊的 `origin/main` 作答。未推送的 commit 仍會被擋(舊 ref 不含它),誤判只發生在 origin 曾有該 commit 之後。改為 `&&`。
+  - `sync-verify-*`、`advance-verify-r*` 回傳 null(用量上限)時重試到用完,再記成 `post-advance-push` / `advance` 失敗。兩者在 dispatch 之後加上 `render_session_block_guard`,P1~P8 與 run-all 的 `publishHandover` 共用。
+  - P8 只查 `harness-v*` tag 名稱在不在 origin。改比對 object id;本機 16 個專案的 17 個 tag 皆與 origin 一致,不會誤擋。
+- **代價**:origin 短暫連不上時,原本會通過的 SYNC 會重試,3 次仍連不上即中止。

@@ -109,7 +109,7 @@ def generate_phase7() -> str:
             scope_extra="- DO NOT re-do P7 docs.\\n",
             log_msg="advance-phase --completed 7 (TDD-PRECHECK + D4 90% enforced)",
         ),
-        B.render_sync_verified(),
+        B.render_sync_verified(7),
         (
             "\nlog('Phase 7 workflow complete. Open .methodology/phase8_plan.md to continue.')\n"
             "return {\n"

@@ -146,8 +146,8 @@ def _meta_titles(text: str) -> list[str]:
 
 def _render_publish_handover() -> str:
     """The shared Sync step as one function. The caller passes its box as
-    `{ phase: 'Sync' }`, a literal `_phase_body` prefixes like any other."""
-    block = _drop_comment_lines(B.render_sync_verified(verify_first=True))
+    `{ phase: 'Sync', n }`, a literal `_phase_body` prefixes like any other."""
+    block = _drop_comment_lines(B.render_sync_verified('box.n', verify_first=True))
     block = block.replace("phase('Sync')", "phase(box.phase)").replace("phase: 'Sync'", "phase: box.phase")
     return "async function publishHandover(box) {\n" + block + "return null\n}\n"
 
@@ -192,7 +192,7 @@ def _phase_body(phase: int) -> str:
         body = body.replace(definition, "", 1)
 
     if phase in _SYNC_FOLDED_INTO_ADVANCE:
-        sync_block = B.render_sync_verified()
+        sync_block = B.render_sync_verified(phase)
         if body.count(sync_block) != 1:
             raise AssertionError(
                 f"phase{phase}: expected exactly one shared Sync block to fold "
@@ -202,7 +202,7 @@ def _phase_body(phase: int) -> str:
             )
         body = body.replace(
             sync_block,
-            "{ const s = await publishHandover({ phase: 'Sync' }); if (s) return s }\n", 1)
+            f"{{ const s = await publishHandover({{ phase: 'Sync', n: {phase} }}); if (s) return s }}\n", 1)
         advance_cmd = (
             f"harness_cli.py advance-phase --completed {phase} "
             "--project ' + REPO + '"

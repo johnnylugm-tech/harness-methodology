@@ -378,7 +378,7 @@ def generate_phase6() -> str:
         _render_phase6_peer_review(),
         B.render_preview_next_phase(6),
         _render_phase6_tag_advance(),
-        B.render_sync_verified(),
+        B.render_sync_verified(6),
         (
             "\nlog('Phase 6 workflow complete. Open .methodology/phase7_plan.md to continue.')\n"
             "return {\n"

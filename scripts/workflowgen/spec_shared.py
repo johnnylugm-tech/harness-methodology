@@ -377,7 +377,7 @@ async function dispatch(prompt, opts) {
 def render_session_block_guard(
     var_name: str,
     step_name: str,
-    phase_no: int,
+    phase_no: "int | str",
     *,
     extra_fields: str = '',
     message: str,

@@ -1343,7 +1343,13 @@ def render_advance_verdict(next_phase: int, round_var: str, box: str) -> str:
         "    + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',\n"
         f"    {{ label: 'advance-verify-r' + {round_var}, phase: '{box}', agentType: 'general-purpose', schema: PHASE_SCHEMA }},\n"
         "  )\n"
-        f"  advancePass = !!(advV && advV.current_phase >= {next_phase})\n"
+        + render_session_block_guard(
+            'advV', 'advance-verify', next_phase - 1,
+            message=f'Agent hit session/rate limit while reading the {box} verdict. '
+                    'Resume after quota reset — state.json says whether the phase advanced.',
+            indent='  ', payload='object',
+        )
+        + f"  advancePass = !!(advV && advV.current_phase >= {next_phase})\n"
     )
 
 
@@ -1491,6 +1497,7 @@ SYNC_REPAIR_CLAUSE = (
 
 
 def render_sync_verified(
+    phase: "int | str",
     *,
     extra_lines: list[str] | None = None,
     on_blocked: str | None = None,
@@ -1502,7 +1509,8 @@ def render_sync_verified(
     Whether it was published is read from git, not from the report
     (Round 124); the report is kept for the blocker list it carries.
     `extra_verify` is shell that must also succeed. `verify_first` asks git
-    before the first push, for a caller whose advance already pushed.
+    before the first push, for a caller whose advance already pushed. `phase`
+    may be a JS expression.
 
     Bounded retry WITH repair authority — see SYNC_REPAIR_CLAUSE above for why
     a bare re-send was wrong. `[HARNESS-BUG]` in the output stops the loop
@@ -1551,12 +1559,18 @@ def render_sync_verified(
         "{ label: 'sync-' + sAttempt, phase: 'Sync', agentType: 'general-purpose' })\n"
         "  const syncText = String(syncReport ?? '')\n"
         "  const syncV = await agent(\n"
-        "    'Run EXACTLY this command via the Bash tool:\\n`( git -C ' + REPO + ' fetch -q origin main; '\n"
+        "    'Run EXACTLY this command via the Bash tool:\\n`( git -C ' + REPO + ' fetch -q origin main && '\n"
         f"    + 'git -C ' + REPO + ' merge-base --is-ancestor main origin/main{extra_verify} ); echo \"RC=$?\"`\\n'\n"
         "    + 'Do not fix or push anything. Report via the StructuredOutput tool: rc = the RC= line integer.',\n"
         "    { label: 'sync-verify-' + sAttempt, phase: 'Sync', agentType: 'general-purpose', schema: RC_SCHEMA },\n"
         "  )\n"
-        "  syncPass = !!(syncV && syncV.rc === 0)\n"
+        + render_session_block_guard(
+            'syncV', 'sync-verify', phase,
+            message='Agent hit session/rate limit during Sync. state.json has already advanced; after quota reset run '
+                    '`git push origin main` if main is ahead of origin/main.',
+            indent='  ', payload='object',
+        )
+        + "  syncPass = !!(syncV && syncV.rc === 0)\n"
         "  if (syncPass) break\n"
         f"  if ({HARNESS_BUG_RE_JS}.test(syncText)) {{\n"
         "    log('  Sync reports [HARNESS-BUG] — harness-methodology crashed; "

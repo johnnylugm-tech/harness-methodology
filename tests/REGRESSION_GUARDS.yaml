@@ -7173,3 +7173,7 @@
 - test: tests/test_workflow_sim.py::test_sim_testbed_passes
   bug: "run-all pushed P1, P2 and P4-P7 through advance-phase --push and never looked at the outcome; state.json had already advanced when the push failed (exit 28), so the run went on with the handover commit only on this machine until P3's or P8's Sync"
   fixed_in: "publishHandover asks git whether main is on origin after each folded advance, pushes with repair authority if not, and halts when it cannot (sim: round125 cases)"
+
+- test: tests/test_workflow_sim.py::test_sim_testbed_passes
+  bug: "sync-verify ran `git fetch; git merge-base`, so with origin unreachable a stale origin/main answered for it; P8 checked only that a release tag's NAME was on origin; and a sync-verify or advance-verify reply lost to a quota cap was retried to exhaustion and recorded as a failed push or advance"
+  fixed_in: "fetch && merge-base, the tag compared by object id, and render_session_block_guard on both carriers (sim: round124 real-repository case, round126 cases)"

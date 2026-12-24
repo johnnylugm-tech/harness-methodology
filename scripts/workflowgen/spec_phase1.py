@@ -987,7 +987,7 @@ def generate_phase1() -> str:
         B.render_preview_next_phase(1),
         _render_phase1_push(),
         _render_phase1_advance(),
-        B.render_sync_verified(),
+        B.render_sync_verified(1),
         (
             "\nlog('Phase 1 workflow complete. Open .methodology/phase2_plan.md to continue.')\n"
             "return { " + S.PHASE_COMPLETE_KEY + ": true, status: 'OK', phase: 1, message: 'Phase 1 complete; advance to Phase 2' }\n"

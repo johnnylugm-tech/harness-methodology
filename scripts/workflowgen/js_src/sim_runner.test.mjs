@@ -2380,6 +2380,10 @@ test('round124: the Sync check itself, run against real repositories', async () 
     assert.notEqual(rc(), 0, 'a release tag origin does not have')
     sh('git -C work push -q origin --tags')
     assert.equal(rc(), 0, 'both published')
+    sh(`${g} tag -f harness-v4-x-score99 main~1`)
+    assert.notEqual(rc(), 0, 'a release tag that names another commit on origin')
+    sh('git -C work push -q -f origin --tags && mv origin.git gone.git')
+    assert.notEqual(rc(), 0, 'origin cannot be asked, though it had the commit when last seen')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -2404,5 +2408,25 @@ for (const n of SYNC_FOLDED) {
     const { result, events } = await runWorkflow(RUNALL, makeHappyResponder(over(true)))
     assert.equal(result.error, undefined, JSON.stringify(result).slice(0, 300))
     assert.equal(phaseLabels(events, n).filter((l) => /^sync-\d+$/.test(l)).length, 1)
+  })
+}
+
+// A null reply is a quota cap, not a failed push or a refused advance.
+for (const file of PHASE_FILES) {
+  for (const [match, first] of [[/^sync-verify/, 'sync-verify-1'], [/^advance-verify/, 'advance-verify-r1']]) {
+    test(`round126: ${file} halts for the quota when ${first} is blocked`, async () => {
+      const { result, events } = await runWorkflow(WF(file), makeHappyResponder([{ match, respond: null }, ...sweepOverrides(file)]))
+      assert.equal(result.session_limit_blocked, true, JSON.stringify(result).slice(0, 300))
+      assert.equal(result.phase, PHASE_FILES.indexOf(file) + 1)
+      assert.deepEqual(events.agents.map((a) => a.label).filter((l) => match.test(l)), [first])
+    })
+  }
+}
+for (const n of SYNC_FOLDED) {
+  test(`round126: run-all halts for the quota when P${n}'s push check is blocked`, async () => {
+    const { result, events } = await runWorkflow(RUNALL, makeHappyResponder([cursorAt(n), { match: /^sync-verify/, respond: null }, ...happyOverrides()]))
+    assert.equal(result.session_limit_blocked, true, JSON.stringify(result).slice(0, 300))
+    assert.equal(result.phase, n)
+    assert.deepEqual(phaseLabels(events, n).filter((l) => /^sync-/.test(l)), ['sync-verify-0'])
   })
 }

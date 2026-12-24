@@ -1300,6 +1300,10 @@ if (typeof advanceReport !== 'string' || !advanceReport) break
     + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',
     { label: 'advance-verify-r' + advRound, phase: 'Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },
   )
+  if (advV === null || advV === undefined || typeof advV !== 'object') {
+    log('  advance-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 2, step: 'advance-verify', message: 'Agent hit session/rate limit while reading the Advance verdict. Resume after quota reset — state.json says whether the phase advanced.' }
+  }
   advancePass = !!(advV && advV.current_phase >= 3)
 if (advancePass) break
 }
@@ -1332,11 +1336,15 @@ for (let sAttempt = 1; sAttempt <= SYNC_MAX_ATTEMPTS; sAttempt++) {
   syncReport = await dispatch(SYNC_PROMPT, { label: 'sync-' + sAttempt, phase: 'Sync', agentType: 'general-purpose' })
   const syncText = String(syncReport ?? '')
   const syncV = await dispatch(
-    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main; '
+    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main && '
     + 'git -C ' + REPO + ' merge-base --is-ancestor main origin/main ); echo "RC=$?"`\n'
     + 'Do not fix or push anything. Report via the StructuredOutput tool: rc = the RC= line integer.',
     { label: 'sync-verify-' + sAttempt, phase: 'Sync', agentType: 'general-purpose', schema: RC_SCHEMA },
   )
+  if (syncV === null || syncV === undefined || typeof syncV !== 'object') {
+    log('  sync-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 2, step: 'sync-verify', message: 'Agent hit session/rate limit during Sync. state.json has already advanced; after quota reset run `git push origin main` if main is ahead of origin/main.' }
+  }
   syncPass = !!(syncV && syncV.rc === 0)
   if (syncPass) break
   if (/\[HARNESS-BUG\][^\n]*\n {2}This is a bug in harness-methodology itself/i.test(syncText)) {

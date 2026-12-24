@@ -451,7 +451,7 @@ def _render_phase3_sync() -> str:
     and a human needs the blocker list where the next session will read it.
     Never auto `--no-verify` (HR-17).
     """
-    return B.render_sync_verified(on_blocked=(
+    return B.render_sync_verified(3, on_blocked=(
         "  // Do NOT auto `--no-verify` (HR-17 forbids bypassing the gate without a\n"
         "  // human decision). Surface the blocker instead of terminating with a bare\n"
         "  // error: state.json current_phase is already authoritative for Phase 4\n"

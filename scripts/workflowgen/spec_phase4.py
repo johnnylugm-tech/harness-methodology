@@ -567,7 +567,7 @@ def generate_phase4() -> str:
                 "    )\n"
             ),
         ),
-        B.render_sync_verified(),
+        B.render_sync_verified(4),
         (
             "\nlog('Phase 4 workflow complete. Open .methodology/phase5_plan.md to continue.')\n"
             "return {\n"

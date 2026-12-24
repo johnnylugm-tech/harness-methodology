@@ -482,11 +482,15 @@ for (let sAttempt = 0; sAttempt <= SYNC_MAX_ATTEMPTS; sAttempt++) {
   if (sAttempt) syncReport = await dispatch(SYNC_PROMPT, { label: 'sync-' + sAttempt, phase: box.phase, agentType: 'general-purpose' })
   const syncText = String(syncReport ?? '')
   const syncV = await dispatch(
-    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main; '
+    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main && '
     + 'git -C ' + REPO + ' merge-base --is-ancestor main origin/main ); echo "RC=$?"`\n'
     + 'Do not fix or push anything. Report via the StructuredOutput tool: rc = the RC= line integer.',
     { label: 'sync-verify-' + sAttempt, phase: box.phase, agentType: 'general-purpose', schema: RC_SCHEMA },
   )
+  if (syncV === null || syncV === undefined || typeof syncV !== 'object') {
+    log('  sync-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: box.n, step: 'sync-verify', message: 'Agent hit session/rate limit during Sync. state.json has already advanced; after quota reset run `git push origin main` if main is ahead of origin/main.' }
+  }
   syncPass = !!(syncV && syncV.rc === 0)
   if (syncPass) break
   if (/\[HARNESS-BUG\][^\n]*\n {2}This is a bug in harness-methodology itself/i.test(syncText)) {
@@ -1512,6 +1516,10 @@ if (typeof advanceReport !== 'string' || !advanceReport) break
     + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',
     { label: 'advance-verify-r' + advRound, phase: 'P1 · Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },
   )
+  if (advV === null || advV === undefined || typeof advV !== 'object') {
+    log('  advance-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 1, step: 'advance-verify', message: 'Agent hit session/rate limit while reading the Advance verdict. Resume after quota reset — state.json says whether the phase advanced.' }
+  }
   advancePass = !!(advV && advV.current_phase >= 2)
 if (advancePass) break
 }
@@ -1519,7 +1527,7 @@ if (!advancePass) {
   return halt('advance-phase', { error: 'advance-phase did not PASS', raw: String(advanceReport ?? '').slice(-800) })
 }
 
-{ const s = await publishHandover({ phase: 'P1 · Sync' }); if (s) return s }
+{ const s = await publishHandover({ phase: 'P1 · Sync', n: 1 }); if (s) return s }
 
 
 log('Phase 1 workflow complete. Open .methodology/phase2_plan.md to continue.')
@@ -2428,6 +2436,10 @@ if (typeof advanceReport !== 'string' || !advanceReport) break
     + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',
     { label: 'advance-verify-r' + advRound, phase: 'P2 · Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },
   )
+  if (advV === null || advV === undefined || typeof advV !== 'object') {
+    log('  advance-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 2, step: 'advance-verify', message: 'Agent hit session/rate limit while reading the Advance verdict. Resume after quota reset — state.json says whether the phase advanced.' }
+  }
   advancePass = !!(advV && advV.current_phase >= 3)
 if (advancePass) break
 }
@@ -2439,7 +2451,7 @@ if (!advancePass) {
   return halt('advance-phase', { error: 'advance-phase --completed 2 did not PASS', raw: String(advanceReport ?? '').slice(-600) })
 }
 
-{ const s = await publishHandover({ phase: 'P2 · Sync' }); if (s) return s }
+{ const s = await publishHandover({ phase: 'P2 · Sync', n: 2 }); if (s) return s }
 
 
 log('Phase 2 workflow complete. Open .methodology/phase3_plan.md to continue.')
@@ -2968,6 +2980,10 @@ for (let round = 1; round <= ADVANCE_MAX_ROUNDS; round++) {
     + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',
     { label: 'advance-verify-r' + round, phase: 'P3 · Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },
   )
+  if (advV === null || advV === undefined || typeof advV !== 'object') {
+    log('  advance-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 3, step: 'advance-verify', message: 'Agent hit session/rate limit while reading the Advance verdict. Resume after quota reset — state.json says whether the phase advanced.' }
+  }
   advancePass = !!(advV && advV.current_phase >= 4)
   if (advancePass) {
     log('  Advance PASS [harness-verified: state.json current_phase=' + advV.current_phase + ']')
@@ -2997,11 +3013,15 @@ for (let sAttempt = 1; sAttempt <= SYNC_MAX_ATTEMPTS; sAttempt++) {
   syncReport = await dispatch(SYNC_PROMPT, { label: 'sync-' + sAttempt, phase: 'P3 · Sync', agentType: 'general-purpose' })
   const syncText = String(syncReport ?? '')
   const syncV = await dispatch(
-    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main; '
+    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main && '
     + 'git -C ' + REPO + ' merge-base --is-ancestor main origin/main ); echo "RC=$?"`\n'
     + 'Do not fix or push anything. Report via the StructuredOutput tool: rc = the RC= line integer.',
     { label: 'sync-verify-' + sAttempt, phase: 'P3 · Sync', agentType: 'general-purpose', schema: RC_SCHEMA },
   )
+  if (syncV === null || syncV === undefined || typeof syncV !== 'object') {
+    log('  sync-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 3, step: 'sync-verify', message: 'Agent hit session/rate limit during Sync. state.json has already advanced; after quota reset run `git push origin main` if main is ahead of origin/main.' }
+  }
   syncPass = !!(syncV && syncV.rc === 0)
   if (syncPass) break
   if (/\[HARNESS-BUG\][^\n]*\n {2}This is a bug in harness-methodology itself/i.test(syncText)) {
@@ -3903,6 +3923,10 @@ for (let round = 1; round <= ADVANCE_MAX_ROUNDS; round++) {
     + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',
     { label: 'advance-verify-r' + round, phase: 'P4 · Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },
   )
+  if (advV === null || advV === undefined || typeof advV !== 'object') {
+    log('  advance-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 4, step: 'advance-verify', message: 'Agent hit session/rate limit while reading the Advance verdict. Resume after quota reset — state.json says whether the phase advanced.' }
+  }
   advancePass = !!(advV && advV.current_phase >= 5)
   if (advancePass) {
     log('  Advance PASS [harness-verified: state.json current_phase=' + advV.current_phase + ']')
@@ -3925,7 +3949,7 @@ if (!advancePass) {
   return halt('advance', { error: 'Advance did not PASS in ' + ADVANCE_MAX_ROUNDS + ' rounds — check HANDOVER.md + state.json + the last [BLOCKED] message below. If Phase 5 is confirmed, resume workflow to verify.', raw: String(advanceReport ?? '').slice(-600) })
 }
 
-{ const s = await publishHandover({ phase: 'P4 · Sync' }); if (s) return s }
+{ const s = await publishHandover({ phase: 'P4 · Sync', n: 4 }); if (s) return s }
 
 
 log('Phase 4 workflow complete. Open .methodology/phase5_plan.md to continue.')
@@ -4298,6 +4322,10 @@ for (let round = 1; round <= ADVANCE_MAX_ROUNDS; round++) {
     + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',
     { label: 'advance-verify-r' + round, phase: 'P5 · Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },
   )
+  if (advV === null || advV === undefined || typeof advV !== 'object') {
+    log('  advance-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 5, step: 'advance-verify', message: 'Agent hit session/rate limit while reading the Advance verdict. Resume after quota reset — state.json says whether the phase advanced.' }
+  }
   advancePass = !!(advV && advV.current_phase >= 6)
   if (advancePass) {
     log('  Advance PASS [harness-verified: state.json current_phase=' + advV.current_phase + ']')
@@ -4313,7 +4341,7 @@ if (!advancePass) {
   return halt('advance', { error: 'Advance did not PASS in ' + ADVANCE_MAX_ROUNDS + ' rounds — check HANDOVER.md + state.json + the last [BLOCKED] message below. If Phase 6 is confirmed, resume workflow to verify.', raw: String(advanceReport ?? '').slice(-600) })
 }
 
-{ const s = await publishHandover({ phase: 'P5 · Sync' }); if (s) return s }
+{ const s = await publishHandover({ phase: 'P5 · Sync', n: 5 }); if (s) return s }
 
 
 log('Phase 5 workflow complete. Open .methodology/phase6_plan.md to continue.')
@@ -4730,6 +4758,10 @@ if (advanceReport === null || advanceReport === undefined || advanceReport === '
     + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',
     { label: 'advance-verify-r' + round, phase: 'P6 · Tag & Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },
   )
+  if (advV === null || advV === undefined || typeof advV !== 'object') {
+    log('  advance-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 6, step: 'advance-verify', message: 'Agent hit session/rate limit while reading the Tag & Advance verdict. Resume after quota reset — state.json says whether the phase advanced.' }
+  }
   advancePass = !!(advV && advV.current_phase >= 7)
   if (advancePass) { log('  Tag & Advance PASS [harness-verified: state.json current_phase=' + advV.current_phase + ']'); break }
   if (([...String(advanceReport).matchAll(/^[\s*]*ADVANCE:\s*(PASS|FAIL|ESCALATE)/gm)].pop() || [])[1] === 'ESCALATE') {
@@ -4742,7 +4774,7 @@ if (!advancePass) {
   return halt('tag-and-advance', { error: 'Tag & Advance did not PASS in ' + ADVANCE_MAX_ROUNDS + ' rounds — check HANDOVER.md + state.json + the last [BLOCKED] message below. If Phase 7 is confirmed, resume workflow to verify.', raw: String(advanceReport ?? '').slice(-600) })
 }
 
-{ const s = await publishHandover({ phase: 'P6 · Sync' }); if (s) return s }
+{ const s = await publishHandover({ phase: 'P6 · Sync', n: 6 }); if (s) return s }
 
 
 log('Phase 6 workflow complete. Open .methodology/phase7_plan.md to continue.')
@@ -5112,6 +5144,10 @@ for (let round = 1; round <= ADVANCE_MAX_ROUNDS; round++) {
     + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',
     { label: 'advance-verify-r' + round, phase: 'P7 · Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },
   )
+  if (advV === null || advV === undefined || typeof advV !== 'object') {
+    log('  advance-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 7, step: 'advance-verify', message: 'Agent hit session/rate limit while reading the Advance verdict. Resume after quota reset — state.json says whether the phase advanced.' }
+  }
   advancePass = !!(advV && advV.current_phase >= 8)
   if (advancePass) {
     log('  Advance PASS [harness-verified: state.json current_phase=' + advV.current_phase + ']')
@@ -5127,7 +5163,7 @@ if (!advancePass) {
   return halt('advance', { error: 'Advance did not PASS in ' + ADVANCE_MAX_ROUNDS + ' rounds — check HANDOVER.md + state.json + the last [BLOCKED] message below. If Phase 8 is confirmed, resume workflow to verify.', raw: String(advanceReport ?? '').slice(-600) })
 }
 
-{ const s = await publishHandover({ phase: 'P7 · Sync' }); if (s) return s }
+{ const s = await publishHandover({ phase: 'P7 · Sync', n: 7 }); if (s) return s }
 
 
 log('Phase 7 workflow complete. Open .methodology/phase8_plan.md to continue.')
@@ -5514,6 +5550,10 @@ for (let round = 1; round <= ADVANCE_MAX_ROUNDS; round++) {
     + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',
     { label: 'advance-verify-r' + round, phase: 'P8 · Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },
   )
+  if (advV === null || advV === undefined || typeof advV !== 'object') {
+    log('  advance-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 8, step: 'advance-verify', message: 'Agent hit session/rate limit while reading the Advance verdict. Resume after quota reset — state.json says whether the phase advanced.' }
+  }
   advancePass = !!(advV && advV.current_phase >= 9)
   if (advancePass) {
     log('  Advance PASS [harness-verified: state.json current_phase=' + advV.current_phase + ']')
@@ -5544,11 +5584,15 @@ for (let sAttempt = 1; sAttempt <= SYNC_MAX_ATTEMPTS; sAttempt++) {
   syncReport = await dispatch(SYNC_PROMPT, { label: 'sync-' + sAttempt, phase: 'P8 · Sync', agentType: 'general-purpose' })
   const syncText = String(syncReport ?? '')
   const syncV = await dispatch(
-    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main; '
-    + 'git -C ' + REPO + ' merge-base --is-ancestor main origin/main && for t in $(git -C ' + REPO + ' tag -l "harness-v*"); do git -C ' + REPO + ' ls-remote --exit-code origin "refs/tags/$t" >/dev/null || exit 1; done ); echo "RC=$?"`\n'
+    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main && '
+    + 'git -C ' + REPO + ' merge-base --is-ancestor main origin/main && for t in $(git -C ' + REPO + ' tag -l "harness-v*"); do git -C ' + REPO + ' ls-remote origin "refs/tags/$t" | grep -q "^$(git -C ' + REPO + ' rev-parse "refs/tags/$t")" || exit 1; done ); echo "RC=$?"`\n'
     + 'Do not fix or push anything. Report via the StructuredOutput tool: rc = the RC= line integer.',
     { label: 'sync-verify-' + sAttempt, phase: 'P8 · Sync', agentType: 'general-purpose', schema: RC_SCHEMA },
   )
+  if (syncV === null || syncV === undefined || typeof syncV !== 'object') {
+    log('  sync-verify agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    return { session_limit_blocked: true, phase: 8, step: 'sync-verify', message: 'Agent hit session/rate limit during Sync. state.json has already advanced; after quota reset run `git push origin main` if main is ahead of origin/main.' }
+  }
   syncPass = !!(syncV && syncV.rc === 0)
   if (syncPass) break
   if (/\[HARNESS-BUG\][^\n]*\n {2}This is a bug in harness-methodology itself/i.test(syncText)) {

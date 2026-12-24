@@ -145,11 +145,12 @@ def generate_phase8() -> str:
             scope_extra="- DO NOT re-do P8 config docs or the archive.\\n",
             log_msg="advance-phase --completed 8 → Phase 9 (Maintenance, CR-driven)",
         ),
-        B.render_sync_verified(extra_lines=[
+        B.render_sync_verified(8, extra_lines=[
             "3. `git -C ' + REPO + ' tag -l \\\"harness-v*\\\" | head -3` — confirm any Phase 6 gate4 tag is pushed; if there is a P6 tag but `git push origin --tags` hasn\\'t run yet, push tags.",
         ], extra_verify=(
             " && for t in $(git -C ' + REPO + ' tag -l \"harness-v*\"); do "
-            "git -C ' + REPO + ' ls-remote --exit-code origin \"refs/tags/$t\" >/dev/null || exit 1; done"
+            "git -C ' + REPO + ' ls-remote origin \"refs/tags/$t\" | "
+            "grep -q \"^$(git -C ' + REPO + ' rev-parse \"refs/tags/$t\")\" || exit 1; done"
         )),
         (
             "\nreturn {\n"

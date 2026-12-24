@@ -123,7 +123,7 @@ def generate_phase5() -> str:
             only_extra="spec-coverage-check + ",
             log_msg="D4 90% gap warning + advance-phase --completed 5 (TDD-PRECHECK enforced)",
         ),
-        B.render_sync_verified(),
+        B.render_sync_verified(5),
         (
             "\nlog('Phase 5 workflow complete. Open .methodology/phase6_plan.md to continue.')\n"
             "return {\n"
