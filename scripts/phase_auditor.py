@@ -1510,9 +1510,9 @@ class PhaseAuditor:
         # 2. gate4_result.json for P6+ (mirrors harness_cli._check_gate4_prerequisites paths)
         if self.phase >= 6:
             _g4_candidates = [
-                ".sessi-work/gate4_result.json",     # primary (written by bridge)
-                ".methodology/gate4_result.json",    # fallback
-                "gate4_result.json",                 # root fallback
+                # The finalized verdict only: .sessi-work/ holds the agent's
+                # pre-finalize draft (cli/_shared.py::gate_verdict_paths).
+                ".methodology/gate4_result.json",
             ]
             g4_path = self.gh.resolve_path(_g4_candidates)
             g4 = self.gh.get_file_content(g4_path) if g4_path else None

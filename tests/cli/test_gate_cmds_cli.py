@@ -2614,7 +2614,7 @@ class TestGate4TagIdempotency:
         subprocess.run(["git", "commit", "-qm", "init"], cwd=str(tmp_path), check=True)
         (tmp_path / ".methodology").mkdir(exist_ok=True)
         (tmp_path / ".methodology" / "gate4_result.json").write_text(
-            json.dumps({"composite_score": score}), encoding="utf-8"
+            json.dumps({"quality_complete": True, "composite_score": score}), encoding="utf-8"
         )
         return tmp_path
 
@@ -2652,7 +2652,7 @@ class TestGate4TagIdempotency:
         assert cmd_gate4_tag(args) == 0
 
         (project / ".methodology" / "gate4_result.json").write_text(
-            json.dumps({"composite_score": 99.0}), encoding="utf-8"
+            json.dumps({"quality_complete": True, "composite_score": 99.0}), encoding="utf-8"
         )
         assert cmd_gate4_tag(args) == 0
         assert len(self._tags(project)) == 2, self._tags(project)

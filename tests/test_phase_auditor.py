@@ -188,16 +188,16 @@ class TestC10LocalState:
         assert any(f.severity == "CRITICAL" and "gate4_result.json missing" in f.title
                    for f in a.result.findings if f.check_id == "C10")
 
-    def test_gate4_sessi_work_path_found(self):
-        """gate4_result.json at .sessi-work/ (primary path) should be found."""
+    def test_gate4_draft_alone_is_not_a_verdict(self):
+        """gate4_result.json at .sessi-work/ is the pre-finalize draft."""
         gate4 = json.dumps({"quality_complete": True, "model_used": "claude"})
         a = self._make_auditor(6, {
             ".methodology/state.json": json.dumps({"current_phase": 6}),
             ".sessi-work/gate4_result.json": gate4,
         })
         a.check_c10_local_state()
-        assert any(f.severity == "PASS" and f.check_id == "C10"
-                   and ".sessi-work/gate4_result.json" in f.title
+        assert any(f.severity == "CRITICAL" and f.check_id == "C10"
+                   and "gate4_result.json missing" in f.title
                    for f in a.result.findings)
 
     def test_gate4_methodology_path_fallback(self):
@@ -219,7 +219,7 @@ class TestC10LocalState:
         gate4 = json.dumps({"quality_complete": False, "passed": True})
         a = self._make_auditor(6, {
             ".methodology/state.json": json.dumps({"current_phase": 6}),
-            ".sessi-work/gate4_result.json": gate4,
+            ".methodology/gate4_result.json": gate4,
         })
         a.check_c10_local_state()
         assert any(f.severity == "CRITICAL" and f.check_id == "C10"
@@ -232,7 +232,7 @@ class TestC10LocalState:
         gate4 = json.dumps({"passed": True})
         a = self._make_auditor(6, {
             ".methodology/state.json": json.dumps({"current_phase": 6}),
-            ".sessi-work/gate4_result.json": gate4,
+            ".methodology/gate4_result.json": gate4,
         })
         a.check_c10_local_state()
         assert any(f.severity == "PASS" and f.check_id == "C10"

@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from harness.harness_bridge import GateBlockedError
 
 from cli import _shared
-from cli._shared import gate_result_paths
+from cli._shared import gate_result_paths, gate_verdict_paths
 from core import claude_md
 from core.atomic_io import atomic_write_json, file_lock, state_lock_path
 from core.canonical_form import canonical_form
@@ -484,8 +484,8 @@ def cmd_finalize_env_check(args: argparse.Namespace) -> int:
 def cmd_gate4_tag(args: argparse.Namespace) -> int:
     """Create annotated git tag for Gate 4 pass using composite score from gate4_result.json.
 
-    Reads gate4_result.json (from .sessi-work/, .methodology/, or project root),
-    extracts composite_score, and creates:
+    Reads the FINALIZED gate4 verdict (`gate_verdict_paths`, never the
+    .sessi-work/ draft), extracts composite_score, and creates:
       harness-v4-YYYYMMDD-score<SCORE>
 
     Usage:
@@ -494,7 +494,7 @@ def cmd_gate4_tag(args: argparse.Namespace) -> int:
     project = Path(args.project).resolve()
 
     # Locate gate4_result.json
-    candidates = gate_result_paths(project, 4)
+    candidates = gate_verdict_paths(project, 4)
     g4_path = next((p for p in candidates if p.exists()), None)
     if g4_path is None:
         print("[ERROR] gate4_result.json not found. Run finalize-gate --gate 4 first.")
@@ -507,14 +507,20 @@ def cmd_gate4_tag(args: argparse.Namespace) -> int:
         print(f"[ERROR] Failed to parse gate4_result.json: {exc}")
         return 1
 
-    if score is None:
-        score_str = "XX"
-        print("[WARN] composite_score not found in gate4_result.json — tag will use 'XX'.")
-    else:
-        try:
-            score_str = str(int(round(float(score))))
-        except (TypeError, ValueError):
-            score_str = "XX"
+    # A release tag states "Gate 4 passed at this score". Without a finalized
+    # PASS and a number there is nothing to state, and a pushed tag cannot be
+    # taken back quietly: three projects carry `...-scoreXX` on origin.
+    if g4.get("quality_complete") is not True:
+        print(f"[BLOCKED] gate4-tag: {g4_path} is not a finalized PASS "
+              f"(quality_complete={g4.get('quality_complete')!r}). "
+              f"Fix: run finalize-gate --gate 4, then re-run.")
+        return 1
+    try:
+        score_str = str(int(round(float(score))))
+    except (TypeError, ValueError, OverflowError):
+        print(f"[BLOCKED] gate4-tag: {g4_path} has no usable composite_score "
+              f"({score!r}). Fix: run finalize-gate --gate 4, then re-run.")
+        return 1
 
     from datetime import date as _date
     today = _date.today().strftime("%Y%m%d")

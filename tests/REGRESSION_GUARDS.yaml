@@ -7125,3 +7125,11 @@
 - test: tests/test_a_phase_transition_keeps_its_own_running_log.py::test_stale_results_go_and_sentinels_and_tmp_stay
   bug: "the cleanup must still remove the stale result JSONs CV-13 exists for while keeping sentinels/ and tmp/"
   fixed_in: "only children outside ADVANCE_KEPT_SUBDIRS are deleted"
+
+- test: tests/test_a_release_tag_reads_the_finalized_verdict.py::test_the_draft_beside_a_finalized_verdict_is_not_read
+  bug: "gate4-tag looked in .sessi-work/ first and read the agent's pre-finalize draft (no composite_score), so P6 pushed harness-v4-20261204-scoreXX to taskq-retry's origin; taskq-open and taskq-redo carry a scoreXX tag too"
+  fixed_in: "gate4-tag reads gate_verdict_paths and creates no tag without quality_complete and a number"
+
+- test: tests/test_a_release_tag_reads_the_finalized_verdict.py::test_the_auditor_reads_the_finalized_verdict
+  bug: "phase_auditor C10 read the same draft and blocked taskq-retry's P6 advance with quality_complete=False while the finalized Gate 4 was a PASS"
+  fixed_in: "C10 reads .methodology/gate4_result.json only"
