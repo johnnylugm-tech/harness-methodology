@@ -91,7 +91,7 @@ class SpecLogicChecker:
         # so a file named "latest_api.py" is kept, but a file under a
         # "test" or "tests" directory (or named "test_*.py") is excluded.
         def _is_excluded(p: Path) -> bool:
-            parts_lower = {part.lower() for part in p.parts}
+            parts_lower = {part.lower() for part in p.relative_to(self.project_path).parts}
             if "test" in parts_lower or "tests" in parts_lower:
                 return True
             if p.name.lower().startswith("test_"):

@@ -166,7 +166,7 @@ def stubbed_attributes(project: "str | Path") -> list[dict]:
 
     rows: list[dict] = []
     for path in sorted(project.rglob("*.py")):
-        parts = set(path.parts)
+        parts = set(path.relative_to(project).parts)
         if ".venv" in parts or "harness" in parts or "site-packages" in parts:
             continue
         if not (path.name == "conftest.py" or path.name.startswith("test_")):

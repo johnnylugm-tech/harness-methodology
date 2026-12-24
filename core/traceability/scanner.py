@@ -49,6 +49,9 @@ def _norm_fr(num_str: str) -> str:
 def _skip_path(p: Path) -> bool:
     """Exclude virtualenvs, caches, and harness internals.
 
+    `p` is relative to the project: where the project itself lives says
+    nothing about its files (Round 121).
+
     SKIP_DIRS (lang_patterns) is the shared cross-language set; the extras
     below are Python-only tooling caches.
     """
@@ -285,7 +288,7 @@ def scan_fr_annotations(
     language = language or project_language(project)
     fr_to_files: Dict[str, List[str]] = {}
     for src_file in iter_source_files(project, language):
-        if _skip_path(src_file):
+        if _skip_path(src_file.relative_to(project)):
             continue
         try:
             text = src_file.read_text(encoding="utf-8", errors="replace")

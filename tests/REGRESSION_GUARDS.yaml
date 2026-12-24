@@ -7149,3 +7149,7 @@
 - test: tests/test_workflow_sim.py::test_sim_testbed_passes
   bug: "the advance loop's prompt asked for the last block 'so the next round starts from where this one left off' and no round was given it, and an agent that could not fix the block within its scope had no way to say so; taskq-retry's P4 diagnosed the same harness defect five times over, twice (12-04, about 155 and 8 minutes after round 1)"
   fixed_in: "render_advance_prior_round, and ADVANCE: ESCALATE halts the loop after the state.json verdict (sim: round120 scenarios, P3-P8)"
+
+- test: tests/test_where_a_project_lives_says_nothing_about_its_files.py::test_the_scans_see_the_same_files_everywhere
+  bug: "four scans matched their exclusion names against the absolute path: the harness checked out as taskq-retry/harness had 0 of its 67 code links (8aa38dfb committed that attestation), and a project under a directory named tests was scored 100 by spec_logic_checker over 0 files"
+  fixed_in: "the names are matched against the path relative to the project"

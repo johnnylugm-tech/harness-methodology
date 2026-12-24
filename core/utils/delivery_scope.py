@@ -105,7 +105,7 @@ def _git_listing(root_str: str) -> tuple[str, ...] | None:
 def _denylist_walk(root: Path) -> Iterator[Path]:
     """Pre-Round-37 behaviour, kept for non-git directories."""
     for path in sorted(root.rglob("*")):
-        if path.is_file() and not (set(path.parts) & SKIP_DIRS):
+        if path.is_file() and not (set(path.relative_to(root).parts) & SKIP_DIRS):
             yield path
 
 
