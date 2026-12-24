@@ -1329,6 +1329,24 @@ def render_advance_escalation(step: str) -> str:
     )
 
 
+def render_advance_verdict(next_phase: int, round_var: str, box: str) -> str:
+    """Set `advancePass` from state.json. Every phase's advance is judged here:
+    P1 and P2 used to search the agent's report for "ADVANCE: PASS", which a
+    FAIL that quotes it satisfies (Round 123)."""
+    return (
+        "  // AUTHORITATIVE Advance verdict: advance-phase atomically writes\n"
+        f"  // state.json current_phase={next_phase} on success. Read it via a schema proxy —\n"
+        "  // the orchestrator's prose \"ADVANCE: PASS\" is narrative only.\n"
+        "  const advVerifyCmd = PY + ' -c \"import json; print(json.dumps({\\'current_phase\\': int(json.load(open(\\'' + REPO + '/.methodology/state.json\\')).get(\\'current_phase\\') or 0)}))\"'\n"
+        "  const advV = await agent(\n"
+        "    'Run EXACTLY this command via the Bash tool (stdout is a single JSON line):\\n`' + advVerifyCmd + '`\\n'\n"
+        "    + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',\n"
+        f"    {{ label: 'advance-verify-r' + {round_var}, phase: '{box}', agentType: 'general-purpose', schema: PHASE_SCHEMA }},\n"
+        "  )\n"
+        f"  advancePass = !!(advV && advV.current_phase >= {next_phase})\n"
+    )
+
+
 def render_advance_loop(
     *,
     phase: int,
@@ -1423,16 +1441,7 @@ def render_advance_loop(
             message=advance_session_block_message('Advance'),
             indent='  ',
         )
-        + "  // AUTHORITATIVE Advance verdict: advance-phase atomically writes\n"
-        + f"  // state.json current_phase={next_phase} on success. Read it via a schema proxy —\n"
-        + "  // the orchestrator's prose \"ADVANCE: PASS\" is narrative only.\n"
-        + "  const advVerifyCmd = PY + ' -c \"import json; print(json.dumps({\\'current_phase\\': int(json.load(open(\\'' + REPO + '/.methodology/state.json\\')).get(\\'current_phase\\') or 0)}))\"'\n"
-        + "  const advV = await agent(\n"
-        + "    'Run EXACTLY this command via the Bash tool (stdout is a single JSON line):\\n`' + advVerifyCmd + '`\\n'\n"
-        + "    + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',\n"
-        + "    { label: 'advance-verify-r' + round, phase: 'Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },\n"
-        + "  )\n"
-        + f"  advancePass = !!(advV && advV.current_phase >= {next_phase})\n"
+        + render_advance_verdict(next_phase, 'round', 'Advance')
         + "  if (advancePass) {\n"
         + "    log('  Advance PASS [harness-verified: state.json current_phase=' + advV.current_phase + ']')\n"
         + on_pass_extra

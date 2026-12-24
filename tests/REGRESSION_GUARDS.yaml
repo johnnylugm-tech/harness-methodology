@@ -7161,3 +7161,7 @@
 - test: tests/test_workflow_sim.py::test_sim_testbed_passes
   bug: "render_advance_escalation (8aa38dfb) matched ADVANCE: ESCALATE anywhere in the report, so an ADVANCE: FAIL whose prose named or quoted it halted the loop after one round (external review)"
   fixed_in: "the verdict is the last line that opens with one (sim: round122 cases)"
+
+- test: tests/test_workflow_sim.py::test_sim_testbed_passes
+  bug: "P1 and P2 judged their advance by searching the agent's report for ADVANCE: PASS; a FAIL that quoted it, or a PASS state.json denied, completed the phase and run-all went on through P2 into P3 (sim)"
+  fixed_in: "render_advance_verdict reads state.json for every phase (sim: round123 cases)"

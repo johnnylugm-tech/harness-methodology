@@ -641,6 +641,11 @@ const VERDICT_SCHEMA = {
   },
   required: ['pass', 'reason'],
 }
+const PHASE_SCHEMA = {
+  type: 'object',
+  properties: { current_phase: { type: 'integer', description: 'current_phase value read from state.json' } },
+  required: ['current_phase'],
+}
 
 // ---- persistApproval: write .methodology/agent_b_approvals/<id>.json ----
 // v22 single-line Bash + harness_cli.py write-approval (proven 6/6 advance-
@@ -1364,7 +1369,7 @@ const rerunP1 = async (ids) => {
   }
   return null
 }
-let advanceReport = ''
+let advancePass = false, advanceReport = ''
 for (let advRound = 1; advRound <= 2; advRound++) {
 const stale = await reReviewStaleApprovals(1, 'Advance', rerunP1)
 if (stale && stale.halt_step) return stale
@@ -1376,9 +1381,20 @@ advanceReport = await dispatch(
   + 'Report final outcome as plain text: "ADVANCE: PASS" or "ADVANCE: FAIL — <one-line reason>".',
   { label: advRound === 1 ? 'advance' : 'advance-r' + advRound, phase: 'Advance', agentType: 'general-purpose' },
 )
-if (typeof advanceReport !== 'string' || !advanceReport || /ADVANCE:\s*PASS/.test(advanceReport)) break
+if (typeof advanceReport !== 'string' || !advanceReport) break
+  // AUTHORITATIVE Advance verdict: advance-phase atomically writes
+  // state.json current_phase=2 on success. Read it via a schema proxy —
+  // the orchestrator's prose "ADVANCE: PASS" is narrative only.
+  const advVerifyCmd = PY + ' -c "import json; print(json.dumps({\'current_phase\': int(json.load(open(\'' + REPO + '/.methodology/state.json\')).get(\'current_phase\') or 0)}))"'
+  const advV = await dispatch(
+    'Run EXACTLY this command via the Bash tool (stdout is a single JSON line):\n`' + advVerifyCmd + '`\n'
+    + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',
+    { label: 'advance-verify-r' + advRound, phase: 'Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },
+  )
+  advancePass = !!(advV && advV.current_phase >= 2)
+if (advancePass) break
 }
-if (!/ADVANCE:\s*PASS/.test(String(advanceReport ?? ''))) {
+if (!advancePass) {
   return halt('advance-phase', { error: 'advance-phase did not PASS', raw: String(advanceReport ?? '').slice(-800) })
 }
 

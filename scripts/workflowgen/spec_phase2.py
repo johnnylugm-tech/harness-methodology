@@ -557,7 +557,7 @@ def _render_phase2_advance() -> str:
         + "  }\n"
         + "  return null\n"
         + "}\n"
-        + "let advanceReport = ''\n"
+        + "let advancePass = false, advanceReport = ''\n"
         + "for (let advRound = 1; advRound <= 2; advRound++) {\n"
         + "{ const cr = await reviewChangedDeliverables(2, { phase: 'Advance' }); if (cr && cr.halt_step) return cr }\n"
         + "const stale = await reReviewStaleApprovals(2, 'Advance', rerunP2)\n"
@@ -573,7 +573,9 @@ def _render_phase2_advance() -> str:
         + "  + 'SCOPE RULES:\\n- DO NOT re-do P2.\\n- DO NOT modify harness/ (HR-17).\\n- ONLY advance-phase + verify HANDOVER.md.',\n"
         + "  { label: advRound === 1 ? 'advance' : 'advance-r' + advRound, phase: 'Advance', agentType: 'general-purpose' },\n"
         + ")\n"
-        + "if (typeof advanceReport !== 'string' || !advanceReport || /ADVANCE:\\s*PASS/.test(advanceReport)) break\n"
+        + "if (typeof advanceReport !== 'string' || !advanceReport) break\n"
+        + B.render_advance_verdict(3, 'advRound', 'Advance')
+        + "if (advancePass) break\n"
         + "}\n"
         + "// F1 (parity with phase1 advance 1079-1081): advance-phase can FAIL on Phase Truth\n"
         + "// (<90%); do NOT report \"complete\" when P3 was never entered.\n"
@@ -581,7 +583,7 @@ def _render_phase2_advance() -> str:
             'advanceReport', 'advance-phase', 2,
             message='Agent hit session/rate limit during advance-phase. Resume after quota reset — state.json is untouched.',
         )
-        + "if (!/ADVANCE:\\s*PASS/.test(String(advanceReport ?? ''))) {\n"
+        + "if (!advancePass) {\n"
         + "  return halt('advance-phase', { error: 'advance-phase --completed 2 did not PASS', raw: String(advanceReport ?? '').slice(-600) })\n"
         + "}\n"
     )
@@ -616,7 +618,7 @@ def generate_phase2() -> str:
         B.render_doc_block(),
         B.render_structured_b_review(default_phase_num=2),
         B.render_generic_ab_loop(b_role="TECH_LEAD", phase_num=2),
-        B.render_schemas(["VERDICT_SCHEMA", "RC_SCHEMA", "GATE_VERIFY_SCHEMA"]),
+        B.render_schemas(["VERDICT_SCHEMA", "RC_SCHEMA", "GATE_VERIFY_SCHEMA", "PHASE_SCHEMA"]),
         B.render_change_review(),  # Round 114 站6
         B.render_persist_approval(synthesize_reason=True, use_schema_verdict=True),
         B.render_stale_rereview(),
@@ -642,7 +644,7 @@ def generate_phase2() -> str:
             "  phase: 2,\n"
             "  peer_review_status: peerB2 ? peerB2.review_status : 'unknown',\n"
             "  push_status: pushOk ? 'PASS' : 'unknown',\n"
-            "  advance_status: typeof advanceReport === 'string' && /ADVANCE:\\s*PASS/.test(advanceReport) ? 'PASS' : 'unknown',\n"
+            "  advance_status: advancePass ? 'PASS' : 'unknown',\n"
             "  artifacts: ['02-architecture/SAD.md', '02-architecture/adr/ADR.md', '02-architecture/TEST_SPEC.md', '.methodology/SAB.json', '.methodology/quality_manifest.json', 'HANDOVER.md'],\n"
             "  notes: 'Phase 2 complete per phase2_plan.md v2.12.0. Phase 3 (Implementation) ready.',\n"
             "}\n"

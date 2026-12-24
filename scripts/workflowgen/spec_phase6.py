@@ -307,16 +307,7 @@ def _render_phase6_tag_advance() -> str:
             'advanceReport', 'tag-advance', 6,
             message=B.advance_session_block_message('Tag & Advance'),
         )
-        + "  // AUTHORITATIVE Advance verdict: advance-phase atomically writes\n"
-        + "  // state.json current_phase=7 on success. Read it via a schema proxy —\n"
-        + "  // the orchestrator's prose \"ADVANCE: PASS\" is narrative only.\n"
-        + "  const advVerifyCmd = PY + ' -c \"import json; print(json.dumps({\\'current_phase\\': int(json.load(open(\\'' + REPO + '/.methodology/state.json\\')).get(\\'current_phase\\') or 0)}))\"'\n"
-        + "  const advV = await agent(\n"
-        + "    'Run EXACTLY this command via the Bash tool (stdout is a single JSON line):\\n`' + advVerifyCmd + '`\\n'\n"
-        + "    + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',\n"
-        + "    { label: 'advance-verify-r' + round, phase: 'Tag & Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },\n"
-        + "  )\n"
-        + "  advancePass = !!(advV && advV.current_phase >= 7)\n"
+        + B.render_advance_verdict(7, 'round', 'Tag & Advance')
         + "  if (advancePass) { log('  Tag & Advance PASS [harness-verified: state.json current_phase=' + advV.current_phase + ']'); break }\n"
         + B.render_advance_escalation('tag-and-advance')
         + "  log('  Tag & Advance not yet PASS [state.json current_phase=' + (advV ? advV.current_phase : '?') + '] — retry round ' + (round + 1))\n"

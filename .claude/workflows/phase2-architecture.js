@@ -507,6 +507,11 @@ const GATE_VERIFY_SCHEMA = {
   },
   required: ['verify_rc'],
 }
+const PHASE_SCHEMA = {
+  type: 'object',
+  properties: { current_phase: { type: 'integer', description: 'current_phase value read from state.json' } },
+  required: ['current_phase'],
+}
 
 // ---- reviewChangedDeliverables (Round 114 站6) ----
 const CHANGED_DOCS_SCHEMA = { type: 'object', properties: { stale: { type: 'array', items: { type: 'string' } } }, required: ['stale'] }
@@ -1267,7 +1272,7 @@ const rerunP2 = async (ids) => {
   }
   return null
 }
-let advanceReport = ''
+let advancePass = false, advanceReport = ''
 for (let advRound = 1; advRound <= 2; advRound++) {
 { const cr = await reviewChangedDeliverables(2, { phase: 'Advance' }); if (cr && cr.halt_step) return cr }
 const stale = await reReviewStaleApprovals(2, 'Advance', rerunP2)
@@ -1283,7 +1288,18 @@ advanceReport = await dispatch(
   + 'SCOPE RULES:\n- DO NOT re-do P2.\n- DO NOT modify harness/ (HR-17).\n- ONLY advance-phase + verify HANDOVER.md.',
   { label: advRound === 1 ? 'advance' : 'advance-r' + advRound, phase: 'Advance', agentType: 'general-purpose' },
 )
-if (typeof advanceReport !== 'string' || !advanceReport || /ADVANCE:\s*PASS/.test(advanceReport)) break
+if (typeof advanceReport !== 'string' || !advanceReport) break
+  // AUTHORITATIVE Advance verdict: advance-phase atomically writes
+  // state.json current_phase=3 on success. Read it via a schema proxy —
+  // the orchestrator's prose "ADVANCE: PASS" is narrative only.
+  const advVerifyCmd = PY + ' -c "import json; print(json.dumps({\'current_phase\': int(json.load(open(\'' + REPO + '/.methodology/state.json\')).get(\'current_phase\') or 0)}))"'
+  const advV = await dispatch(
+    'Run EXACTLY this command via the Bash tool (stdout is a single JSON line):\n`' + advVerifyCmd + '`\n'
+    + 'Then report via the StructuredOutput tool: current_phase = the exact integer from that JSON.',
+    { label: 'advance-verify-r' + advRound, phase: 'Advance', agentType: 'general-purpose', schema: PHASE_SCHEMA },
+  )
+  advancePass = !!(advV && advV.current_phase >= 3)
+if (advancePass) break
 }
 // F1 (parity with phase1 advance 1079-1081): advance-phase can FAIL on Phase Truth
 // (<90%); do NOT report "complete" when P3 was never entered.
@@ -1291,7 +1307,7 @@ if (advanceReport === null || advanceReport === undefined || advanceReport === '
   log('  advance-phase agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
   return { session_limit_blocked: true, phase: 2, step: 'advance-phase', message: 'Agent hit session/rate limit during advance-phase. Resume after quota reset — state.json is untouched.' }
 }
-if (!/ADVANCE:\s*PASS/.test(String(advanceReport ?? ''))) {
+if (!advancePass) {
   return halt('advance-phase', { error: 'advance-phase --completed 2 did not PASS', raw: String(advanceReport ?? '').slice(-600) })
 }
 
@@ -1332,7 +1348,7 @@ return {
   phase: 2,
   peer_review_status: peerB2 ? peerB2.review_status : 'unknown',
   push_status: pushOk ? 'PASS' : 'unknown',
-  advance_status: typeof advanceReport === 'string' && /ADVANCE:\s*PASS/.test(advanceReport) ? 'PASS' : 'unknown',
+  advance_status: advancePass ? 'PASS' : 'unknown',
   artifacts: ['02-architecture/SAD.md', '02-architecture/adr/ADR.md', '02-architecture/TEST_SPEC.md', '.methodology/SAB.json', '.methodology/quality_manifest.json', 'HANDOVER.md'],
   notes: 'Phase 2 complete per phase2_plan.md v2.12.0. Phase 3 (Implementation) ready.',
 }

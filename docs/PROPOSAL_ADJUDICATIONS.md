@@ -11911,3 +11911,11 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 | 項目 | 理由 | re-open |
 |---|---|---|
 | `_OutputSurvivingItsReader` 包裝 `writelines` | 屬實,但 cli/core/harness/scripts 沒有任何呼叫 | 出現對 stdout/stderr 呼叫 `writelines` 的程式 |
+
+## Round 123 — P1、P2 的 advance 也以 state.json 為準(2026-12-24)
+
+- **缺陷(harness)**:P3~P8 讀 `state.json` 判定 advance 是否成功,P1、P2 只在 agent 回報中找 `ADVANCE: PASS`。引述該字串的 FAIL,或 `state.json` 並未推進的 PASS,都會讓該 phase 記為完成;sim 重現 run-all 由 P1 一路跑進 P3。反向亦然:已推進但用別的說法回報會被中止。
+- **正解**:P3 迴圈與 P6 各有一份的 `state.json` 判定抽成 `render_advance_verdict`,P1~P8 共用。P3~P8 的產物逐位元組不變。每次 P1、P2 advance 多一次 agent 呼叫。
+- **未採用**:沿用 Round 122 的「最後一個判定行」—— 仍是相信 agent 的說法,擋不住與 `state.json` 矛盾的 PASS。
+- **既有測試的改變**:round113「第 1 輪失敗、第 2 輪推進」的 sim 補上與情境一致的 `state.json`;斷言不變。
+- **誠實邊界**:本機 journal 未發現 P1、P2 advance 實際誤判的紀錄,本缺陷由 sim 重現。P1、P2 的 PREFLIGHT、CONSTITUTION、SAB、FWDREF、PUSH 與共用的 SYNC 仍以文字判定,本輪未改。

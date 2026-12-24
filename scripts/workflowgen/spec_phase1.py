@@ -915,7 +915,7 @@ def _render_phase1_advance() -> str:
         "  }\n"
         "  return null\n"
         "}\n"
-        "let advanceReport = ''\n"
+        "let advancePass = false, advanceReport = ''\n"
         "for (let advRound = 1; advRound <= 2; advRound++) {\n"
         "const stale = await reReviewStaleApprovals(1, 'Advance', rerunP1)\n"
         "if (stale && stale.halt_step) return stale\n"
@@ -927,9 +927,11 @@ def _render_phase1_advance() -> str:
         "  + 'Report final outcome as plain text: \"ADVANCE: PASS\" or \"ADVANCE: FAIL — <one-line reason>\".',\n"
         "  { label: advRound === 1 ? 'advance' : 'advance-r' + advRound, phase: 'Advance', agentType: 'general-purpose' },\n"
         ")\n"
-        "if (typeof advanceReport !== 'string' || !advanceReport || /ADVANCE:\\s*PASS/.test(advanceReport)) break\n"
+        "if (typeof advanceReport !== 'string' || !advanceReport) break\n"
+        + B.render_advance_verdict(2, 'advRound', 'Advance')
+        + "if (advancePass) break\n"
         "}\n"
-        "if (!/ADVANCE:\\s*PASS/.test(String(advanceReport ?? ''))) {\n"
+        "if (!advancePass) {\n"
         "  return halt('advance-phase', { error: 'advance-phase did not PASS', raw: String(advanceReport ?? '').slice(-800) })\n"
         "}\n"
     )
@@ -966,7 +968,7 @@ def generate_phase1() -> str:
         B.render_scope_rules(),
         B.render_structured_b_review(default_phase_num=1),
         _render_phase1_run_sub_task(),
-        B.render_schemas(["VERDICT_SCHEMA"]),
+        B.render_schemas(["VERDICT_SCHEMA", "PHASE_SCHEMA"]),
         B.render_persist_approval(synthesize_reason=False, use_schema_verdict=True),
         B.render_stale_rereview(),
         _render_phase1_run_peer_review(),

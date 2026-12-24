@@ -1524,6 +1524,7 @@ test('round113: an advance whose own fix staled a deliverable re-reviews it and 
   let advances = 0, staleCalls = 0
   const overrides = [
     { match: /^stale-approvals-/, respond: () => ({ stale: ++staleCalls === 2 ? ['TEST_SPEC.md'] : [] }) },
+    { match: /^advance-verify/, respond: () => ({ current_phase: advances >= 2 ? 3 : 2 }) },
     { match: /^advance/, respond: () => (++advances === 1 ? 'ADVANCE: FAIL — fixed TEST_SPEC row' : 'ADVANCE: PASS') },
     ...happyOverrides(),
   ]
@@ -2288,3 +2289,27 @@ for (const [what, report, rounds] of [
     assert.equal(events.agents.filter((a) => /^advance-r/.test(a.label)).length, rounds)
   })
 }
+
+// P1 and P2 took the agent's word for it; state.json is what advance-phase writes.
+for (const [n, file] of [[1, 'phase1-requirements.js'], [2, 'phase2-architecture.js']]) {
+  for (const [what, report, landed, ok] of [
+    ['a FAIL that quotes PASS', 'I cannot report "ADVANCE: PASS".\nADVANCE: FAIL — Phase Truth 82%', n, false],
+    ['a PASS that state.json denies', 'ADVANCE: PASS', n, false],
+    ['a landed advance reported in other words', 'Advanced; HANDOVER.md is current.', n + 1, true],
+  ]) {
+    test(`round123: ${file} — ${what}`, async () => {
+      const { result } = await runWorkflow(WF(file), makeHappyResponder([
+        { match: /^advance-verify/, respond: { current_phase: landed } },
+        { match: /^advance(-r\d)?$/, respond: report }, ...happyOverrides()]))
+      if (ok) assert.equal(result.error, undefined, JSON.stringify(result).slice(0, 300))
+      else assert.equal(result.halt_step, 'advance-phase', JSON.stringify(result).slice(0, 300))
+    })
+  }
+}
+test('round123: run-all does not start Phase 2 on a Phase 1 that did not advance', async () => {
+  const { events } = await runWorkflow(RUNALL, makeHappyResponder([cursorAt(1),
+    { match: /^advance-verify/, respond: { current_phase: 1 } },
+    { match: /^advance$/, respond: 'I cannot report "ADVANCE: PASS".\nADVANCE: FAIL — x' }, ...happyOverrides()]))
+  assert.equal(events.agents.filter((a) => /^record-block/.test(a.label)).length, 1)
+  assert.ok(!events.agents.some((a) => /^P2 /.test(String(a.phase))), JSON.stringify([...new Set(events.agents.map((a) => a.phase))]))
+})
