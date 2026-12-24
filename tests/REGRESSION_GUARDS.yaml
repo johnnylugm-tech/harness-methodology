@@ -7141,3 +7141,7 @@
 - test: tests/test_a_reader_that_leaves_does_not_end_the_command.py::test_the_command_finishes_with_its_own_exit_code
   bug: "a reader that closed the pipe (| head) raised BrokenPipeError at the next print: exit 70, [HARNESS-BUG] and a crash bundle, with the command cut short — all three bundles in local projects, two of them inside advance-phase (taskq-new, taskq-final). Round 83 fixed one print"
   fixed_in: "main() wraps stdout/stderr; after a broken pipe output is discarded and the command finishes"
+
+- test: tests/test_a_halt_keeps_what_the_step_reported.py::test_the_report_is_stored_and_shown
+  bug: "run-all passed only outcome.error to record-block and dropped the raw/reason/detail the halt carried; eight of taskq-retry's ten halts read owner=unknown with a message such as 'Advance did not PASS in 5 rounds', and nothing on disk said what blocked"
+  fixed_in: "record-block --detail, stored on the row, outside the signature and the classifier"

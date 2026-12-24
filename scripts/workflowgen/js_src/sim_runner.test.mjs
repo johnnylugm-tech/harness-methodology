@@ -2232,3 +2232,12 @@ for (const [name, over] of [
     assert.ok(batches.every((b) => JSON.parse(JSON.parse(b)).length <= 40), 'one flush carries at most 40 records')
   })
 }
+
+test('round120: a halt hands its step\'s last report to record-block', async () => {
+  const o = [cursorAt(4), { match: /advance-verify/, respond: () => ({ current_phase: 4 }) },
+    { match: /^advance-r/, respond: "`C5` can't match X-MARK\nADVANCE: FAIL — X" }, ...happyOverrides()]
+  const { events } = await runWorkflow(RUNALL, makeHappyResponder(o))
+  const rec = events.agents.filter((a) => a.label === 'record-block')
+  assert.equal(rec.length, 1)
+  assert.match(rec[0].prompt, /--detail '[^'`]*X-MARK[^'`]*'/)
+})

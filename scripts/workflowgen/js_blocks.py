@@ -177,13 +177,14 @@ RECORD_BLOCK_FN_BLOCK = """\
 // (harness_cli.py record-block). Optional `owner` (Round 79 站3) lets a
 // caller who already knows the owner declare it directly — same shape
 // fault_owner.py gives the exit code.
-async function recordBlock(phaseNo, step, message, owner) {
+async function recordBlock(phaseNo, step, message, owner, detail) {
   const clean = (s) => String(s == null ? '' : s).replace(/'/g, '').replace(/\\s+/g, ' ').slice(0, 800)
   let cmd = PY + ' ' + REPO + '/harness_cli.py record-block --project ' + REPO
     + ' --phase ' + phaseNo + " --step '" + clean(step) + "' --message '" + clean(message) + "'"
   if (owner != null && owner !== '') {
     cmd += " --owner '" + clean(owner) + "'"
   }
+  if (detail) cmd += " --detail '" + clean(String(detail).replace(/`/g, '').slice(-800)) + "'"
   try {
     const result = await agent(
       'Run this command via the Bash tool:\\n`' + cmd + '`\\n'

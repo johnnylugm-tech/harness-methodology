@@ -646,7 +646,7 @@ class TestGateExhaustionOwnerThreading:
         end = text.index("\n  }\n", start)
         body = text[start:end]
         assert "recordBlock(n, String(outcome.halt_step || 'phase-error'), " \
-               "String(outcome.error), outcome.owner)" in body, (
+               "String(outcome.error), outcome.owner, " in body, (
             "run-all.js's generic outcome.error branch no longer forwards "
             "outcome.owner to recordBlock — a halt object that states its "
             "own owner (e.g. render_gate_loop's) would fall back to the "

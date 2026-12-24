@@ -250,13 +250,14 @@ log('WRITE SCOPE: debug artifacts → ' + WRITE_SCOPE_TMP)
 // (harness_cli.py record-block). Optional `owner` (Round 79 站3) lets a
 // caller who already knows the owner declare it directly — same shape
 // fault_owner.py gives the exit code.
-async function recordBlock(phaseNo, step, message, owner) {
+async function recordBlock(phaseNo, step, message, owner, detail) {
   const clean = (s) => String(s == null ? '' : s).replace(/'/g, '').replace(/\s+/g, ' ').slice(0, 800)
   let cmd = PY + ' ' + REPO + '/harness_cli.py record-block --project ' + REPO
     + ' --phase ' + phaseNo + " --step '" + clean(step) + "' --message '" + clean(message) + "'"
   if (owner != null && owner !== '') {
     cmd += " --owner '" + clean(owner) + "'"
   }
+  if (detail) cmd += " --detail '" + clean(String(detail).replace(/`/g, '').slice(-800)) + "'"
   try {
     const result = await dispatch(
       'Run this command via the Bash tool:\n`' + cmd + '`\n'
@@ -5523,7 +5524,7 @@ for (let n = startPhase; n <= 8; n++) {
     return { session_limit_blocked: true, phase: n, phases_run: phasesRun, detail: outcome, message: 'Agent hit a session/rate limit. Relaunch run-all after the quota resets — it resumes from state.json and every completed phase short-circuits.' }
   }
   if (outcome && outcome.error) {
-    await recordBlock(n, String(outcome.halt_step || 'phase-error'), String(outcome.error), outcome.owner)
+    await recordBlock(n, String(outcome.halt_step || 'phase-error'), String(outcome.error), outcome.owner, outcome.raw ?? outcome.reason ?? outcome.detail)
     return halt(String(outcome.halt_step || 'phase-error'), { error: 'run-all stopped in Phase ' + n + ': ' + outcome.error, phase: n, phases_run: phasesRun, detail: outcome })
   }
   // Round 100 站1: PHANTOM abort (exit 45, the SAB→code direction). The phase

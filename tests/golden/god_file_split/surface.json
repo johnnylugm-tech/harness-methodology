@@ -375,6 +375,7 @@
       "-h"
     ],
     "record-block": [
+      "--detail",
       "--exit-code",
       "--help",
       "--message",

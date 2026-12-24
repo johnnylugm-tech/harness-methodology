@@ -313,7 +313,7 @@ def _render_driver(all_titles: list[str]) -> str:
         # object states it (e.g. render_gate_loop's gate-exhaustion halt).
         # undefined for every halt_step that doesn't set it — recordBlock's
         # `owner != null` guard treats that identically to today's behaviour.
-        "    await recordBlock(n, String(outcome.halt_step || 'phase-error'), String(outcome.error), outcome.owner)\n"
+        "    await recordBlock(n, String(outcome.halt_step || 'phase-error'), String(outcome.error), outcome.owner, outcome.raw ?? outcome.reason ?? outcome.detail)\n"
         "    return halt(String(outcome.halt_step || 'phase-error'), { error: 'run-all stopped in Phase ' + n + ': ' + outcome.error, "
         "phase: n, phases_run: phasesRun, detail: outcome })\n"
         "  }\n"

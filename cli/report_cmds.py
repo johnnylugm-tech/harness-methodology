@@ -225,6 +225,7 @@ def _workflow_block_report(project: Path) -> dict:
         {"signature": sig, "phase": first.get(sig, {}).get("phase"),
          "step": first.get(sig, {}).get("step"), "owner": first.get(sig, {}).get("owner"),
          "seen": repeats.get(sig, 1),
+         "detail": (first.get(sig, {}).get("detail") or "")[-300:],
          "enforcer_at_block": row.get("enforcer_at_block"),
          "enforcer_at_resolution": row.get("enforcer_at_resolution"),
          "harness_changed": row.get("harness_changed")}
@@ -246,6 +247,7 @@ def _workflow_block_report(project: Path) -> dict:
                 "seen": repeats.get(row.get("signature"), 1),
                 "recurred_after_resolution": bool(row.get("recurred_after_resolution")),
                 "message": (row.get("message") or "")[:160],
+                "detail": (row.get("detail") or "")[-300:],
             }
             for row in still_open
         ],
@@ -726,6 +728,7 @@ def cmd_record_block(args: argparse.Namespace) -> int:
             message=args.message,
             exit_code=args.exit_code,
             evidence=verdict.evidence,
+            detail=getattr(args, "detail", "") or "",
         )
     except OSError as exc:
         print(f"[record-block] could not write the ledger: {exc}", file=sys.stderr)
@@ -784,6 +787,9 @@ def register(sub) -> None:
                     help="The halt message, verbatim — framework-authored text "
                          "only (see core/fault_owner.py on why an agent's reply "
                          "must not be classified)")
+    rb.add_argument("--detail", default="",
+                    help="What the halted step last reported — stored for the "
+                         "reader, never classified and not part of the signature")
     rb.add_argument("--exit-code", type=int, default=None,
                     help="Exit code, when the halt came from a CLI command")
     rb.add_argument(

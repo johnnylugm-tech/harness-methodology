@@ -91,6 +91,7 @@ def record_block(
     message: str,
     exit_code: "int | None" = None,
     evidence: str = "",
+    detail: str = "",
 ) -> str:
     """Append one halt and return its signature.
 
@@ -135,6 +136,9 @@ def record_block(
         "exit_code": exit_code,
         "message": (message or "")[:2000],
         "evidence": evidence,
+        # What the step last reported. Not in the signature and not classified:
+        # it is an agent's text, kept for the reader (core/fault_owner.py).
+        "detail": (detail or "")[-2000:],
         "resolved": False,
         "recurred_after_resolution": recurred,
         # Round 114 站4: which harness enforced when the run stopped, so the
