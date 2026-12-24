@@ -2427,3 +2427,33 @@ entries:
     item: "`_OutputSurvivingItsReader` 包裝 `writelines`"
     reason: "屬實,但 cli/core/harness/scripts 沒有任何呼叫"
     reopen: "出現對 stdout/stderr 呼叫 `writelines` 的程式"
+  - round: 128
+    line: 12015
+    kind: table_row
+    item: "含 I/O 的檔案一律拒絕 `no error-handling` 豁免,或豁免上限 25%"
+    reason: "許多檔案是把例外交給上層處理,拒絕會逼出無意義的 try/except;語料 17 個專案有 10 個以上超過 25%。老闆裁決只揭露"
+    reopen: "老闆指定"
+  - round: 128
+    line: 12016
+    kind: table_row
+    item: "CI 執行 `make verify-system`"
+    reason: "多個專案的 Makefile 寫死本機 venv 路徑,且重跑同一套測試"
+    reopen: "出現 `make verify-system` 會失敗、而測試套件全綠的交付"
+  - round: 128
+    line: 12017
+    kind: table_row
+    item: "禁止 import-linter 的 `allow_indirect_imports`"
+    reason: "SPEC 只禁直接 import;拿掉會擋掉所有合法的 service→repository→sqlalchemy"
+    reopen: "某專案的 SPEC 明文禁止間接 import"
+  - round: 128
+    line: 12018
+    kind: table_row
+    item: "`license_compliance` 改掃依賴樹"
+    reason: "需要框架自訂授權 allowlist(R105);專案的 NFR 測試已掃"
+    reopen: "SPEC 範本提供 allowlist 欄位"
+  - round: 128
+    line: 12019
+    kind: table_row
+    item: "P7 完成後自動改寫 FINAL_SIGN_OFF.md"
+    reason: "那是 P6 簽核當下的快照"
+    reopen: "老闆指定"

@@ -53,7 +53,7 @@ DIMENSION_HINTS: dict[str, str] = {
     "test_coverage":      "Run `pytest --cov` to find uncovered lines; add unit tests for each gap",
     "security":           "Fix OWASP-category issues; validate all inputs; remove eval/exec patterns",
     "secrets_scanning":   "Remove hard-coded secrets; move to env vars / vault; run `gitleaks detect`",
-    "license_compliance": "Run `pip-licenses`; replace or vendor GPL/incompatible dependencies",
+    "license_compliance": "Run `scancode --license` on the source tree and remove or relicense each non-compliant file; this dimension reads source files, not installed dependencies",
     "mutation_testing":   "Run `mutmut run`; add assertions that kill every surviving mutant",
     "architecture":       (
         "Two distinct failure modes — check tool_evidence to identify which applies: "

@@ -193,7 +193,7 @@ Agent B peer review of the QA deliverables (HR-01) — both are required to exit
 | type_safety | Run `pyright . --outputjson` — fix errorCount > 0. |
 | test_coverage | Add tests to cover uncovered lines. Run `pytest --cov=03-development/src --cov-report=term-missing` |
 | secrets_scanning | Remove committed secrets. Run `gitleaks detect --source .` |
-| license_compliance | Replace non-MIT dependencies. Run `pip-licenses` to audit. |
+| license_compliance | Run `scancode --license` on the source tree; remove or relicense each non-compliant file. It reads source files, not installed dependencies. |
 
 **Retry workflow:**
 1. Read the failing dims from `finalize-gate` output above

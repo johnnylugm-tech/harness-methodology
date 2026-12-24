@@ -12003,3 +12003,17 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **正解**:準則由 `hunt_bugs.md` 渲染進兩種 prompt;verifier 看不到 hunter 的評級,記錄三者的中位數(兩人時取較高者);報告移到 resolver 之後;P7 逐一引用未關的已確認問題;TEST_PLAN 沿用 inventory 的 tc_id。
 - **量測**:taskq-retry 24 個已確認問題各評一次,high 以上由 2 個變 7 個。TEST_PLAN 以真 prompt、真 agent 各跑:舊版 14 個 ID 全部撞號,新版兩次皆 0。
 - **誠實邊界**:評級仍會波動,也可能把 hunter 的 high 降為 medium(24 筆中 1 筆)。P7 的新 prompt 沒有用真 agent 跑過。
+
+### 站7 — license_compliance 的修復提示寫錯工具
+
+- **缺陷(harness)**:提示寫 `pip-licenses`,但該維度跑的是 `scancode`,只看原始碼檔頭。已更正。
+
+### §不做(附 re-open 條件)
+
+| 項目 | 理由 | re-open |
+|---|---|---|
+| 含 I/O 的檔案一律拒絕 `no error-handling` 豁免,或豁免上限 25% | 許多檔案是把例外交給上層處理,拒絕會逼出無意義的 try/except;語料 17 個專案有 10 個以上超過 25%。老闆裁決只揭露 | 老闆指定 |
+| CI 執行 `make verify-system` | 多個專案的 Makefile 寫死本機 venv 路徑,且重跑同一套測試 | 出現 `make verify-system` 會失敗、而測試套件全綠的交付 |
+| 禁止 import-linter 的 `allow_indirect_imports` | SPEC 只禁直接 import;拿掉會擋掉所有合法的 service→repository→sqlalchemy | 某專案的 SPEC 明文禁止間接 import |
+| `license_compliance` 改掃依賴樹 | 需要框架自訂授權 allowlist(R105);專案的 NFR 測試已掃 | SPEC 範本提供 allowlist 欄位 |
+| P7 完成後自動改寫 FINAL_SIGN_OFF.md | 那是 P6 簽核當下的快照 | 老闆指定 |

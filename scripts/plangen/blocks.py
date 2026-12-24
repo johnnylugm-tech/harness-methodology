@@ -1500,7 +1500,7 @@ def _gate_exit_checkpoint(gate_num: int, phase: int, gate_meta: "dict | None" = 
         "| type_safety | Run `pyright . --outputjson` — fix errorCount > 0. |",
         "| test_coverage | Add tests to cover uncovered lines. Run `pytest --cov=03-development/src --cov-report=term-missing` |",
         "| secrets_scanning | Remove committed secrets. Run `gitleaks detect --source .` |",
-        "| license_compliance | Replace non-MIT dependencies. Run `pip-licenses` to audit. |",
+        "| license_compliance | Run `scancode --license` on the source tree; remove or relicense each non-compliant file. It reads source files, not installed dependencies. |",
         *(["| adversarial_review (G3 only) | `.methodology/bug_hunt_report.json` missing, or confirmed critical/high findings are still `open`. Fix: run the adversarial bug hunt (Step 4b above), resolve/refute all critical+high findings with evidence (`fix_commit` or `repro_test` for resolved; `refute_evidence` for refuted). |"] if gate_num == 3 else []),
         "",
         "**Retry workflow:**",

@@ -2805,3 +2805,38 @@ entries:
     guard: "manual"
     evidence: >-
       2026-12-24: 條件是「出現對 stdout/stderr 呼叫 `writelines` 的程式」。grep cli/core/harness/scripts/harness_cli.py 為 0 處。
+
+  - round: 128
+    item: "含 I/O 的檔案一律拒絕 `no error-handling` 豁免,或豁免上限 25%"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-24: 條件是「老闆指定」。2026-12-24 已裁決只揭露。
+
+  - round: 128
+    item: "CI 執行 `make verify-system`"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-24: 條件是「出現 `make verify-system` 會失敗、而測試套件全綠的交付」。本輪未逐一執行各專案的 Makefile,尚無已知實例。
+
+  - round: 128
+    item: "禁止 import-linter 的 `allow_indirect_imports`"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-24: 條件是「某專案的 SPEC 明文禁止間接 import」。本輪讀過的 taskq-retry SPEC 只禁直接 import。
+
+  - round: 128
+    item: "`license_compliance` 改掃依賴樹"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-24: 條件是「SPEC 範本提供 allowlist 欄位」。目前沒有。
+
+  - round: 128
+    item: "P7 完成後自動改寫 FINAL_SIGN_OFF.md"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-24: 條件是「老闆指定」。尚未指定。
