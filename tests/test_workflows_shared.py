@@ -20,7 +20,9 @@ Commonality: phase-agnostic. Used by all 8 phase workflow JS files via Bash.
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 
 # Workflow scripts live outside `harness/` source tree; sys.path is set by
@@ -38,6 +40,18 @@ from workflows.scripts.shared.budget import (
 # ---------------------------------------------------------------------------
 # retry.py: pure helper
 # ---------------------------------------------------------------------------
+
+
+def _record_retry_sleeps(monkeypatch) -> list[float]:
+    """The delays retry.py asks for, and only those.
+
+    `subprocess` polls a child that is slow to exit with `time.sleep` too, so
+    replacing it on the `time` module recorded 0.001, 0.002 as retry delays.
+    """
+    sleeps: list[float] = []
+    monkeypatch.setattr("workflows.scripts.shared.retry.time",
+                        SimpleNamespace(sleep=sleeps.append, monotonic=time.monotonic))
+    return sleeps
 
 
 class TestRunWithRetry:
@@ -106,15 +120,16 @@ class TestRunWithRetry:
 
     def test_exponential_backoff_timing(self, monkeypatch):
         # Verify delay sequence: initial_delay, initial_delay * backoff, ...
-        sleeps: list[float] = []
-        monkeypatch.setattr("time.sleep", lambda s: sleeps.append(s))
-        run_with_retry(["false"], max_attempts=4, initial_delay=0.1, backoff=2.0)
+        sleeps = _record_retry_sleeps(monkeypatch)
+        # Closes its output before it exits, so subprocess has to wait for it.
+        slow_exit = [sys.executable, "-c",
+                     "import os, time; os.close(1); os.close(2); time.sleep(0.05); os._exit(1)"]
+        run_with_retry(slow_exit, max_attempts=4, initial_delay=0.1, backoff=2.0)
         # 4 attempts → 3 sleeps; expected: 0.1, 0.2, 0.4
         assert sleeps == [0.1, 0.2, 0.4]
 
     def test_max_delay_cap(self, monkeypatch):
-        sleeps: list[float] = []
-        monkeypatch.setattr("time.sleep", lambda s: sleeps.append(s))
+        sleeps = _record_retry_sleeps(monkeypatch)
         run_with_retry(
             ["false"], max_attempts=5,
             initial_delay=0.1, backoff=10.0, max_delay=1.0,
