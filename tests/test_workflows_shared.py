@@ -61,20 +61,16 @@ class TestRunWithRetry:
         assert result["attempts"] == 1
         assert result["exit_code"] == 0
 
-    def test_success_after_retry(self, monkeypatch):
-        # Track call count, fail twice then succeed
-        counter = {"n": 0}
-
-        def fake_sleep(_):
-            counter["n"] += 1  # count sleeps; expect 2 sleeps before success
-
-        monkeypatch.setattr("time.sleep", fake_sleep)
-        # Use /bin/sh -c with counter
-        _ = run_with_retry(
-            ["/bin/sh", "-c", "echo $((n+=1)) > /dev/null; [ \"$(cat /tmp/cnt 2>/dev/null)\" = \"2\" ] && true || (echo 1 > /tmp/cnt; false)"],
-            max_attempts=5, initial_delay=0.001,
-        )
-        # Skip this — too fragile. Test the simpler retry path below instead.
+    def test_success_after_retry(self, monkeypatch, tmp_path):
+        sleeps = _record_retry_sleeps(monkeypatch)
+        # One line per call; succeeds from the third on.
+        command = 'echo x >> "$0"; [ "$(wc -l < "$0")" -ge 3 ]'
+        calls = tmp_path / "calls"
+        result = run_with_retry(["/bin/sh", "-c", command, str(calls)],
+                                max_attempts=5, initial_delay=0.1, backoff=2.0)
+        assert (result["status"], result["attempts"], result["exit_code"]) == ("OK", 3, 0)
+        assert calls.read_text() == "x\n" * 3
+        assert sleeps == [0.1, 0.2]
 
     def test_exhausted(self):
         result = run_with_retry(["false"], max_attempts=3, initial_delay=0.001)
