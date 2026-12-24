@@ -705,7 +705,7 @@ if (advanceReport === null || advanceReport === undefined || advanceReport === '
   )
   advancePass = !!(advV && advV.current_phase >= 7)
   if (advancePass) { log('  Tag & Advance PASS [harness-verified: state.json current_phase=' + advV.current_phase + ']'); break }
-  if (/ADVANCE:\s*ESCALATE/.test(advanceReport)) {
+  if (([...String(advanceReport).matchAll(/^[\s*]*ADVANCE:\s*(PASS|FAIL|ESCALATE)/gm)].pop() || [])[1] === 'ESCALATE') {
     return halt('tag-and-advance', { error: 'Advance is blocked by something outside this step\'s scope', raw: String(advanceReport).slice(-1500) })
   }
   log('  Tag & Advance not yet PASS [state.json current_phase=' + (advV ? advV.current_phase : '?') + '] — retry round ' + (round + 1))

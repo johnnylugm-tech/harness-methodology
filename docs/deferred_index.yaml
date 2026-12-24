@@ -2421,3 +2421,9 @@ entries:
     item: "Gate 3/4 記錄的 CRG 影響範圍為 0 個節點"
     reason: "僅供參考、不影響分數;成因未查"
     reopen: "出現讀這些欄位做判定的程式"
+  - round: 122
+    line: 11913
+    kind: table_row
+    item: "`_OutputSurvivingItsReader` 包裝 `writelines`"
+    reason: "屬實,但 cli/core/harness/scripts 沒有任何呼叫"
+    reopen: "出現對 stdout/stderr 呼叫 `writelines` 的程式"

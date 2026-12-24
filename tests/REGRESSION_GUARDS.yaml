@@ -7157,3 +7157,7 @@
 - test: tests/test_where_a_project_lives_says_nothing_about_its_files.py::test_an_attestation_verifies_under_another_directory_name
   bug: "project_id defaulted to the directory's name and is inside content_sha256, so the same commit checked out under another name failed verify-trace-attestation (blocking from P5)"
   fixed_in: "build_attestation keeps the project_id the committed attestation already states"
+
+- test: tests/test_workflow_sim.py::test_sim_testbed_passes
+  bug: "render_advance_escalation (8aa38dfb) matched ADVANCE: ESCALATE anywhere in the report, so an ADVANCE: FAIL whose prose named or quoted it halted the loop after one round (external review)"
+  fixed_in: "the verdict is the last line that opens with one (sim: round122 cases)"

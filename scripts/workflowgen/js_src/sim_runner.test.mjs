@@ -2270,3 +2270,21 @@ test('round120: ESCALATE never overrides a state.json that did advance', async (
   const { result } = await runWorkflow(RUNALL, makeHappyResponder(o))
   assert.equal(result.error, undefined, JSON.stringify(result).slice(0, 300))
 })
+
+// Of 23 real advance reports, 8 put text after the verdict line, so neither "anywhere in the
+// report" nor "the last line" is where the verdict is.
+for (const [what, report, rounds] of [
+  ['named in prose before a FAIL', 'A lint error (not ADVANCE: ESCALATE).\nADVANCE: FAIL — E501', 5],
+  ['quoted from the previous round before a FAIL', 'Last round said:\nADVANCE: ESCALATE — x\nFixed it since.\nADVANCE: FAIL — E501', 5],
+  ['named in prose after a FAIL', 'ADVANCE: FAIL — E501\nI did not use ADVANCE: ESCALATE: ruff is in scope.', 5],
+  ['the rule quoted from the prompt', 'Report final line: "ADVANCE: PASS|FAIL|ESCALATE — <details>".\nADVANCE: FAIL — E501', 5],
+  ['the verdict, then the block it quotes', 'ADVANCE: ESCALATE — harness/x.py:\n```\n[BLOCKED] C5\n```\n(needs a pin)', 1],
+  ['the verdict in bold', 'x\n**ADVANCE: ESCALATE** — harness/x.py\n\n', 1],
+]) {
+  test(`round122: ESCALATE is the report's verdict line — ${what}`, async () => {
+    const o = [cursorAt(4), { match: /advance-verify/, respond: () => ({ current_phase: 4 }) },
+      { match: /^advance-r/, respond: report }, ...happyOverrides()]
+    const { events } = await runWorkflow(RUNALL, makeHappyResponder(o))
+    assert.equal(events.agents.filter((a) => /^advance-r/.test(a.label)).length, rounds)
+  })
+}

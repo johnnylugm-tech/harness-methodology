@@ -1319,9 +1319,10 @@ ADVANCE_FINAL_LINE = (
 
 def render_advance_escalation(step: str) -> str:
     """Stop on ESCALATE. After the state.json verdict, so it can end a run early
-    but never pass one or override a pass."""
+    but never pass one or override a pass. The verdict is the last line that opens
+    with one: prose may name ESCALATE, and text may follow the verdict."""
     return (
-        "  if (/ADVANCE:\\s*ESCALATE/.test(advanceReport)) {\n"
+        "  if (([...String(advanceReport).matchAll(/^[\\s*]*ADVANCE:\\s*(PASS|FAIL|ESCALATE)/gm)].pop() || [])[1] === 'ESCALATE') {\n"
         f"    return halt('{step}', {{ error: 'Advance is blocked by something outside this step\\'s scope', "
         "raw: String(advanceReport).slice(-1500) })\n"
         "  }\n"

@@ -2798,3 +2798,10 @@ entries:
     guard: "manual"
     evidence: >-
       2026-12-24: 條件是「出現讀這些欄位做判定的程式」。grep 過 cli/core/scripts/harness,只有 gate_crg.py 寫入,evaluate_dimension.md 註明僅供參考。
+
+  - round: 122
+    item: "`_OutputSurvivingItsReader` 包裝 `writelines`"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-24: 條件是「出現對 stdout/stderr 呼叫 `writelines` 的程式」。grep cli/core/harness/scripts/harness_cli.py 為 0 處。

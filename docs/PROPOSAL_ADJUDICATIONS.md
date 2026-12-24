@@ -11898,3 +11898,16 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **正解**:名稱以已提交的 `attestation.json` 為準,沒有才用目錄名稱。
 - **未採用**:把 `project_id` 移出 digest —— 本機 24 份既有追溯檔會全部失效。
 - **誠實邊界**:連同 `attestation.json` 複製成新專案、或專案真的改名時,會保留舊名稱;要換名需刪檔重建。
+
+## Round 122 — ESCALATE 只從判定行讀取(外部 review,2026-12-24)
+
+- **缺陷(harness,Round 120 站5 引入)**:`render_advance_escalation` 在整份回報中找 `ADVANCE: ESCALATE`,正文提及或引述上一輪時,合法的 `ADVANCE: FAIL` 會在第 1 輪就被中止。站5 把上一輪回報放進 prompt,使引述更容易出現。
+- **正解**:取最後一個以 `ADVANCE: PASS|FAIL|ESCALATE` 開頭的行作為判定。
+- **未採用(review 的建議)**:只看最後一個非空行。本機 journal 的 23 份 advance 回報中 8 份在判定行之後還有文字(含 taskq-retry pluggy 那次),真的 ESCALATE 會被漏掉而跑滿 5 輪;sim 的「判定後接引述的 block」案例在該解法下為紅。
+- **誠實邊界**:判定之後若另有一行以 `ADVANCE: FAIL` 開頭的引述,會多跑一輪;不會誤判通過。
+
+### §不做(附 re-open 條件)
+
+| 項目 | 理由 | re-open |
+|---|---|---|
+| `_OutputSurvivingItsReader` 包裝 `writelines` | 屬實,但 cli/core/harness/scripts 沒有任何呼叫 | 出現對 stdout/stderr 呼叫 `writelines` 的程式 |
