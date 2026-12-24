@@ -7133,3 +7133,7 @@
 - test: tests/test_a_release_tag_reads_the_finalized_verdict.py::test_the_auditor_reads_the_finalized_verdict
   bug: "phase_auditor C10 read the same draft and blocked taskq-retry's P6 advance with quality_complete=False while the finalized Gate 4 was a PASS"
   fixed_in: "C10 reads .methodology/gate4_result.json only"
+
+- test: tests/test_a_digest_compares_only_under_its_own_scope.py::test_widening_the_volatile_list_accuses_no_finished_phase
+  bug: "bdfcc4e8 added .methodology/last_block.json to HARNESS_VOLATILE_PATHS, which moves the digest of every tree that holds it; doctor compared recorded digests with freshly computed ones and reported taskq-retry P4-P8 (15 phases across 3 local projects) as certified on a tree their commit does not contain"
+  fixed_in: "phase_completed records digest_scope; a digest from another or an unstamped scope is not compared"

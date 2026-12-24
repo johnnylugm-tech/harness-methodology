@@ -49,7 +49,7 @@ from core.harness_provenance import (
 )
 from core.phase_topology import EXIT_GATE_MAP
 from core.state_io import load_state
-from core.utils.delivery_scope import committed_tree_digest
+from core.utils.delivery_scope import committed_tree_digest, digest_scope_id
 from core.utils.timefmt import utc_now_iso
 
 
@@ -560,6 +560,7 @@ def _advance_step_commit_and_push(_advance_snap, _manifest_regenerated, _saved_c
                         "delivered_tree_sha256": committed_tree_digest(
                             project, _head.stdout.strip(),
                         ),
+                        "digest_scope": digest_scope_id(),
                     }
                     # Preserve the recovery audit if a self-heal ran during
                     # the verify_entry_gate that gated this commit — top-level

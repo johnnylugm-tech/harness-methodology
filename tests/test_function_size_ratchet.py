@@ -162,7 +162,7 @@ _CEILINGS: dict[str, int] = {
     # gate_timestamps one it mirrors.
     # 2026-10-07: 400 -> 401 — registered document approval records join the
     # existing explicit commit target list, so clones receive new bindings.
-    "cli/advance_steps.py::_advance_step_commit_and_push": 401,
+    "cli/advance_steps.py::_advance_step_commit_and_push": 402,
     # 238 at Round 81 站6, from 818: nine runs extracted. The harvest is
     # forced rather than remembered — test_no_ceiling_sits_above_the_
     # function_it_covers fails until this number is lowered in the same

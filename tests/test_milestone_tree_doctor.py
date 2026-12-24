@@ -34,6 +34,8 @@ from pathlib import Path
 
 import pytest
 
+from core.utils.delivery_scope import digest_scope_id
+
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
@@ -124,7 +126,8 @@ def test_a_recorded_tree_digest_is_compared_directly(
     """Station 2's forward path: no verdict lookup needed."""
     proj = milestone_project
     _write_state(proj, {"sha": _head(proj),
-                        "delivered_tree_sha256": "0" * 64})
+                        "delivered_tree_sha256": "0" * 64,
+                        "digest_scope": digest_scope_id()})
 
     findings = _check_milestone(proj)
     assert len(findings) == 1

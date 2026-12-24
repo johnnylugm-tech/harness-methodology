@@ -302,6 +302,16 @@ def is_harness_volatile(rel: str) -> bool:
     return rel.startswith(HARNESS_VOLATILE_PREFIXES)
 
 
+def digest_scope_id() -> str:
+    """Which definition of "delivered" a digest was taken under.
+
+    Two digests compare only under one definition. Adding a path to the lists
+    above moves every digest over a tree that holds it, with no file changed.
+    """
+    names = sorted(HARNESS_VOLATILE_PATHS) + ["--"] + sorted(HARNESS_VOLATILE_PREFIXES)
+    return hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()[:16]
+
+
 def _digest(entries: "Iterator[tuple[str, str]]") -> str:
     """sha256 over ``(repo-relative posix path, content fingerprint)`` pairs.
 

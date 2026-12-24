@@ -175,7 +175,7 @@ def _check_milestone_tree_matches_verdict(project: Path) -> list[Finding]:
     """
     from core.phase_topology import EXIT_GATE_MAP
     from core.quality_gate.gate_verify import PASS, read_verdicts
-    from core.utils.delivery_scope import committed_tree_digest
+    from core.utils.delivery_scope import committed_tree_digest, digest_scope_id
 
     try:
         state = load_state(project, lenient=True)
@@ -204,6 +204,10 @@ def _check_milestone_tree_matches_verdict(project: Path) -> list[Finding]:
 
         recorded = entry.get("delivered_tree_sha256")
         if isinstance(recorded, str) and recorded:
+            # Taken under another definition, or before the definition was
+            # stamped: not comparable, which is not a finding.
+            if entry.get("digest_scope") != digest_scope_id():
+                continue
             actual = committed_tree_digest(project, sha)
             if not actual or actual == recorded:
                 continue
