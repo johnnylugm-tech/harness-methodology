@@ -68,7 +68,7 @@ def verify_attestation(
         )
 
     try:
-        rederived = build_attestation(project, overlay_path=overlay_path)
+        rederived = build_attestation(project, overlay_path=overlay_path, trace_dir=trace_dir)
     except Exception as e:
         return EXIT_SCHEMA, f"re-derive failed: {e}"
 

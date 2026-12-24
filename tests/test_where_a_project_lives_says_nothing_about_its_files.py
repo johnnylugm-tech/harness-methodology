@@ -4,12 +4,16 @@ Four scans tested an exclusion list against the ABSOLUTE path, so a project
 under a directory named `harness`, `build` or `tests` was scanned as if it had
 no files, and each read as clean.
 """
+import shutil
+
 import pytest
 
 from core.quality_gate import boundary_realism
 from core.traceability.scanner import scan_fr_annotations
 from core.utils.delivery_scope import iter_delivered_files
+from scripts.build_trace_attestation import build_attestation, write_attestation
 from scripts.spec_logic_checker import SpecLogicChecker
+from scripts.verify_trace_attestation import EXIT_CLEAN, EXIT_MISMATCH, verify_attestation
 
 pytestmark = [pytest.mark.core]
 
@@ -45,3 +49,13 @@ def test_the_same_names_inside_the_project_are_still_skipped(tmp_path, inner):
     (project / inner).mkdir()
     (project / inner / "x.py").write_text(TAG)
     assert scan_fr_annotations(project, "python") == {"FR-01": ["app/runner.py"]}
+
+
+def test_an_attestation_verifies_under_another_directory_name(tmp_path):
+    first = _project(tmp_path / "alpha")
+    write_attestation(first, build_attestation(first))
+    second = tmp_path / "harness"
+    shutil.copytree(first, second)
+    assert verify_attestation(second)[0] == EXIT_CLEAN
+    (second / "app" / "extra.py").write_text(TAG)
+    assert verify_attestation(second)[0] == EXIT_MISMATCH

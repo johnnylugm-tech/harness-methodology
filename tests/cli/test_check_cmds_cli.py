@@ -687,7 +687,7 @@ class TestBuildTraceAttestationWriteFlag:
     def test_no_write_runs_without_writing_attestation(self, tmp_path, monkeypatch):
         from harness_cli import cmd_build_trace_attestation
         # Stub build_attestation so we don't need a real project.
-        def fake_build(project, overlay_path=None):
+        def fake_build(project, overlay_path=None, trace_dir=None):
             return {"git_sha": "abc123", "content_sha256": "deadbeef", "overlay_errors": []}
         write_called = {"count": 0}
         def fake_write(project, attestation, trace_dir):
@@ -705,7 +705,7 @@ class TestBuildTraceAttestationWriteFlag:
 
     def test_default_write_calls_write_attestation(self, tmp_path, monkeypatch):
         from harness_cli import cmd_build_trace_attestation
-        def fake_build(project, overlay_path=None):
+        def fake_build(project, overlay_path=None, trace_dir=None):
             return {"git_sha": "abc123", "content_sha256": "deadbeef", "overlay_errors": []}
         write_called = {"count": 0}
         def fake_write(project, attestation, trace_dir):

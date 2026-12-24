@@ -11880,3 +11880,21 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 |---|---|---|
 | 統一 `gate4-…-score98`(捨去)與 `harness-v4-…-score99`(四捨五入)兩種 release tag | 兩個產出者各有讀者(交付文件 / CI 樣板);選哪一個是命名決策 | 老闆指定 |
 | Gate 3/4 記錄的 CRG 影響範圍為 0 個節點 | 僅供參考、不影響分數;成因未查 | 出現讀這些欄位做判定的程式 |
+
+## Round 121 — 專案放在哪個目錄,不影響掃描結果(2026-12-24)
+
+老闆令:修復追溯掃描器在 submodule 內漏掉連結的問題(Round 120 提交 `8aa38dfb` 時發現,`2d5349b3` 還原)。先在 scratch(base=2d5349b3)做原型、紅綠、以本機 25 個專案重放、跑全套件後才定案。
+
+### 站1 — 排除清單比對的是絕對路徑
+
+- **缺陷(harness)**:`scanner.py::_skip_path` 以絕對路徑的目錄名比對排除清單;harness 作為 submodule 時位於 `harness/`,67 條程式碼連結變成 0。同一寫法另有三處,且都讀成「乾淨」:`spec_logic_checker`(上層叫 `tests` 時檢查 0 檔仍得 100 分)、`boundary_realism`(上層叫 `harness`)、`delivery_scope` 的非 git 走訪(上層叫 `build`)。
+- **正解**:四處都改比對相對於專案的路徑;專案內的同名目錄照舊排除。
+- **未採用**:從清單拿掉 `harness` —— 會改變專案內的處理,且 `build`、`venv` 仍有同樣問題。
+- **不改**:`doctor.py`、`phase_auditor.py`、`guardrails.py` 的 `.git` 與數處 `__pycache__` 也比對絕對路徑,但專案不會放在這兩種目錄之下。
+
+### 站2 — 追溯檔的 digest 含有目錄名稱
+
+- **缺陷(harness)**:`project_id` 取自目錄名稱並算進 `content_sha256`,同一 commit 換目錄名稱即驗證失敗(P5 起會擋)。只修站1 時,在 submodule 內重建仍得到不同的 digest。
+- **正解**:名稱以已提交的 `attestation.json` 為準,沒有才用目錄名稱。
+- **未採用**:把 `project_id` 移出 digest —— 本機 24 份既有追溯檔會全部失效。
+- **誠實邊界**:連同 `attestation.json` 複製成新專案、或專案真的改名時,會保留舊名稱;要換名需刪檔重建。

@@ -7153,3 +7153,7 @@
 - test: tests/test_where_a_project_lives_says_nothing_about_its_files.py::test_the_scans_see_the_same_files_everywhere
   bug: "four scans matched their exclusion names against the absolute path: the harness checked out as taskq-retry/harness had 0 of its 67 code links (8aa38dfb committed that attestation), and a project under a directory named tests was scored 100 by spec_logic_checker over 0 files"
   fixed_in: "the names are matched against the path relative to the project"
+
+- test: tests/test_where_a_project_lives_says_nothing_about_its_files.py::test_an_attestation_verifies_under_another_directory_name
+  bug: "project_id defaulted to the directory's name and is inside content_sha256, so the same commit checked out under another name failed verify-trace-attestation (blocking from P5)"
+  fixed_in: "build_attestation keeps the project_id the committed attestation already states"

@@ -63,9 +63,25 @@ def _git_sha(project: Path) -> str:
         return f"unknown-{project.name}"
 
 
+def _attested_project_id(project: Path, trace_dir: Path) -> Optional[str]:
+    """The name the committed attestation already gives this project.
+
+    `project_id` is inside the digest and defaults to the directory's name, so
+    the same commit checked out under another name failed verification
+    (Round 121). The name is settled by the first attestation.
+    """
+    try:
+        stored = json.loads((project / trace_dir / COMMITTED_NAME).read_text(encoding="utf-8"))
+        name = stored["matrix"]["project_id"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return name if isinstance(name, str) and name else None
+
+
 def build_attestation(
     project: Path,
     overlay_path: Optional[Path] = None,
+    trace_dir: Path = DEFAULT_TRACE_DIR,
 ) -> dict:
     """Re-derive the matrix, merge overlay, compute SHA, return the attestation dict.
 
@@ -74,6 +90,7 @@ def build_attestation(
     re-derives and compares. `git_sha` anchors the attestation to a commit.
     """
     rt = build_traceability(project)
+    rt.project_id = _attested_project_id(project, trace_dir) or rt.project_id
     atomic = atomic_to_dict(rt)
     if overlay_path is None:
         overlay_path = project / "TRACEABILITY_MATRIX.overlay.yaml"
@@ -231,7 +248,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     overlay_path = Path(args.overlay).resolve() if args.overlay else None
     trace_dir = Path(args.trace_dir)
 
-    attestation = build_attestation(project, overlay_path=overlay_path)
+    attestation = build_attestation(project, overlay_path=overlay_path, trace_dir=trace_dir)
 
     if args.dry_run:
         existing_path = project / trace_dir / COMMITTED_NAME

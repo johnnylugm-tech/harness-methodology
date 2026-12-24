@@ -63,7 +63,7 @@ def cmd_build_trace_attestation(args: argparse.Namespace) -> int:
     project = Path(args.project).resolve()
     overlay = Path(args.overlay).resolve() if args.overlay else None
     trace_dir = Path(args.trace_dir)
-    attestation = build_attestation(project, overlay_path=overlay)
+    attestation = build_attestation(project, overlay_path=overlay, trace_dir=trace_dir)
     if not args.write:
         # Build-only mode (matches scripts/build_trace_attestation.py --no-write).
         # Default (no flag) is write — CLI is the canonical writer; --write is a
