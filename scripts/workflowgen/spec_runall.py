@@ -64,18 +64,16 @@ from .spec_shared import PHASE_COMPLETE_KEY
 
 PHASES = (1, 2, 3, 4, 5, 6, 7, 8)
 
-# Phases whose Sync box is folded into `advance-phase --push` (Round 23 站3).
+# Phases whose push is made by `advance-phase --push` (Round 23 站3).
 #
-# Those six end with the SAME shared Sync block (js_blocks.render_sync_verified
-# with no extra lines): one dispatch running `git push origin main`, existing
-# only because advance-phase committed the handover without publishing it.
-# With --push the command publishes its own commit and the box has nothing
-# left to do. Six dispatches, and one fewer way to leave a commit stranded.
+# Their standalone Sync box dispatches one `git push origin main`; here the
+# command publishes its own commit and publishHandover only asks git whether it
+# arrived. It has to ask: state.json has already moved on when that push fails,
+# so the advance verdict passes (Round 125). If it did not arrive, the shared
+# Sync loop pushes with repair authority and halts when it cannot.
 #
-# Phase 3 and Phase 8 are NOT in this list and keep their Sync boxes: phase3's
-# is bespoke (retry, then a MANUAL_REQUIRED handover note on second failure)
-# and phase8's additionally verifies the release tag reached origin. Folding
-# either would drop behaviour, not duplicate it.
+# Phase 3 and Phase 8 keep their own Sync boxes: phase3's writes a
+# MANUAL_REQUIRED handover note and phase8's also checks the release tag.
 _SYNC_FOLDED_INTO_ADVANCE = (1, 2, 4, 5, 6, 7)
 
 # Exact text excised from each phase's generated output and re-emitted once
@@ -146,17 +144,12 @@ def _meta_titles(text: str) -> list[str]:
     return re.findall(r"title: '([^']+)'", text[start:end])
 
 
-def _runall_titles(phase: int, titles: list[str]) -> list[str]:
-    """The boxes run-all actually opens for this phase.
-
-    A title only belongs in run-all's meta if the run reaches it — the sim
-    testbed asserts exactly that. The six phases whose Sync folds into
-    `advance-phase --push` no longer open a Sync box, so declaring one would
-    promise a box that never arrives.
-    """
-    if phase in _SYNC_FOLDED_INTO_ADVANCE:
-        return [t for t in titles if t != "Sync"]
-    return titles
+def _render_publish_handover() -> str:
+    """The shared Sync step as one function. The caller passes its box as
+    `{ phase: 'Sync' }`, a literal `_phase_body` prefixes like any other."""
+    block = _drop_comment_lines(B.render_sync_verified(verify_first=True))
+    block = block.replace("phase('Sync')", "phase(box.phase)").replace("phase: 'Sync'", "phase: box.phase")
+    return "async function publishHandover(box) {\n" + block + "return null\n}\n"
 
 
 def _strip_header_and_meta(text: str) -> str:
@@ -207,7 +200,9 @@ def _phase_body(phase: int) -> str:
                 f"this phase grew a bespoke Sync, drop it from "
                 f"_SYNC_FOLDED_INTO_ADVANCE instead of loosening this check."
             )
-        body = body.replace(sync_block, "", 1)
+        body = body.replace(
+            sync_block,
+            "{ const s = await publishHandover({ phase: 'Sync' }); if (s) return s }\n", 1)
         advance_cmd = (
             f"harness_cli.py advance-phase --completed {phase} "
             "--project ' + REPO + '"
@@ -224,7 +219,7 @@ def _phase_body(phase: int) -> str:
     # box name; this loop exists only to catch the case they cannot see —
     # a title declared in meta that no code path ever opens, which would
     # leave run-all's meta promising a box the run never reaches.
-    for title in _runall_titles(phase, titles):
+    for title in titles:
         if f"phase('{title}')" not in body and f"phase: '{title}'" not in body:
             raise AssertionError(
                 f"phase{phase}: declared title {title!r} has no phase() call "
@@ -403,7 +398,7 @@ def generate_runall() -> str:
 
         all_titles.extend(
             f"P{phase} · {t}"
-            for t in _runall_titles(phase, _meta_titles(generate(phase)))
+            for t in _meta_titles(generate(phase))
         )
         bodies.append(
             f"async function runPhase{phase}() {{\n{_phase_body(phase)}}}\n"
@@ -433,6 +428,7 @@ def generate_runall() -> str:
         "",
         B.render_change_review(),
         "",
+        _render_publish_handover(),
         "\n".join(bodies),
         _render_driver(all_titles),
     ]

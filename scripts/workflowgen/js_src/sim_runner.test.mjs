@@ -841,12 +841,13 @@ for (let n = 1; n <= 8; n += 1) {
     // it — the saving is real but conditional, and invisible to this testbed.
     //
     // The Sync dispatch is the other, and it IS visible: six phases fold it
-    // into `advance-phase --push` (Round 23 站3). SYNC_FOLDED names them, and
-    // the assertion below is exact in both directions — run-all may drop that
-    // one label from those six and NOTHING else, anywhere.
+    // into `advance-phase --push` (Round 23 站3) and only ask git whether it
+    // arrived (Round 125). SYNC_FOLDED names them, and the assertion below is
+    // exact in both directions — those six labels and NOTHING else, anywhere.
     const expected = solo.events.agents
       .map((a) => a.label)
-      .filter((label) => !(SYNC_FOLDED.includes(n) && label.startsWith('sync-')))
+      .filter((label) => !(SYNC_FOLDED.includes(n) && /^sync-\d+$/.test(label)))
+      .map((label) => (SYNC_FOLDED.includes(n) && label === 'sync-verify-1' ? 'sync-verify-0' : label))
     assert.deepEqual(phaseLabels(events, n), expected,
       `run-all's P${n} dispatch sequence drifted from phase${n}'s`)
   })
@@ -855,7 +856,7 @@ for (let n = 1; n <= 8; n += 1) {
 // ---- 12. the C-level subtraction, stated as a spec (Round 23 站3) ---------
 // advance-phase --push publishes the handover commit the command itself made,
 // so the six phases that ended with the SHARED Sync block (one `git push`,
-// nothing else) no longer need it. phase3 keeps its bespoke Sync (retry, then
+// nothing else) only check that it arrived. phase3 keeps its bespoke Sync (retry, then
 // a MANUAL_REQUIRED handover note) and phase8 keeps its own (it also verifies
 // the release tag reached origin) — folding either would drop behaviour.
 const SYNC_FOLDED = [1, 2, 4, 5, 6, 7]
@@ -868,9 +869,9 @@ test('run-all drops exactly the six foldable Sync dispatches, and nothing else',
   }
   const soloTotal = solo.reduce((n, r) => n + r.events.agents.length, 0)
   const runAllTotal = events.agents.length
-  // -6 sync dispatches and the git check each carries, +1 phase-cursor read.
-  assert.equal(runAllTotal, soloTotal - 2 * SYNC_FOLDED.length + 1,
-    `expected ${soloTotal} - 2 * ${SYNC_FOLDED.length} + 1 dispatches, got ${runAllTotal}`)
+  // -6 sync dispatches (their git check stays), +1 phase-cursor read.
+  assert.equal(runAllTotal, soloTotal - SYNC_FOLDED.length + 1,
+    `expected ${soloTotal} - ${SYNC_FOLDED.length} + 1 dispatches, got ${runAllTotal}`)
 
   for (let n = 1; n <= 8; n += 1) {
     const syncCalls = phaseLabels(events, n).filter((l) => /^sync-\d+$/.test(l)).length
@@ -2383,3 +2384,25 @@ test('round124: the Sync check itself, run against real repositories', async () 
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+// run-all pushes P1, P2 and P4-P7 through advance-phase --push. state.json has moved on by the
+// time that push fails, so the advance verdict cannot see it.
+for (const n of SYNC_FOLDED) {
+  const over = (push) => {
+    let pushed = false
+    return [cursorAt(n),
+      { match: /^sync-verify/, respond: (c) => ({ rc: !String(c.phase).startsWith(`P${n} `) || pushed ? 0 : 1 }) },
+      { match: /^sync-\d+$/, respond: () => { pushed = push; return 'report' } }, ...happyOverrides()]
+  }
+  test(`round125: run-all halts in P${n} when its handover commit never reaches origin`, async () => {
+    const { result, events } = await runWorkflow(RUNALL, makeHappyResponder(over(false)))
+    assert.equal(result.halt_step, 'post-advance-push', JSON.stringify(result).slice(0, 300))
+    assert.equal(result.phase, n)
+    assert.equal(phaseLabels(events, n).filter((l) => /^sync-\d+$/.test(l)).length, 3)
+  })
+  test(`round125: run-all publishes P${n}'s stranded commit and goes on`, async () => {
+    const { result, events } = await runWorkflow(RUNALL, makeHappyResponder(over(true)))
+    assert.equal(result.error, undefined, JSON.stringify(result).slice(0, 300))
+    assert.equal(phaseLabels(events, n).filter((l) => /^sync-\d+$/.test(l)).length, 1)
+  })
+}

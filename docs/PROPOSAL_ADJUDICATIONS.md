@@ -11931,3 +11931,12 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **誠實邊界**:
   - constitution 自減法 T3 起不在 advance-phase 重驗,該步驟是唯一關卡,其 pass 仍由執行修正的同一個 agent 轉述。
   - run-all 對 P1、P2、P4~P7 以 `advance-phase --push` 取代 SYNC;推送失敗(exit 28)時 `state.json` 已推進,不會當場中止,由 P3 或 P8 的 sync-verify 擋下。
+
+## Round 125 — run-all 推送失敗當場處理;constitution 的過時說明(2026-12-24)
+
+- **缺陷(harness)**:run-all 對 P1、P2、P4~P7 以 `advance-phase --push` 取代 SYNC。推送失敗(exit 28)時 `state.json` 已推進,advance 判定為通過,run-all 繼續往下跑,到 P3 或 P8 才擋下。sim 對 6 個 phase 全部重現。
+- **正解**:原本 SYNC 的位置改為 `publishHandover`,先以 git 判定 `main` 是否已在 origin(每個 phase 多一次唯讀呼叫)。未到才進入既有的 SYNC 迴圈(3 次、可修正專案內容),仍失敗即 `post-advance-push` 中止。與 P1~P8 獨立 workflow 共用 `render_sync_verified`,只多 `verify_first` 參數;獨立 workflow 逐位元組不變。
+- **未採用**:
+  - 推送失敗時回滾 advance —— commit 已落地,回滾是為了網路錯誤毀掉成果(Round 23 站1 的理由仍成立)。
+  - 由 advance agent 轉述 exit 28 —— 又回到相信回報(Round 124)。
+- **constitution 說明**:減法 T3 起 advance-phase 不再驗 constitution,但 `cli/phase_cmds.py` 三處與 `SAD.md` 三處仍寫成會驗,已更正;無行為變更。

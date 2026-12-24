@@ -996,7 +996,7 @@ python3 scripts/workflowgen/generate_workflows.py --check   # 9/9
 | **512 KB 是硬牆** | §4 的上限對 run-all 只有一份餘裕,因此生成時剝除內聯 body 的純註解行(WHY 完整留在 8 支同源檔)。`RUNALL_MAX_BYTES` 是餘裕 ratchet:**撞到時先縮 prompt,不要調高數字** |
 | **起跑點讀 state.json** | `current_phase` 決定從哪個 phase 開始跑到 8;讀不到就**中止**,不猜 —— 猜 Phase 1 會在成熟專案上重跑整個需求階段。中途死掉就重新啟動 run-all,各 phase 自己的 GUARD 會短路已完成的工作 |
 
-**等價性怎麼被鎖住**:`scripts/workflowgen/js_src/sim_runner.test.mjs` §11 對每個 N 斷言「run-all 的 `P<N> ·` dispatch 序列 == 單獨跑 `phaseN-*.js` 的序列」,§12 再用兩向精確差集鎖住唯一允許的差異(6 個 Sync 折進 `advance-phase --push`、多一次 cursor 讀)。**這證明的是 dispatch 序列,不是最終產出物位元組相等** —— 後者只有 live E2E 能證。
+**等價性怎麼被鎖住**:`scripts/workflowgen/js_src/sim_runner.test.mjs` §11 對每個 N 斷言「run-all 的 `P<N> ·` dispatch 序列 == 單獨跑 `phaseN-*.js` 的序列」,§12 再用兩向精確差集鎖住唯一允許的差異(6 個 Sync 的推送折進 `advance-phase --push`、只留 git 檢查,多一次 cursor 讀)。**這證明的是 dispatch 序列,不是最終產出物位元組相等** —— 後者只有 live E2E 能證。
 
 ### 13.2c `harness-repair.js` — 第 10 個生成檔(Round 48)
 

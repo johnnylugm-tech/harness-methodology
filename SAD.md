@@ -880,7 +880,7 @@ File paths used:
 
 | Method | Action |
 |---|---|
-| `postflight_constitution()` | Re-runs constitution check with `check_mode="postflight"` |
+| `postflight_constitution()` | On-demand constitution check; not called by `postflight_all` (減法 T3) |
 | `postflight_bvs_invariants()` | Re-runs BVS invariants from sessions_spawn.log |
 | `postflight_steering_summary()` | Generates summary of LLM-as-Judge steering operations |
 | `postflight_drift_check()` | Re-runs M2 drift detection; blocks if score < `drift_threshold` |
@@ -888,7 +888,7 @@ File paths used:
 | `postflight_update_state(success=True)` | Advances `state.json` current_phase if `self.phase > old_phase` |
 | `postflight_summary()` | Returns `{total_frs, approved, fr_results, monitoring_events}` |
 
-**Success condition for `postflight_all`**: `constitution.passed AND bvs_invariants.passed AND drift check passed AND artifact_links passed AND all FR results have review_status == "APPROVE"`.
+**Success condition for `postflight_all`**: `bvs_invariants.passed AND drift check passed AND artifact_links passed AND all FR results have review_status == "APPROVE"`.
 
 **OpenTelemetry span wrapping** (v2.7.0+): `PhaseHooks` lazily imports `core.observability.init_tracer` during `__init__` and stores it as `self.tracer`. Both `preflight_all()` and `postflight_all()` wrap their execution in a named OTel span (`phase_{N}_preflight` / `phase_{N}_postflight`) with `phase` and `all_passed`/`success` attributes. Tracing is a no-op when `core.observability` is unavailable (import guarded by `try/except`).
 
@@ -1713,7 +1713,6 @@ PhaseHooks("/path/to/project", phase=3)
   │    └─ monitoring_hr12_check(fr_id, iteration)  → False if iteration >= 5
   │
   └─ postflight_all()
-       ├─ postflight_constitution()          → re-check with check_mode="postflight"
        ├─ postflight_drift_check()           → M2 re-check; blocks if score < drift_threshold
        ├─ postflight_update_state(success)   → advance state.json current_phase
        └─ postflight_summary()               → {total_frs, approved, fr_results, ...}

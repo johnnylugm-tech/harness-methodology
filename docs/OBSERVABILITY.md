@@ -552,8 +552,8 @@ useful?" but **"does this cost scale with something it does not depend on?"**
 | `run-all.js` | 143 | 173 |
 
 The −5 is exactly `−6 Sync + 1 state.json cursor read`: six phases fold their
-`git push` into `advance-phase --push`, and run-all reads the starting phase
-once. A seventh saving — `resolveRepo` running once instead of eight times —
+`git push` into `advance-phase --push` (and keep only the git check that it
+arrived, Round 125), and run-all reads the starting phase once. A seventh saving — `resolveRepo` running once instead of eight times —
 is real but conditional on `args.repo` being absent, so it does not appear
 here (the sim always supplies it).
 

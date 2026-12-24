@@ -1495,12 +1495,14 @@ def render_sync_verified(
     extra_lines: list[str] | None = None,
     on_blocked: str | None = None,
     extra_verify: str = "",
+    verify_first: bool = False,
 ) -> str:
     """The phase-exit Sync step: publish the advance handover commit.
 
     Whether it was published is read from git, not from the report
     (Round 124); the report is kept for the blocker list it carries.
-    `extra_verify` is shell that must also succeed.
+    `extra_verify` is shell that must also succeed. `verify_first` asks git
+    before the first push, for a caller whose advance already pushed.
 
     Bounded retry WITH repair authority — see SYNC_REPAIR_CLAUSE above for why
     a bare re-send was wrong. `[HARNESS-BUG]` in the output stops the loop
@@ -1544,8 +1546,8 @@ def render_sync_verified(
         "  + ' (if the pre-push hook printed a blocker list, include it verbatim).'\n"
         "let syncReport = ''\n"
         "let syncPass = false\n"
-        f"for (let sAttempt = 1; sAttempt <= {SYNC_ATTEMPTS_CONST}; sAttempt++) {{\n"
-        "  syncReport = await agent(SYNC_PROMPT, "
+        f"for (let sAttempt = {0 if verify_first else 1}; sAttempt <= {SYNC_ATTEMPTS_CONST}; sAttempt++) {{\n"
+        + ("  if (sAttempt) syncReport" if verify_first else "  syncReport") + " = await agent(SYNC_PROMPT, "
         "{ label: 'sync-' + sAttempt, phase: 'Sync', agentType: 'general-purpose' })\n"
         "  const syncText = String(syncReport ?? '')\n"
         "  const syncV = await agent(\n"

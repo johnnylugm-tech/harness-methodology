@@ -314,9 +314,9 @@ def cmd_pre_commit_check(args: argparse.Namespace) -> int:
     """Lightweight pre-commit hook check (FSM + kill-switch only).
 
     Intended exclusively for git commit hooks where speed matters.
-    Skips constitution (verified at advance-phase postflight), drift,
-    traceability, and gap analysis — those are
-    enforced by run-phase / finalize-gate.
+    Skips drift, traceability, and gap analysis — those are
+    enforced by run-phase / finalize-gate. Constitution scoring is on-demand
+    only (check-constitution).
 
     Do NOT use this command in pipelines or as a substitute for run-phase.
     """
@@ -1423,7 +1423,7 @@ def _cmd_run_phase_impl(args: argparse.Namespace) -> int:
         - finalize-gate (gate >= 2, standalone): runs only postflight_artifact_links()
       + postflight_drift_check().  Constitution and BVS invariants are NOT
       checked on this path.
-    - finalize-gate (gate 1): no postflight; constitution/BVS covered by the
+    - finalize-gate (gate 1): no postflight; constitution/BVS not checked.
     """
     from core.phase_hooks import PhaseHooks
 
@@ -1887,7 +1887,7 @@ def _advance_prechecks(project: Path, completed_phase: int) -> int:
       13 = Agent B approvals missing / rejected (P1/P2)
       14 = Gate 1 per-FR coverage incomplete (P3+)
       15 = Phase{N+1}_plan.md not found (generate-next-plan not run)
-      16 = Constitution postflight below phase threshold (all phases)
+      16 = retired, never returned (constitution scoring is on-demand only)
       17 = Unresolved deferred fixes in deferred_fixes.md (P3+)
       18 = Submodule guard: harness/ has uncommitted edits that would be clobbered
       21 = WRITE_SCOPE: a delivered test reads evidence from a cleared directory

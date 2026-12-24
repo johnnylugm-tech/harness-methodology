@@ -35,6 +35,7 @@ export const meta = {
     { title: 'P1 · Preview Next-Phase' },
     { title: 'P1 · Push' },
     { title: 'P1 · Advance' },
+    { title: 'P1 · Sync' },
     { title: 'P2 · Entry & Preflight' },
     { title: 'P2 · Load Upstream' },
     { title: 'P2 · Sub-Task 1/3 — SAD.md' },
@@ -47,6 +48,7 @@ export const meta = {
     { title: 'P2 · Preview Next-Phase' },
     { title: 'P2 · Push' },
     { title: 'P2 · Advance' },
+    { title: 'P2 · Sync' },
     { title: 'P3 · Entry & Preflight' },
     { title: 'P3 · Env Check' },
     { title: 'P3 · Load FRs' },
@@ -68,6 +70,7 @@ export const meta = {
     { title: 'P4 · Gate 3' },
     { title: 'P4 · Preview Next-Phase' },
     { title: 'P4 · Advance' },
+    { title: 'P4 · Sync' },
     { title: 'P5 · Entry & Preflight' },
     { title: 'P5 · Env Check' },
     { title: 'P5 · Load FRs' },
@@ -77,12 +80,14 @@ export const meta = {
     { title: 'P5 · Milestone' },
     { title: 'P5 · Preview Next-Phase' },
     { title: 'P5 · Advance' },
+    { title: 'P5 · Sync' },
     { title: 'P6 · Entry & Preflight' },
     { title: 'P6 · Gate 4' },
     { title: 'P6 · Release Docs' },
     { title: 'P6 · Peer Review' },
     { title: 'P6 · Preview Next-Phase' },
     { title: 'P6 · Tag & Advance' },
+    { title: 'P6 · Sync' },
     { title: 'P7 · Entry & Preflight' },
     { title: 'P7 · Env Check' },
     { title: 'P7 · Load FRs' },
@@ -92,6 +97,7 @@ export const meta = {
     { title: 'P7 · Milestone' },
     { title: 'P7 · Preview Next-Phase' },
     { title: 'P7 · Advance' },
+    { title: 'P7 · Sync' },
     { title: 'P8 · Entry & Preflight' },
     { title: 'P8 · Env Check' },
     { title: 'P8 · Load FRs' },
@@ -460,6 +466,40 @@ async function reviewChangedDeliverables(phaseNum, box) {
   return res.stale.length
 }
 
+
+async function publishHandover(box) {
+phase(box.phase)
+log('git push origin main (publish advance handover commit)')
+const SYNC_MAX_ATTEMPTS = 3
+const SYNC_PROMPT = 'Run this command via Bash:\n'
+  + 'git -C ' + REPO + ' push origin main\n\n'
+  + 'If the push is REJECTED, the pre-push hook has already printed why: it runs the full phase preflight, so the blocker is almost always project CONTENT (a `# pragma: no cover`, a missing artifact block, an unregistered SAB module), not the network. Read the blocker list, fix exactly what it names, and push again. Do NOT use --no-verify. If the output contains [HARNESS-BUG], stop — harness-methodology crashed and there is nothing in this project to fix.\n\n'
+  + 'Report final outcome as plain text: "SYNC: PASS" or "SYNC: FAIL — <one-line reason>"'
+  + ' (if the pre-push hook printed a blocker list, include it verbatim).'
+let syncReport = ''
+let syncPass = false
+for (let sAttempt = 0; sAttempt <= SYNC_MAX_ATTEMPTS; sAttempt++) {
+  if (sAttempt) syncReport = await dispatch(SYNC_PROMPT, { label: 'sync-' + sAttempt, phase: box.phase, agentType: 'general-purpose' })
+  const syncText = String(syncReport ?? '')
+  const syncV = await dispatch(
+    'Run EXACTLY this command via the Bash tool:\n`( git -C ' + REPO + ' fetch -q origin main; '
+    + 'git -C ' + REPO + ' merge-base --is-ancestor main origin/main ); echo "RC=$?"`\n'
+    + 'Do not fix or push anything. Report via the StructuredOutput tool: rc = the RC= line integer.',
+    { label: 'sync-verify-' + sAttempt, phase: box.phase, agentType: 'general-purpose', schema: RC_SCHEMA },
+  )
+  syncPass = !!(syncV && syncV.rc === 0)
+  if (syncPass) break
+  if (/\[HARNESS-BUG\][^\n]*\n {2}This is a bug in harness-methodology itself/i.test(syncText)) {
+    log('  Sync reports [HARNESS-BUG] — harness-methodology crashed; not a project blocker and not something a retry can clear')
+    return { harness_bug_detected: true, step: 'sync', message: 'git push was rejected by a harness-methodology crash ([HARNESS-BUG] — see the crash bundle path in the log), not by a project quality failure. A human must fix the harness bug.', raw: syncText.slice(-600) }
+  }
+  log('  Sync attempt ' + sAttempt + '/' + SYNC_MAX_ATTEMPTS + ' did not PASS — read the pre-push blocker list, fix what it names, retry')
+}
+if (!syncPass) {
+  return halt('post-advance-push', { error: 'post-advance push did not PASS', raw: String(syncReport ?? '').slice(-500) })
+}
+return null
+}
 
 async function runPhase1() {
 
@@ -1479,6 +1519,7 @@ if (!advancePass) {
   return halt('advance-phase', { error: 'advance-phase did not PASS', raw: String(advanceReport ?? '').slice(-800) })
 }
 
+{ const s = await publishHandover({ phase: 'P1 · Sync' }); if (s) return s }
 
 
 log('Phase 1 workflow complete. Open .methodology/phase2_plan.md to continue.')
@@ -2398,6 +2439,7 @@ if (!advancePass) {
   return halt('advance-phase', { error: 'advance-phase --completed 2 did not PASS', raw: String(advanceReport ?? '').slice(-600) })
 }
 
+{ const s = await publishHandover({ phase: 'P2 · Sync' }); if (s) return s }
 
 
 log('Phase 2 workflow complete. Open .methodology/phase3_plan.md to continue.')
@@ -3883,6 +3925,7 @@ if (!advancePass) {
   return halt('advance', { error: 'Advance did not PASS in ' + ADVANCE_MAX_ROUNDS + ' rounds — check HANDOVER.md + state.json + the last [BLOCKED] message below. If Phase 5 is confirmed, resume workflow to verify.', raw: String(advanceReport ?? '').slice(-600) })
 }
 
+{ const s = await publishHandover({ phase: 'P4 · Sync' }); if (s) return s }
 
 
 log('Phase 4 workflow complete. Open .methodology/phase5_plan.md to continue.')
@@ -4270,6 +4313,7 @@ if (!advancePass) {
   return halt('advance', { error: 'Advance did not PASS in ' + ADVANCE_MAX_ROUNDS + ' rounds — check HANDOVER.md + state.json + the last [BLOCKED] message below. If Phase 6 is confirmed, resume workflow to verify.', raw: String(advanceReport ?? '').slice(-600) })
 }
 
+{ const s = await publishHandover({ phase: 'P5 · Sync' }); if (s) return s }
 
 
 log('Phase 5 workflow complete. Open .methodology/phase6_plan.md to continue.')
@@ -4698,6 +4742,7 @@ if (!advancePass) {
   return halt('tag-and-advance', { error: 'Tag & Advance did not PASS in ' + ADVANCE_MAX_ROUNDS + ' rounds — check HANDOVER.md + state.json + the last [BLOCKED] message below. If Phase 7 is confirmed, resume workflow to verify.', raw: String(advanceReport ?? '').slice(-600) })
 }
 
+{ const s = await publishHandover({ phase: 'P6 · Sync' }); if (s) return s }
 
 
 log('Phase 6 workflow complete. Open .methodology/phase7_plan.md to continue.')
@@ -5082,6 +5127,7 @@ if (!advancePass) {
   return halt('advance', { error: 'Advance did not PASS in ' + ADVANCE_MAX_ROUNDS + ' rounds — check HANDOVER.md + state.json + the last [BLOCKED] message below. If Phase 8 is confirmed, resume workflow to verify.', raw: String(advanceReport ?? '').slice(-600) })
 }
 
+{ const s = await publishHandover({ phase: 'P7 · Sync' }); if (s) return s }
 
 
 log('Phase 7 workflow complete. Open .methodology/phase8_plan.md to continue.')
@@ -5634,4 +5680,4 @@ for (let n = startPhase; n <= 8; n++) {
 }
 
 log('run-all complete — Phase ' + startPhase + ' through Phase 8.')
-return { workflow: 'run-all', start_phase: startPhase, phases_run: phasesRun, phase_boxes: 81, notes: 'All phases from the state.json cursor through Phase 8 completed.' }
+return { workflow: 'run-all', start_phase: startPhase, phases_run: phasesRun, phase_boxes: 87, notes: 'All phases from the state.json cursor through Phase 8 completed.' }
