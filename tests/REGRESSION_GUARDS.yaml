@@ -7189,3 +7189,11 @@
 - test: tests/test_a_red_product_suite_is_a_red_build.py::test_the_shipped_job_asks_for_it_from_phase_4
   bug: "the flag exists and the CI template does not pass it"
   fixed_in: "Round 128 站1"
+
+- test: tests/test_the_release_checklist_counts_the_phase_it_completes.py::test_the_phase_being_completed_is_not_missing
+  bug: "RELEASE_CHECKLIST.md is rendered before phase_completed[7] is written, so it always read 'missing P7'"
+  fixed_in: "Round 128 站2 (generate(completing_phase=))"
+
+- test: tests/test_the_release_checklist_counts_the_phase_it_completes.py::test_advance_phase_names_the_phase_it_is_completing
+  bug: "the renderer accepts the completing phase and its only caller does not pass it"
+  fixed_in: "Round 128 站2"

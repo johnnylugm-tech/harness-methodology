@@ -333,7 +333,7 @@ def _advance_step_seed_p8_archive(next_phase, project) -> None:
     if next_phase == 8:
         try:
             from scripts.phase8_doc_gen import generate as _p8_generate
-            _p8_result = _p8_generate(project)
+            _p8_result = _p8_generate(project, completing_phase=next_phase - 1)
             print(
                 f"  [P7→P8] CONFIG_RECORDS.md + RELEASE_CHECKLIST.md generated → "
                 f"{_p8_result['config_path'].parent}"

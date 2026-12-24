@@ -60,7 +60,7 @@ def _git(*args: str, cwd: Path) -> str:
         return ""
 
 
-def _collect(project: Path) -> dict:
+def _collect(project: Path, completing_phase: "int | None" = None) -> dict:
     """Aggregate all data needed to fill the templates."""
     state = _read_json(project / ".methodology" / "state.json")
     manifest = _read_json(project / ".methodology" / "quality_manifest.json")
@@ -86,38 +86,48 @@ def _collect(project: Path) -> dict:
         "frs": frs,
         "fr_summary": ", ".join(f["id"] for f in frs) or "(none)",
         "min_coverage": _declared_min_coverage(project, manifest),
-        **_release_facts(project, state),
+        **_release_facts(project, state, completing_phase),
     }
 
 
-def _release_facts(project: Path, state: dict) -> dict:
+def _release_facts(project: Path, state: dict, completing_phase: "int | None" = None) -> dict:
     """What RELEASE_CHECKLIST.md states as measured (Round 115 站6).
 
     The template used to have no placeholder at all, so all eleven corpus
     checklists were five unchecked boxes. Each value here is read from the
     record that already holds it; an absent record is said, never defaulted.
+
+    *completing_phase* is the phase advance-phase is recording as it renders:
+    its `phase_completed` entry holds the handover commit's sha, so it cannot
+    exist until the commit that carries this document does.
     """
-    from core.quality_gate.bug_hunt_verifier import defect_summary, pending_findings
+    from core.quality_gate.bug_hunt_verifier import (
+        DEFECT_SEVERITIES, defect_summary, pending_findings,
+    )
 
     recorded = state.get("phase_completed")
     done: dict = recorded if isinstance(recorded, dict) else {}
-    missing = [f"P{n}" for n in range(1, 8) if str(n) not in done]
+    missing = [f"P{n}" for n in range(1, 8) if str(n) not in done and n != completing_phase]
     gate4 = _read_json(project / ".methodology" / "gate4_result.json")
     if gate4:
         gate4_verdict = (f"{gate4.get('verdict') or ('PASS' if gate4.get('passed') else 'FAIL')}"
                          f" (composite {gate4.get('composite_score', '—')})")
     else:
         gate4_verdict = "no Gate 4 result"
-    if defect_summary(project) is None:
-        open_blocking = "not measured — no bug hunt report"
+    summary = defect_summary(project)
+    if summary is None:
+        open_blocking = other_open = "not measured — no bug hunt report"
     else:
         rows = [f"{p['id']} ({'open' if p['status'] == 'open' else 'refuted, not upheld by adjudication'})"
                 for p in pending_findings(project)]
         open_blocking = f"{len(rows)} unresolved" + (": " + ", ".join(rows) if rows else "")
+        counts = {s: summary["confirmed"][s]["open"] for s in DEFECT_SEVERITIES[2:]}
+        other_open = ", ".join(f"{n} {s}" for s, n in counts.items()) + " open"
     return {
         "phases_completed": "P1–P7 recorded" if not missing else "missing " + ", ".join(missing),
         "gate4_verdict": gate4_verdict,
         "open_blocking": open_blocking,
+        "other_open": other_open,
     }
 
 
@@ -165,12 +175,13 @@ def _render_template(template_path: Path, context: dict) -> str:
     return Template(converted).safe_substitute(context)
 
 
-def generate(project_root: Path, output_dir: Path | None = None) -> dict:
+def generate(project_root: Path, output_dir: Path | None = None,
+             completing_phase: "int | None" = None) -> dict:
     """Render both templates and write to output_dir. Returns a summary
     dict with the paths written (useful for tests)."""
     output_dir = output_dir or ProjectLayout(project_root).phase8_config_dir
     output_dir.mkdir(parents=True, exist_ok=True)
-    context = _collect(project_root)
+    context = _collect(project_root, completing_phase)
 
     config_text = _render_template(
         _HERE.parent / "templates" / "CONFIG_RECORDS.md", context

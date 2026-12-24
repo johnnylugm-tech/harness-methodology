@@ -648,7 +648,7 @@
     "cli.phase_cmds::_advance_step_refuse_phase_9": "376297f093a139f1",
     "cli.phase_cmds::_advance_step_refuse_uncommitted": "41eb47ba63a80aa0",
     "cli.phase_cmds::_advance_step_run_fsm_transition": "26b4c72a3c1f774d",
-    "cli.phase_cmds::_advance_step_seed_p8_archive": "5351cd649a294ec7",
+    "cli.phase_cmds::_advance_step_seed_p8_archive": "81074df3fd91ea77",
     "cli.phase_cmds::_advance_step_write_next_plan_header": "e8d39907946a9fa4",
     "cli.phase_cmds::_attestation_content_still_current": "7a052041cb199055",
     "cli.phase_cmds::_broken_deliverable_anchors": "c99ad3eddb58971b",

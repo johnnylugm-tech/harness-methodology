@@ -11968,3 +11968,8 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **缺陷(harness)**:D4 job 有跑整個測試套件,但只判「宣告的測試名稱有 90% 通過」。taskq-retry 副本上,兩支測試轉紅仍是 98.8%、exit 0;一個測試檔 import 失敗則退回只數名稱,100%、exit 0。
 - **正解**:`spec-coverage-check --suite-must-pass`(重用 `PhaseTruthVerifier.check_pytest`),CI 模板從 P4 起帶上。P3 會推送仍有 RED 的 milestone,不帶。
 - **影響**:測試寫死專案 `.venv` 或本機路徑的專案,在 GitHub 上會轉紅(taskq-redo 副本 5 支)。
+
+### 站2 — RELEASE_CHECKLIST 固定寫「missing P7」
+
+- **缺陷(harness)**:清單在 `advance-phase --completed 7` 途中產生,`phase_completed["7"]` 要等 commit 之後才寫入。
+- **正解**:產生時傳入正在完成的 phase;另外列出仍開著的 medium/low 數量。
