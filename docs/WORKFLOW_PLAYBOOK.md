@@ -182,7 +182,7 @@ export const meta = { name: 'my-workflow', __proto__: {} }   // ❌ reserved key
 |------|-------------|-----------------|
 | script 頂層 throw / unhandled rejection | run 死,**不產生任何結果** —— 沒有 phase、沒有原因、沒有續跑點 | `generate_workflows._wrap_top_level_boundary` 給每支生成的 phase JS 一個頂層 try/catch;run-all 另有 driver 的 per-phase try/catch |
 | `agent()` 內部 reject(transient transport error) | 原樣往上拋,runtime 不接 | 同上。這是 2026-07-30 那次「83 個 dispatch / 3 小時後整個 run 死掉」的形狀 |
-| `agent()` resolve 成 null / 空字串(session limit) | 正常回傳,**不是錯誤** | 每個呼叫點自己判 `length < 10` → `session_limit_blocked` |
+| `agent()` resolve 成 null / 空字串(session limit) | 正常回傳,**不是錯誤** | `dispatch()` 記下最後一個沒回應的 agent,`halt()`、頂層 catch 與 run-all driver 據此回 `session_limit_blocked`(Round 127;原本的中止在 `detail`)。重試迴圈內另有 `render_session_block_guard` 提早停 |
 | phase 回傳了 driver 不認得的形狀 | runtime 不管 | run-all fail closed:只有 `phase_complete: true` 才續跑(§13.2) |
 | 檔案 > 512 KB | 拒絕解析 | `RUNALL_MAX_BYTES` 餘裕 ratchet |
 

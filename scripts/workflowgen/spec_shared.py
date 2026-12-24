@@ -220,6 +220,23 @@ def _render_meta(*, name: str, description: str, phases: list[str]) -> str:
 #   * the FINAL dispatch of a run is never flushed (nothing follows it to carry
 #     the record). The phase-level `run_phase` trajectory spans remain the
 #     crash-safe floor, as they were before this.
+# Round 127. agent() answers null on a usage limit (or a terminal API error),
+# and every site then read the missing answer as its own failure: measured, 111
+# of the 188 dispatches a limit can start at in the eight phase files halted
+# under a wrong name. The one fact they lacked is kept here, by dispatch(), and
+# read by halt(), the crash boundary and run-all's driver.
+# The boundary hoists this block out of its `try`, so its `catch` can read it.
+UNANSWERED_BLOCK = """
+// Round 127: label of the last agent that answered nothing; '' once one answers.
+let __unanswered = ''
+function __quotaHalt(step, detail) {
+  const message = 'Agent ' + __unanswered + ' returned nothing (session/rate limit, or a terminal API error) — resume after quota reset'
+  log('  ' + message)
+  return { halt_step: step, session_limit_blocked: true, step, error: message, message, detail }
+}
+"""
+
+
 def render_dispatch_wrapper() -> str:
     """The `dispatch()` helper injected into every generated workflow.
 
@@ -282,7 +299,7 @@ def render_dispatch_wrapper() -> str:
     RC=25 halt names the relaunch form so it is discoverable at the moment it
     is needed.
     """
-    return """
+    return UNANSWERED_BLOCK + """
 // ── Round 26: workflow-substrate dispatch observability ────────────────────
 // Buffered because this sandbox has no filesystem, no shell and no clock; the
 // records ride along on the next top-level dispatch's prompt, so no agent reports
@@ -325,11 +342,14 @@ async function dispatch(prompt, opts) {
     // __RUN_TAG is at line 1, before the preamble and outside it.
     res = await agent(__RUN_TAG + __dispatchFlushPreamble() + prompt, opts)
   } catch (err) {
+    __unanswered = ''
     __dispatchLog.push({ role: label, phase_label: phaseLabel, status: 'ERROR',
                          substrate: 'workflow', error_output: String(err).slice(0, 300) })
     throw err
   }
   const text = typeof res === 'string' ? res : String(res ?? '')
+  // These two only record a halt already decided; their silence is not its cause.
+  if (!/^(record-block$|deferred-fixes-g)/.test(label)) __unanswered = text.length === 0 ? label : ''
   __dispatchLog.push({ role: label, phase_label: phaseLabel,
                        status: text.length === 0 ? 'EMPTY' : 'complete',
                        substrate: 'workflow', reply_chars: text.length })

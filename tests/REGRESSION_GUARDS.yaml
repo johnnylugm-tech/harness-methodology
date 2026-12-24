@@ -7177,3 +7177,7 @@
 - test: tests/test_workflow_sim.py::test_sim_testbed_passes
   bug: "sync-verify ran `git fetch; git merge-base`, so with origin unreachable a stale origin/main answered for it; P8 checked only that a release tag's NAME was on origin; and a sync-verify or advance-verify reply lost to a quota cap was retried to exhaustion and recorded as a failed push or advance"
   fixed_in: "fetch && merge-base, the tag compared by object id, and render_session_block_guard on both carriers (sim: round124 real-repository case, round126 cases)"
+
+- test: tests/test_workflow_sim.py::test_sim_testbed_passes
+  bug: "a usage limit answers null from some dispatch on, and each site read the missing answer as its own failure: 111 of the 188 dispatches it can start at in the eight phase files (112 of 183 in run-all) halted under a wrong name, e.g. gate2-precheck => manifest-corrupt, env-check => env-check"
+  fixed_in: "dispatch() keeps the last silent agent; halt(), the crash boundary and run-all's driver return session_limit_blocked from it, with the replaced halt in detail (sim: round127 sweeps every dispatch)"

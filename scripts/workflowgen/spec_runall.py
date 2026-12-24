@@ -291,10 +291,13 @@ def _render_driver(all_titles: list[str]) -> str:
         "    outcome = await PHASE_RUNNERS[n]()\n"
         "  } catch (e) {\n"
         "    const crashMsg = 'run-all crashed in Phase ' + n + ': ' + (e && e.message ? e.message : String(e)).slice(0, 300)\n"
+        "    if (__unanswered) outcome = __quotaHalt('workflow-crash', { error: crashMsg })\n"
+        "    else {\n"
         "    await recordBlock(n, 'workflow-crash', crashMsg)\n"
         "    return halt('workflow-crash', { error: crashMsg, "
         "phase: n, phases_run: phasesRun, note: 'An agent dispatch inside this phase threw instead of returning a result. "
         "Relaunch run-all — it resumes from state.json (this phase restarts from its current sub-task, per existing resumability).' })\n"
+        "    }\n"
         "  }\n"
         "  if (outcome && outcome.session_limit_blocked) {\n"
         # Round 79 站3: pre-classify INFRA at the call site.

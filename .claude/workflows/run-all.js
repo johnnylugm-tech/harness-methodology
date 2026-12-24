@@ -136,7 +136,16 @@ export const meta = {
 // (js_blocks.LOAD_FRS_BLOCK, the post-advance push), where the phase is not
 // something the site knows. The driver's loop already has it.
 function halt(step, shape) {
+  if (__unanswered) return __quotaHalt(step, shape)
   return Object.assign({ halt_step: step }, shape)
+}
+
+// Round 127: label of the last agent that answered nothing; '' once one answers.
+let __unanswered = ''
+function __quotaHalt(step, detail) {
+  const message = 'Agent ' + __unanswered + ' returned nothing (session/rate limit, or a terminal API error) — resume after quota reset'
+  log('  ' + message)
+  return { halt_step: step, session_limit_blocked: true, step, error: message, message, detail }
 }
 
 // ── Round 26: workflow-substrate dispatch observability ────────────────────
@@ -181,11 +190,14 @@ async function dispatch(prompt, opts) {
     // __RUN_TAG is at line 1, before the preamble and outside it.
     res = await agent(__RUN_TAG + __dispatchFlushPreamble() + prompt, opts)
   } catch (err) {
+    __unanswered = ''
     __dispatchLog.push({ role: label, phase_label: phaseLabel, status: 'ERROR',
                          substrate: 'workflow', error_output: String(err).slice(0, 300) })
     throw err
   }
   const text = typeof res === 'string' ? res : String(res ?? '')
+  // These two only record a halt already decided; their silence is not its cause.
+  if (!/^(record-block$|deferred-fixes-g)/.test(label)) __unanswered = text.length === 0 ? label : ''
   __dispatchLog.push({ role: label, phase_label: phaseLabel,
                        status: text.length === 0 ? 'EMPTY' : 'complete',
                        substrate: 'workflow', reply_chars: text.length })
@@ -448,7 +460,7 @@ async function reviewChangedDeliverables(phaseNum, box) {
   const res = await dispatch('Run EXACTLY this command via the Bash tool:\n' + PY + ' ' + REPO + '/harness_cli.py stale-approvals --before ' + phaseNum + ' --project ' + REPO
     + '\nThen report via the StructuredOutput tool: stale = the JSON array printed after `STALE:`.',
     { label: 'changed-docs-' + n, phase: phaseName, agentType: 'general-purpose', schema: CHANGED_DOCS_SCHEMA })
-  if (!res || !Array.isArray(res.stale)) return { halt_step: 'change-review', error: 'stale-approvals --before reported no list', owner: 'infra' }
+  if (!res || !Array.isArray(res.stale)) return halt('change-review', { error: 'stale-approvals --before reported no list', owner: 'infra' })
   for (const id of res.stale) {
     log('  change review (approved in an earlier phase, edited since): ' + id)
     const rv = await dispatch('YOU ARE AGENT B, CHANGE REVIEWER. ' + id + ' was approved in an earlier phase and has changed since.\nREPO: ' + REPO + '\n'
@@ -456,12 +468,12 @@ async function reviewChangedDeliverables(phaseNum, box) {
       + '2. Judge the CHANGE: consistent with SPEC.md and the other approved deliverables? Does it drop or weaken a requirement, constraint, threat or high-risk module without a recorded reason?\n'
       + '3. Report via the StructuredOutput tool: review_status APPROVE or REJECT; reason (>= 40 chars); citations (path:line you read in the current file); gaps (what is wrong, for REJECT). Do NOT edit any file.',
       { label: 'change-review-' + n + '-' + id, phase: phaseName, agentType: 'general-purpose', schema: CHANGE_REVIEW_SCHEMA })
-    if (!rv || rv.review_status !== 'APPROVE') return { halt_step: 'change-review', error: id + ' changed after its review and the change review did not approve it', gaps: rv ? rv.gaps : null, owner: 'project' }
+    if (!rv || rv.review_status !== 'APPROVE') return halt('change-review', { error: id + ' changed after its review and the change review did not approve it', gaps: rv ? rv.gaps : null, owner: 'project' })
     const payload = JSON.stringify({ review_status: 'APPROVE', reason: rv.reason, citations: rv.citations, gaps: rv.gaps || [] }).replace(/'/g, "'\\''")
     const w = await dispatch('Run EXACTLY this command via the Bash tool:\n' + PY + ' ' + REPO + '/harness_cli.py write-approval --project ' + REPO + ' --fr-id "' + id + '" --bind-context --json \'' + payload + '\'; echo RC=$?\n'
       + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',
       { label: 'change-bind-' + n + '-' + id, phase: phaseName, agentType: 'general-purpose', schema: RC_SCHEMA })
-    if (!(w && w.rc === 0)) return { halt_step: 'change-review', error: 'write-approval --bind-context did not record the change review of ' + id, rc: w ? w.rc : null }
+    if (!(w && w.rc === 0)) return halt('change-review', { error: 'write-approval --bind-context did not record the change review of ' + id, rc: w ? w.rc : null })
   }
   return res.stale.length
 }
@@ -1098,12 +1110,12 @@ log('Read SPEC.md via Bash cat (max 5 attempts; validate full content)')
 
 const canonicalSpecContent = await loadFileViaPython('SPEC.md', '# ', 'Load Canonical Spec')
 if (canonicalSpecContent.startsWith('FILE_MISSING') || canonicalSpecContent.startsWith('ERROR:') || canonicalSpecContent.length < 200) {
-  return {
+  return halt('load-spec', {
     error: 'SPEC.md load FAILED — the canonical spec is Phase 1 input, not a Phase 1 deliverable; place it at the project root before starting',
     repo: REPO,
     loaded_length: canonicalSpecContent.length,
     loaded_preview: canonicalSpecContent.slice(0, 300),
-  }
+  })
 }
 log('  SPEC.md content loaded: ' + canonicalSpecContent.length + ' chars | first line: ' + canonicalSpecContent.split('\n')[0])
 
@@ -5662,8 +5674,11 @@ for (let n = startPhase; n <= 8; n++) {
     outcome = await PHASE_RUNNERS[n]()
   } catch (e) {
     const crashMsg = 'run-all crashed in Phase ' + n + ': ' + (e && e.message ? e.message : String(e)).slice(0, 300)
+    if (__unanswered) outcome = __quotaHalt('workflow-crash', { error: crashMsg })
+    else {
     await recordBlock(n, 'workflow-crash', crashMsg)
     return halt('workflow-crash', { error: crashMsg, phase: n, phases_run: phasesRun, note: 'An agent dispatch inside this phase threw instead of returning a result. Relaunch run-all — it resumes from state.json (this phase restarts from its current sub-task, per existing resumability).' })
+    }
   }
   if (outcome && outcome.session_limit_blocked) {
     await recordBlock(n, 'session-limit', String(outcome.message || 'agent hit a session/rate limit'), 'infra')

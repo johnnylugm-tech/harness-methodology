@@ -48,6 +48,14 @@ export const meta = {
   ],
 }
 
+// Round 127: label of the last agent that answered nothing; '' once one answers.
+let __unanswered = ''
+function __quotaHalt(step, detail) {
+  const message = 'Agent ' + __unanswered + ' returned nothing (session/rate limit, or a terminal API error) — resume after quota reset'
+  log('  ' + message)
+  return { halt_step: step, session_limit_blocked: true, step, error: message, message, detail }
+}
+
 // ── Round 28: top-level crash boundary ─────────────────────────────────
 // The runtime does not catch anything; an uncaught throw ends the run with
 // no result at all. Everything below runs inside this try so a failed
@@ -80,6 +88,7 @@ try {
 // (js_blocks.LOAD_FRS_BLOCK, the post-advance push), where the phase is not
 // something the site knows. The driver's loop already has it.
 function halt(step, shape) {
+  if (__unanswered) return __quotaHalt(step, shape)
   return Object.assign({ halt_step: step }, shape)
 }
 
@@ -125,11 +134,14 @@ async function dispatch(prompt, opts) {
     // __RUN_TAG is at line 1, before the preamble and outside it.
     res = await agent(__RUN_TAG + __dispatchFlushPreamble() + prompt, opts)
   } catch (err) {
+    __unanswered = ''
     __dispatchLog.push({ role: label, phase_label: phaseLabel, status: 'ERROR',
                          substrate: 'workflow', error_output: String(err).slice(0, 300) })
     throw err
   }
   const text = typeof res === 'string' ? res : String(res ?? '')
+  // These two only record a halt already decided; their silence is not its cause.
+  if (!/^(record-block$|deferred-fixes-g)/.test(label)) __unanswered = text.length === 0 ? label : ''
   __dispatchLog.push({ role: label, phase_label: phaseLabel,
                        status: text.length === 0 ? 'EMPTY' : 'complete',
                        substrate: 'workflow', reply_chars: text.length })
@@ -931,12 +943,12 @@ log('Read SPEC.md via Bash cat (max 5 attempts; validate full content)')
 // F part 2b: loadFileViaPython (deterministic I/O via Python file_loader.py)
 const canonicalSpecContent = await loadFileViaPython('SPEC.md', '# ', 'Load Canonical Spec')
 if (canonicalSpecContent.startsWith('FILE_MISSING') || canonicalSpecContent.startsWith('ERROR:') || canonicalSpecContent.length < 200) {
-  return {
+  return halt('load-spec', {
     error: 'SPEC.md load FAILED — the canonical spec is Phase 1 input, not a Phase 1 deliverable; place it at the project root before starting',
     repo: REPO,
     loaded_length: canonicalSpecContent.length,
     loaded_preview: canonicalSpecContent.slice(0, 300),
-  }
+  })
 }
 log('  SPEC.md content loaded: ' + canonicalSpecContent.length + ' chars | first line: ' + canonicalSpecContent.split('\n')[0])
 
@@ -1450,6 +1462,7 @@ log('Phase 1 workflow complete. Open .methodology/phase2_plan.md to continue.')
 return { phase_complete: true, status: 'OK', phase: 1, message: 'Phase 1 complete; advance to Phase 2' }
 } catch (err) {
   const msg = (err && err.message) ? err.message : String(err)
+  if (__unanswered) return __quotaHalt('workflow-crash', { error: msg.slice(0, 300) })
   return {
     error: 'workflow crashed: ' + msg.slice(0, 300),
     workflow: meta.name,

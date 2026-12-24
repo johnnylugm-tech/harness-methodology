@@ -181,8 +181,14 @@ def _wrap_top_level_boundary(text: str) -> str:
     meta_end = text.index("export const meta = {") + 1
     close = text.index(marker, meta_end) + len(marker)
     head, body = text[:close], text[close:]
+    from scripts.workflowgen.spec_shared import UNANSWERED_BLOCK
+
+    # A file with no dispatches carries no wrapper, and no silent agent either.
+    dispatches = UNANSWERED_BLOCK in body
+    body = body.replace(UNANSWERED_BLOCK, "", 1)
     return (
         head
+        + (UNANSWERED_BLOCK if dispatches else "")
         + "\n// ── Round 28: top-level crash boundary ─────────────────────────────────\n"
         "// The runtime does not catch anything; an uncaught throw ends the run with\n"
         "// no result at all. Everything below runs inside this try so a failed\n"
@@ -193,7 +199,8 @@ def _wrap_top_level_boundary(text: str) -> str:
         + body.rstrip("\n")
         + "\n} catch (err) {\n"
         "  const msg = (err && err.message) ? err.message : String(err)\n"
-        "  return {\n"
+        + ("  if (__unanswered) return __quotaHalt('workflow-crash', { error: msg.slice(0, 300) })\n" if dispatches else "")
+        + "  return {\n"
         "    error: 'workflow crashed: ' + msg.slice(0, 300),\n"
         "    workflow: meta.name,\n"
         "    crashed: true,\n"

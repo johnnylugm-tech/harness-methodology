@@ -227,6 +227,7 @@ HALT_FN_BLOCK = """\
 // (js_blocks.LOAD_FRS_BLOCK, the post-advance push), where the phase is not
 // something the site knows. The driver's loop already has it.
 function halt(step, shape) {
+  if (__unanswered) return __quotaHalt(step, shape)
   return Object.assign({ halt_step: step }, shape)
 }
 """
@@ -2282,7 +2283,7 @@ def render_change_review() -> str:
         "  const res = await agent('Run EXACTLY this command via the Bash tool:\\n' + PY + ' ' + REPO + '/harness_cli.py stale-approvals --before ' + phaseNum + ' --project ' + REPO\n"
         "    + '\\nThen report via the StructuredOutput tool: stale = the JSON array printed after `STALE:`.',\n"
         "    { label: 'changed-docs-' + n, phase: phaseName, agentType: 'general-purpose', schema: CHANGED_DOCS_SCHEMA })\n"
-        "  if (!res || !Array.isArray(res.stale)) return { halt_step: 'change-review', error: 'stale-approvals --before reported no list', owner: 'infra' }\n"
+        "  if (!res || !Array.isArray(res.stale)) return halt('change-review', { error: 'stale-approvals --before reported no list', owner: 'infra' })\n"
         "  for (const id of res.stale) {\n"
         "    log('  change review (approved in an earlier phase, edited since): ' + id)\n"
         "    const rv = await agent('YOU ARE AGENT B, CHANGE REVIEWER. ' + id + ' was approved in an earlier phase and has changed since.\\nREPO: ' + REPO + '\\n'\n"
@@ -2290,12 +2291,12 @@ def render_change_review() -> str:
         "      + '2. Judge the CHANGE: consistent with SPEC.md and the other approved deliverables? Does it drop or weaken a requirement, constraint, threat or high-risk module without a recorded reason?\\n'\n"
         "      + '3. Report via the StructuredOutput tool: review_status APPROVE or REJECT; reason (>= 40 chars); citations (path:line you read in the current file); gaps (what is wrong, for REJECT). Do NOT edit any file.',\n"
         "      { label: 'change-review-' + n + '-' + id, phase: phaseName, agentType: 'general-purpose', schema: CHANGE_REVIEW_SCHEMA })\n"
-        "    if (!rv || rv.review_status !== 'APPROVE') return { halt_step: 'change-review', error: id + ' changed after its review and the change review did not approve it', gaps: rv ? rv.gaps : null, owner: 'project' }\n"
+        "    if (!rv || rv.review_status !== 'APPROVE') return halt('change-review', { error: id + ' changed after its review and the change review did not approve it', gaps: rv ? rv.gaps : null, owner: 'project' })\n"
         "    const payload = JSON.stringify({ review_status: 'APPROVE', reason: rv.reason, citations: rv.citations, gaps: rv.gaps || [] }).replace(/'/g, \"'\\\\''\")\n"
         "    const w = await agent('Run EXACTLY this command via the Bash tool:\\n' + PY + ' ' + REPO + '/harness_cli.py write-approval --project ' + REPO + ' --fr-id \"' + id + '\" --bind-context --json \\'' + payload + '\\'; echo RC=$?\\n'\n"
         "      + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',\n"
         "      { label: 'change-bind-' + n + '-' + id, phase: phaseName, agentType: 'general-purpose', schema: RC_SCHEMA })\n"
-        "    if (!(w && w.rc === 0)) return { halt_step: 'change-review', error: 'write-approval --bind-context did not record the change review of ' + id, rc: w ? w.rc : null }\n"
+        "    if (!(w && w.rc === 0)) return halt('change-review', { error: 'write-approval --bind-context did not record the change review of ' + id, rc: w ? w.rc : null })\n"
         "  }\n"
         "  return res.stale.length\n"
         "}\n"

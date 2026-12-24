@@ -510,7 +510,7 @@ class TestSessionBlockGuard:
 
         wfgen = Path(__file__).resolve().parents[1] / "scripts" / "workflowgen"
         expected = {
-            "spec_shared.py": 1,   # render_session_block_guard itself
+            "spec_shared.py": 2,   # render_session_block_guard, and __quotaHalt (Round 127)
             "spec_runall.py": 1,   # the driver re-emits its own, one level up
             "js_blocks.py": 1,     # the gate loop's flag-and-break shape
         }

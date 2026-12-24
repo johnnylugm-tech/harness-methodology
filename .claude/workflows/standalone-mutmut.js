@@ -18,6 +18,14 @@ export const meta = {
   ],
 }
 
+// Round 127: label of the last agent that answered nothing; '' once one answers.
+let __unanswered = ''
+function __quotaHalt(step, detail) {
+  const message = 'Agent ' + __unanswered + ' returned nothing (session/rate limit, or a terminal API error) — resume after quota reset'
+  log('  ' + message)
+  return { halt_step: step, session_limit_blocked: true, step, error: message, message, detail }
+}
+
 // ── Round 28: top-level crash boundary ─────────────────────────────────
 // The runtime does not catch anything; an uncaught throw ends the run with
 // no result at all. Everything below runs inside this try so a failed
@@ -68,11 +76,14 @@ async function dispatch(prompt, opts) {
     // __RUN_TAG is at line 1, before the preamble and outside it.
     res = await agent(__RUN_TAG + __dispatchFlushPreamble() + prompt, opts)
   } catch (err) {
+    __unanswered = ''
     __dispatchLog.push({ role: label, phase_label: phaseLabel, status: 'ERROR',
                          substrate: 'workflow', error_output: String(err).slice(0, 300) })
     throw err
   }
   const text = typeof res === 'string' ? res : String(res ?? '')
+  // These two only record a halt already decided; their silence is not its cause.
+  if (!/^(record-block$|deferred-fixes-g)/.test(label)) __unanswered = text.length === 0 ? label : ''
   __dispatchLog.push({ role: label, phase_label: phaseLabel,
                        status: text.length === 0 ? 'EMPTY' : 'complete',
                        substrate: 'workflow', reply_chars: text.length })
@@ -326,6 +337,7 @@ if (recorded.score < THRESHOLD) {
 return Object.assign({ status: 'PASS' }, report)
 } catch (err) {
   const msg = (err && err.message) ? err.message : String(err)
+  if (__unanswered) return __quotaHalt('workflow-crash', { error: msg.slice(0, 300) })
   return {
     error: 'workflow crashed: ' + msg.slice(0, 300),
     workflow: meta.name,

@@ -11949,3 +11949,12 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
   - `sync-verify-*`、`advance-verify-r*` 回傳 null(用量上限)時重試到用完,再記成 `post-advance-push` / `advance` 失敗。兩者在 dispatch 之後加上 `render_session_block_guard`,P1~P8 與 run-all 的 `publishHandover` 共用。
   - P8 只查 `harness-v*` tag 名稱在不在 origin。改比對 object id;本機 16 個專案的 17 個 tag 皆與 origin 一致,不會誤擋。
 - **代價**:origin 短暫連不上時,原本會通過的 SYNC 會重試,3 次仍連不上即中止。
+
+## Round 127 — 沒回應的 agent 不再被記成別的失敗(2026-12-24)
+
+- **缺陷(harness)**:用量上限用完後,`agent()` 從某個 dispatch 起一律回 null。每個呼叫點把「沒有回答」讀成自己那一步的失敗。sim 逐一從每個 dispatch 開始斷線:8 支 phase 檔 188 個起點有 111 個、run-all 183 個有 112 個記錯原因(`gate2-precheck` → `manifest-corrupt`、`peer-review-r1` → `peer-review`)。沒有一個誤判為完成。
+- **正解**:呼叫點缺的只有一個事實,由唯一知道它的 `dispatch()` 記下(`__unanswered`),`halt()`、頂層 catch、run-all driver 共用 `__quotaHalt` 回 `session_limit_blocked`。原本的中止保留在 `detail`,`halt_step` 不變。`change-review` 三處與 `SPEC.md load` 一處原本不經 `halt()`,一併改走。
+- **未採用**:逐點補 `render_session_block_guard` —— 上百處,且下一個新步驟仍會漏;這正是現況的成因。
+- **不算用量問題**:`record-block`、`deferred-fixes-g*` 只記錄已成立的中止,它們沒回應不改變原因;沉默之後又有 agent 回答,以回答為準。
+- **既有測試的改變**:cursor 讀不到、challenger 兩次失敗兩個 sim 原以 null 模擬,改為真的壞回應,斷言不變。
+- **誠實邊界**:null 也可能是使用者略過或 API 終止錯誤,訊息如實並列。單一 agent 短暫沒回應、之後恢復,仍依該步驟自己的判定(例如 Gate 1 驗證)。重試迴圈會把剩餘次數跑完才停,每次立即回 null。`harness-repair`、`standalone-mutmut` 只有 crash 路徑套用。

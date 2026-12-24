@@ -906,7 +906,7 @@ test('run-all fails closed when the cursor cannot be read', async () => {
   // Defaulting to Phase 1 here would re-run the whole requirements phase on an
   // established project — strictly worse than stopping and reporting.
   const { result, events } = await runWorkflow(
-    RUNALL, makeHappyResponder([{ match: /^phase-cursor$/, respond: null }, ...happyOverrides()]),
+    RUNALL, makeHappyResponder([{ match: /^phase-cursor$/, respond: {} }, ...happyOverrides()]),
   )
   assert.match(String(result.error ?? ''), /current_phase/)
   // Round 48 站2: the cursor read, then ONE dispatch to write the halt down,
@@ -1606,7 +1606,7 @@ for (const name of ['phase6-quality.js', 'run-all.js']) {
 
 test('phase6 Gate 4: a challenger that fails twice halts as infra, before any orchestrator or deferred fix', async () => {
   const { result, events } = await runWorkflow(WF('phase6-quality.js'),
-    daResponder({ daFor: (dim) => (dim === 'readability' ? null : { dim, challenge: daText(dim) }) }))
+    daResponder({ daFor: (dim) => (dim === 'readability' ? { dim, challenge: 'too short' } : { dim, challenge: daText(dim) }) }))
   const ls = labelsOf(events)
   assert.equal(result.halt_step, 'gate4-da')
   assert.equal(result.owner, 'infra')
@@ -2430,3 +2430,54 @@ for (const n of SYNC_FOLDED) {
     assert.deepEqual(phaseLabels(events, n).filter((l) => /^sync-/.test(l)), ['sync-verify-0'])
   })
 }
+
+// A usage limit answers nothing from some dispatch on. Whichever one it is, the
+// halt must say so, not name whatever the missing answer was read as.
+// Twice: the happy pack reports every gate as already finalized, which skips the gate rounds.
+const GATE_OPEN = [{ match: /^gate\d-precheck$/, respond: { pass: false, reason: '{"qc": false}' } },
+  { match: /^gate[234]-verify/, respond: { verify_rc: 0, detail: 'RC=0' } }]
+for (const file of ALL_WORKFLOW_FILES) for (const [name, extra] of [['gates finalized', []], ['gates open', GATE_OPEN]]) {
+  test(`round127: ${file} (${name}) halts for the quota from every dispatch it can run out at`, async () => {
+    const happy = () => makeHappyResponder([...extra, ...sweepOverrides(file)])
+    const base = await runWorkflow(WF(file), happy())
+    assert.equal(base.result.error, undefined, JSON.stringify(base.result).slice(0, 300))
+    const wrong = []
+    for (let k = 0; k < base.events.agents.length; k++) {
+      const answer = happy()
+      let seen = 0
+      const { result, events } = await runWorkflow(WF(file), (c, ev) => (seen++ >= k ? null : answer(c, ev)))
+      if (result.session_limit_blocked !== true) wrong.push(`${events.agents[k].label} => ${result.halt_step || String(result.error).slice(0, 60)}`)
+    }
+    assert.deepEqual(wrong, [])
+  })
+}
+test('round127: a quota halt keeps the halt it replaced', async () => {
+  const { result } = await runWorkflow(WF('phase4-testing.js'), makeHappyResponder([{ match: /^env-check$/, respond: null }, ...happyOverrides()]))
+  assert.equal(result.halt_step, 'env-check')
+  assert.match(result.message, /env-check/)
+  assert.ok(result.detail.error, JSON.stringify(result))
+})
+// Counterexamples: the project failed, and an agent that only records it (or an earlier one) went unanswered.
+test('round127: a gate that failed stays a gate failure when only its recorder is blocked', async () => {
+  const { result } = await runWorkflow(WF('phase4-testing.js'), makeHappyResponder([
+    { match: /^gate3-precheck$/, respond: { pass: false, reason: '{"qc": false}' } },
+    { match: /^gate3-verify/, respond: { verify_rc: 1, detail: 'below threshold' } },
+    { match: /^deferred-fixes-g3$/, respond: null }, ...happyOverrides()]))
+  assert.equal(result.session_limit_blocked, undefined)
+  assert.equal(result.halt_step, 'gate3')
+})
+test('round127: run-all keeps a real halt when record-block is blocked', async () => {
+  const { result } = await runWorkflow(RUNALL, makeHappyResponder([cursorAt(4),
+    { match: /^env-check$/, respond: { ok: false, rc: 1, pass: false, reason: 'no venv', detail: 'no venv' } },
+    { match: /^preflight$/, respond: { pass: false, reason: 'ruff failed' } },
+    { match: /^record-block$/, respond: null }, ...happyOverrides()]))
+  assert.equal(result.session_limit_blocked, undefined)
+  assert.equal(result.halt_step, 'preflight')
+})
+test('round127: an agent that answers after a silent one is believed', async () => {
+  let n = 0
+  const { result } = await runWorkflow(WF('phase1-requirements.js'), makeHappyResponder([
+    { match: /^preflight-a/, respond: () => (n++ === 0 ? null : { pass: false, reason: 'SPEC.md missing' }) }, ...happyOverrides()]))
+  assert.equal(result.session_limit_blocked, undefined)
+  assert.equal(result.halt_step, 'preflight')
+})
