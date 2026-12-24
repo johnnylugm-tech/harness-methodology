@@ -922,3 +922,12 @@ says that it has not decided. `classify_fault(text=...)` remains as the last
 resort for messages that arrive with no owner attached; when it now says
 UNKNOWN, that is a real absence of evidence rather than evidence dropped in
 transit.
+
+## A reader that leaves (`| head`)
+
+`harness_cli.py advance-phase ... | head` closes the pipe while the command is
+still running. That is the reader's choice, not a crash: `main()` wraps stdout
+and stderr (`core/errors.py::keep_running_without_a_reader`), so the remaining
+output is discarded and the command finishes with its own exit code. A
+`BrokenPipeError` from anything else, such as a child's stdin, still reaches
+the `[HARNESS-BUG]` boundary.

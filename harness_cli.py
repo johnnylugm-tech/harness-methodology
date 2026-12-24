@@ -490,8 +490,9 @@ def main() -> int:
     """Main entry point for the CLI."""
     # Round 66: before anything else, so that a run killed during startup
     # still unwinds through _dispatch rather than dying where it stands.
-    from core.errors import install_termination_handler
+    from core.errors import install_termination_handler, keep_running_without_a_reader
     install_termination_handler()
+    keep_running_without_a_reader()
 
     # Load .env from CWD first (covers `cd project && python harness_cli.py`).
     env_loader.load_env_file(Path.cwd() / ".env")

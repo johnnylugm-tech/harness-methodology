@@ -23,6 +23,7 @@ import sys
 import time
 import traceback
 from pathlib import Path
+from typing import TextIO
 
 
 class HarnessTerminated(KeyboardInterrupt):
@@ -34,6 +35,47 @@ class HarnessTerminated(KeyboardInterrupt):
     [HARNESS-BUG] crash and not a project quality failure. Subclassing keeps
     one handler and still lets the message name which of the two happened.
     """
+
+
+class _OutputSurvivingItsReader:
+    """A standard stream whose reader may leave before the command ends.
+
+    `advance-phase | head` is the reader's choice, not a harness defect, and a
+    phase transition must not stop half-way because of it. On the first broken
+    pipe the descriptor is pointed at the null device, so the command finishes
+    and returns its own exit code. Only the standard streams are wrapped: a
+    broken pipe to a subprocess still reaches the crash boundary.
+    """
+
+    def __init__(self, stream: "TextIO") -> None:
+        self._stream = stream
+
+    def _discard_from_here(self) -> None:
+        null = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(null, self._stream.fileno())
+        os.close(null)
+
+    def write(self, text: str) -> int:
+        try:
+            return self._stream.write(text)
+        except BrokenPipeError:
+            self._discard_from_here()
+            return len(text)
+
+    def flush(self) -> None:
+        try:
+            self._stream.flush()
+        except BrokenPipeError:
+            self._discard_from_here()
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._stream, name)
+
+
+def keep_running_without_a_reader() -> None:
+    """Install the above on stdout and stderr. Called once from main()."""
+    sys.stdout = _OutputSurvivingItsReader(sys.stdout)  # type: ignore[assignment]
+    sys.stderr = _OutputSurvivingItsReader(sys.stderr)  # type: ignore[assignment]
 
 
 def install_termination_handler() -> None:
