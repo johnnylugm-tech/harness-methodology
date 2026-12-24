@@ -496,6 +496,7 @@
       "--fr-id",
       "--help",
       "--project",
+      "--suite-must-pass",
       "--threshold",
       "-h"
     ],
@@ -620,7 +621,7 @@
     "cli.check_cmds::cmd_migrate_trace_overlay": "b65525cbb8402650",
     "cli.check_cmds::cmd_print_legal_artifacts": "79e0b91b8b936651",
     "cli.check_cmds::cmd_run_gap_analysis": "d4d015283ae44cc3",
-    "cli.check_cmds::cmd_spec_coverage_check": "83250456c777a5b7",
+    "cli.check_cmds::cmd_spec_coverage_check": "6b1d6079723d814b",
     "cli.check_cmds::cmd_verify_agent_b_approvals": "711cb0c2d4ed114b",
     "cli.check_cmds::cmd_verify_ci": "6bc3afa661c87068",
     "cli.check_cmds::cmd_verify_file": "1157fdb97e811065",

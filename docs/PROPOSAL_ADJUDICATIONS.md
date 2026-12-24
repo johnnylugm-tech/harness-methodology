@@ -11958,3 +11958,13 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **不算用量問題**:`record-block`、`deferred-fixes-g*` 只記錄已成立的中止,它們沒回應不改變原因;沉默之後又有 agent 回答,以回答為準。
 - **既有測試的改變**:cursor 讀不到、challenger 兩次失敗兩個 sim 原以 null 模擬,改為真的壞回應,斷言不變。
 - **誠實邊界**:null 也可能是使用者略過或 API 終止錯誤,訊息如實並列。單一 agent 短暫沒回應、之後恢復,仍依該步驟自己的判定(例如 Gate 1 驗證)。重試迴圈會把剩餘次數跑完才停,每次立即回 null。`harness-repair`、`standalone-mutmut` 只有 crash 路徑套用。
+
+## Round 128 — taskq-retry 的九項改善建議,逐項重驗(2026-12-24)
+
+- **來源**:外部整理的九項建議。現象多半屬實,約一半的建議修法不採用。逐項在語料副本上重現,修法先在 scratch 驗證。
+
+### 站1 — 產品測試紅了,CI 仍是綠的
+
+- **缺陷(harness)**:D4 job 有跑整個測試套件,但只判「宣告的測試名稱有 90% 通過」。taskq-retry 副本上,兩支測試轉紅仍是 98.8%、exit 0;一個測試檔 import 失敗則退回只數名稱,100%、exit 0。
+- **正解**:`spec-coverage-check --suite-must-pass`(重用 `PhaseTruthVerifier.check_pytest`),CI 模板從 P4 起帶上。P3 會推送仍有 RED 的 milestone,不帶。
+- **影響**:測試寫死專案 `.venv` 或本機路徑的專案,在 GitHub 上會轉紅(taskq-redo 副本 5 支)。

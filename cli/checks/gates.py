@@ -61,6 +61,16 @@ def cmd_spec_coverage_check(args: argparse.Namespace) -> int:
     threshold = getattr(args, "threshold", 80.0)
     fr_id = getattr(args, "fr_id", None)
     code, _ = _run_spec_coverage_check(project, threshold, fr_id=fr_id, verbose=True)
+    if getattr(args, "suite_must_pass", False):
+        # Coverage of the declared names is a ratio, and a suite that cannot be
+        # collected degrades it to presence-only: with two red tests, and with an
+        # import error in one file, the shipped CI job was green (taskq-retry copy).
+        from core.quality_gate.phase_truth_verifier import PhaseTruthVerifier
+
+        passed, _score, details = PhaseTruthVerifier(str(project), 4).check_pytest()
+        print(f"[spec-coverage] product test suite: {'PASS' if passed else 'FAIL'} — {details}")
+        if not passed:
+            return code or 1
     return code
 
 
@@ -421,6 +431,8 @@ def register(sub) -> None:
                      help="Minimum spec coverage percentage (default: 80.0)")
     scc.add_argument("--fr-id", default=None, dest="fr_id",
                      help="Check only a specific FR (e.g. FR-03)")
+    scc.add_argument("--suite-must-pass", action="store_true", dest="suite_must_pass",
+                     help="Also exit 1 when the product's own test suite is not green")
     scc.set_defaults(func=cmd_spec_coverage_check)
 
     # undelivered-tests (Round 114 站5 — the Phase 4 step and its deadline)

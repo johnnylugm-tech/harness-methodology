@@ -224,7 +224,7 @@ The template contains these jobs (all trigger on `push: branches: [main]`):
 | `gate-check` | Phase preflight + gate score variance + FR traceability |
 | `push-milestone-enforcement` | Blocks raw `git push` for P3+ (requires `push-milestone`) |
 | `p8-archive-check` | Validates `.methodology-archive/` + no Phase 9 refs |
-| `d4-spec-coverage-check` | Verifies test title & spec coverage mapping |
+| `d4-spec-coverage-check` | Verifies test title & spec coverage mapping; from P4 also fails when the product's own test suite is not green |
 | `sab-validation` | Validates Software Architecture Board / Security requirements |
 | `phase-end-audit-check` | Enforces mandatory audit checks at phase boundaries |
 | `deliverable-existence-check` | Verifies phase deliverables exist |

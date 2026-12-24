@@ -7181,3 +7181,11 @@
 - test: tests/test_workflow_sim.py::test_sim_testbed_passes
   bug: "a usage limit answers null from some dispatch on, and each site read the missing answer as its own failure: 111 of the 188 dispatches it can start at in the eight phase files (112 of 183 in run-all) halted under a wrong name, e.g. gate2-precheck => manifest-corrupt, env-check => env-check"
   fixed_in: "dispatch() keeps the last silent agent; halt(), the crash boundary and run-all's driver return session_limit_blocked from it, with the replaced halt in detail (sim: round127 sweeps every dispatch)"
+
+- test: tests/test_a_red_product_suite_is_a_red_build.py::test_a_failing_or_uncollectable_suite_fails_the_check
+  bug: "the shipped CI job judged only the share of declared names that passed: on a copy of taskq-retry two red tests gave 98.8% and exit 0, and an import error in one test file gave 100% and exit 0"
+  fixed_in: "Round 128 站1 (spec-coverage-check --suite-must-pass)"
+
+- test: tests/test_a_red_product_suite_is_a_red_build.py::test_the_shipped_job_asks_for_it_from_phase_4
+  bug: "the flag exists and the CI template does not pass it"
+  fixed_in: "Round 128 站1"
