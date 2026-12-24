@@ -2501,6 +2501,26 @@ test('round127: run-all keeps a real halt when record-block is blocked', async (
   assert.equal(result.session_limit_blocked, undefined)
   assert.equal(result.halt_step, 'preflight')
 })
+// Publishing a milestone or a note about the failure comes after the verdict too.
+const TWO_FRS = [{ match: /^load-ctx/, respond: { fr_ids: ['FR-01', 'FR-02'], fr_count: 2 } },
+  { match: /^delta-fastpath$/, respond: { pass_fr_ids: [], fail_fr_ids: ['FR-01', 'FR-02'] } }]
+for (const [file, label] of [['phase3-implementation.js', 'milestone-p3-mid'], ['phase4-testing.js', 'milestone-p4-mid']]) {
+  test(`round129: a failed FR stays a Gate 1 failure when ${label} is blocked`, async () => {
+    const { result, events } = await runWorkflow(WF(file), makeHappyResponder([...TWO_FRS,
+      { match: /^gate1-verify-.*FR-01/, respond: { pass: false, reason: 'GATE1_VERIFIED_FAIL score=71.4' } },
+      { match: new RegExp('^' + label + '$'), respond: null }, ...happyOverrides()]))
+    assert.ok(events.agents.some((a) => a.label === label), events.agents.map((a) => a.label).join(' '))
+    assert.equal(result.session_limit_blocked, undefined, JSON.stringify(result).slice(0, 300))
+    assert.equal(result.halt_step, 'gate1')
+    assert.deepEqual(result.gate1Fail, ['FR-01'])
+  })
+}
+test('round129: a refused push stays one when the agent noting it in HANDOVER.md is blocked', async () => {
+  const { result, events } = await runWorkflow(RUNALL, makeHappyResponder([cursorAt(3), NOT_ON_ORIGIN,
+    { match: /^sync-handover-note$/, respond: null }, ...happyOverrides()]))
+  assert.ok(events.agents.some((a) => a.label === 'sync-handover-note'))
+  assert.equal(result.session_limit_blocked, undefined, JSON.stringify(result).slice(0, 300))
+})
 test('round127: an agent that answers after a silent one is believed', async () => {
   let n = 0
   const { result } = await runWorkflow(WF('phase1-requirements.js'), makeHappyResponder([

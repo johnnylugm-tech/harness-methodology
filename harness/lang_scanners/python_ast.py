@@ -23,7 +23,7 @@ _SRC_DIRS: tuple[str, ...] = ("03-development/src", "src")
 _TEST_DIRS: tuple[str, ...] = ("tests", "03-development/tests")
 
 
-def _function_has_assertion(node: ast.AST, helpers: "frozenset[str]" = frozenset()) -> bool:
+def _function_has_assertion(node: ast.AST, helpers: "dict[str, bool] | None" = None) -> bool:
     """True if a (async)FunctionDef body contains a substantive assertion.
 
     Recognises: bare `assert`, unittest `self.assertXxx(...)` / `self.fail()`,
@@ -38,24 +38,45 @@ def _function_has_assertion(node: ast.AST, helpers: "frozenset[str]" = frozenset
     return bool(_assertion_nodes(node, helpers))
 
 
-def _asserting_helpers(tree: ast.AST) -> "frozenset[str]":
-    """Names of this file's non-test functions that assert, directly or through another.
+_Func = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def _asserting_helpers(tree: ast.AST, cls: "ast.ClassDef | None" = None) -> "dict[str, bool]":
+    """`{name: neutralised}` for this file's non-test functions that assert,
+    directly or through another; methods *cls* has are `self.<name>`.
 
     taskq-retry's four "zero-assert" tests each call `_assert_401_problem(resp)`,
-    defined 25 lines above them with four assertions in it.
+    defined 25 lines above them with four assertions in it. A helper that
+    swallows its own AssertionError passes that on to the tests that call it.
     """
-    pending = {
-        n.name: n for n in ast.walk(tree)
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and not (n.name.startswith("test_") or n.name == "test")
-    }
-    found: set[str] = set()
+    classes = {c.name: c for c in ast.walk(tree) if isinstance(c, ast.ClassDef)}
+    owned = {id(m) for c in ast.walk(tree) if isinstance(c, ast.ClassDef) for m in c.body}
+    pending = {n.name: n for n in ast.walk(tree) if isinstance(n, _Func) and id(n) not in owned}
+    todo, seen = [cls] if cls else [], set()
+    while todo:                                    # own methods first, then same-file bases
+        c = todo.pop(0)
+        if c.name not in seen:
+            seen.add(c.name)
+            for m in c.body:
+                if isinstance(m, _Func):
+                    pending.setdefault(f"self.{m.name}", m)
+            todo += [classes[b.id] for b in c.bases if isinstance(b, ast.Name) and b.id in classes]
+    pending = {k: n for k, n in pending.items() if not (n.name.startswith("test_") or n.name == "test")}
+    found: dict[str, bool] = {}
     while True:
-        new = {name for name, fn in pending.items()
-               if name not in found and _function_has_assertion(fn, frozenset(found))}
-        if not new:
-            return frozenset(found)
-        found |= new
+        new = {k: _is_neutralised(n, found) for k, n in pending.items()
+               if _function_has_assertion(n, found)}
+        if new == found:
+            return found
+        found = new
+
+
+def _called(call: ast.AST) -> str:
+    """`name` for `name(...)`, `self.name` for a call on self/cls, else ""."""
+    f = getattr(call, "func", None)
+    if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id in ("self", "cls"):
+        return f"self.{f.attr}"
+    return f.id if isinstance(f, ast.Name) else ""
 
 
 _SWALLOWS_ASSERTION: frozenset[str] = frozenset({
@@ -90,9 +111,10 @@ def _handler_swallows_assertion(handler: "ast.ExceptHandler") -> bool:
     return not any(isinstance(n, ast.Raise) for n in ast.walk(handler))
 
 
-def _assertion_nodes(fn: "ast.AST", helpers: "frozenset[str]" = frozenset()) -> "list[ast.AST]":
+def _assertion_nodes(fn: "ast.AST", helpers: "dict[str, bool] | None" = None) -> "list[ast.AST]":
     """Every node `_function_has_assertion` accepts, not just the first."""
     found: list[ast.AST] = []
+    helpers = helpers or {}
     for sub in ast.walk(fn):
         if isinstance(sub, ast.Assert):
             if not isinstance(sub.test, ast.Constant):
@@ -101,11 +123,9 @@ def _assertion_nodes(fn: "ast.AST", helpers: "frozenset[str]" = frozenset()) -> 
             f = sub.func
             if isinstance(f, ast.Attribute) and (
                 f.attr.startswith("assert") or f.attr in ("fail", "raises", "warns")
-                or (f.attr in helpers and isinstance(f.value, ast.Name)
-                    and f.value.id in ("self", "cls"))
             ):
                 found.append(sub)
-            elif isinstance(f, ast.Name) and (f.id in ("raises", "warns") or f.id in helpers):
+            elif _called(sub) in ("raises", "warns") or _called(sub) in helpers:
                 found.append(sub)
         elif isinstance(sub, ast.Raise):
             exc = sub.exc.func if isinstance(sub.exc, ast.Call) else sub.exc
@@ -114,7 +134,7 @@ def _assertion_nodes(fn: "ast.AST", helpers: "frozenset[str]" = frozenset()) -> 
     return found
 
 
-def _is_neutralised(fn: "ast.AST", helpers: "frozenset[str]" = frozenset()) -> bool:
+def _is_neutralised(fn: "ast.AST", helpers: "dict[str, bool] | None" = None) -> bool:
     """True when ANY assertion in *fn* sits under a handler that swallows it.
 
     Round 68 站3 corrects Round 53 站3's "every". That rule was chosen to avoid
@@ -147,6 +167,8 @@ def _is_neutralised(fn: "ast.AST", helpers: "frozenset[str]" = frozenset()) -> b
     nodes = _assertion_nodes(fn, helpers)
     if not nodes:
         return False
+    if any((helpers or {}).get(_called(n)) for n in nodes):
+        return True
     spans: list[tuple[int, int]] = []
     for sub in ast.walk(fn):
         if isinstance(sub, ast.Try) and any(
@@ -215,7 +237,8 @@ def run_assertions(project_root: str) -> tuple[str, int]:
                 tree = _ast.parse(path.read_text(encoding="utf-8", errors="replace"))
             except (SyntaxError, ValueError, OSError):
                 continue
-            helpers = _asserting_helpers(tree)
+            owner = {id(m): c for c in _ast.walk(tree) if isinstance(c, _ast.ClassDef) for m in c.body}
+            by_class: dict[int, dict[str, bool]] = {}
             for fn in _ast.walk(tree):
                 # pytest convention: `test_*` (or bare `test`). Avoid matching helpers
                 # like `testing_*` / `tests_*` that are not test cases.
@@ -224,6 +247,10 @@ def run_assertions(project_root: str) -> tuple[str, int]:
                 ):
                     total += 1
                     name = f"{path.relative_to(root)}::{fn.name}"
+                    cls = owner.get(id(fn))
+                    if id(cls) not in by_class:
+                        by_class[id(cls)] = _asserting_helpers(tree, cls)
+                    helpers = by_class[id(cls)]
                     if not _function_has_assertion(fn, helpers):
                         zero_assert.append(name)
                     elif _is_neutralised(fn, helpers):

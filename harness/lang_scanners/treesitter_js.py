@@ -135,14 +135,14 @@ def _callee_root(node, source: bytes) -> str:
     return _node_text(fn, source) if fn is not None and fn.type == "identifier" else ""
 
 
-def _call_has_assertion(call_node, source: bytes, helpers: "frozenset[str]" = frozenset()) -> bool:
+def _call_has_assertion(call_node, source: bytes, helpers: "dict[str, bool] | None" = None) -> bool:
     """True if the test callback body contains expect(...) / assert usage, or
     calls one of *helpers* (`_asserting_helpers`)."""
     return bool(_assertion_calls(call_node, source, helpers))
 
 
-def _asserting_helpers(root_node, source: bytes) -> "frozenset[str]":
-    """Names of this file's own functions that assert, directly or through another.
+def _asserting_helpers(root_node, source: bytes) -> "dict[str, bool]":
+    """`{name: neutralised}` for this file's functions that assert, directly or through another.
 
     The same rule as `python_ast._asserting_helpers`: `expectProblem(res, 401)`
     is an assertion when the file defines `expectProblem` with expect() in it.
@@ -158,13 +158,13 @@ def _asserting_helpers(root_node, source: bytes) -> "frozenset[str]":
                 name, body = node.child_by_field_name("name"), value.child_by_field_name("body")
         if name is not None and body is not None:
             pending[_node_text(name, source)] = body
-    found: set[str] = set()
+    found: dict[str, bool] = {}
     while True:
-        new = {n for n, body in pending.items()
-               if n not in found and _assertion_calls(body, source, frozenset(found))}
-        if not new:
-            return frozenset(found)
-        found |= new
+        new = {n: _call_is_neutralised(body, source, found) for n, body in pending.items()
+               if _assertion_calls(body, source, found)}
+        if new == found:
+            return found
+        found = new
 
 
 def _catch_swallows(try_node) -> bool:
@@ -180,7 +180,7 @@ def _catch_swallows(try_node) -> bool:
     return not any(sub.type == "throw_statement" for sub in _walk(clause))
 
 
-def _assertion_calls(call_node, source: bytes, helpers: "frozenset[str]" = frozenset()) -> list:
+def _assertion_calls(call_node, source: bytes, helpers: "dict[str, bool] | None" = None) -> list:
     """Every expect()/assert node in the callback, not just the first."""
     found = []
     for sub in _walk(call_node):
@@ -191,12 +191,12 @@ def _assertion_calls(call_node, source: bytes, helpers: "frozenset[str]" = froze
             continue
         text = _node_text(fn, source)
         root = text.split(".")[0].split("(")[0]
-        if root in ("expect", "assert") or text.endswith(".should") or text in helpers:
+        if root in ("expect", "assert") or text.endswith(".should") or text in (helpers or {}):
             found.append(sub)
     return found
 
 
-def _call_is_neutralised(call_node, source: bytes, helpers: "frozenset[str]" = frozenset()) -> bool:
+def _call_is_neutralised(call_node, source: bytes, helpers: "dict[str, bool] | None" = None) -> bool:
     """Every assertion in the callback sits inside a swallowing try block.
 
     Same predicate as `python_ast._is_neutralised`, same reason for "every"
@@ -215,10 +215,10 @@ def _call_is_neutralised(call_node, source: bytes, helpers: "frozenset[str]" = f
             body = sub.child_by_field_name("body")
             if body is not None:
                 spans.append((body.start_byte, body.end_byte))
-    if not spans:
-        return False
+    dead = {name for name, neutralised in (helpers or {}).items() if neutralised}
     return all(
         any(lo <= n.start_byte and n.end_byte <= hi for lo, hi in spans)
+        or _node_text(n.child_by_field_name("function"), source) in dead
         for n in nodes
     )
 

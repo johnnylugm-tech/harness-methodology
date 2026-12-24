@@ -188,13 +188,13 @@ class PhaseTruthVerifier:
         if result.returncode == 124:
             return False, 0.0, "pytest execution timed out"
 
-        failures = _parse_failure_count(result.output)
-        # A returncode of 1 with no parsed failures is a pytest-level complaint
-        # (plugin warning, coverage plugin exit) rather than a failing test —
-        # kept verbatim from the pre-Round-25 behaviour.
-        passed = result.passed or (result.returncode == 1 and failures == 0)
+        # A returncode of 1 with no red test is a pytest-level complaint (a
+        # plugin's own exit, `--cov-fail-under`) rather than a failing test.
+        # The junit report says which; without one, exit 1 stays a failure.
+        failures = _parse_failure_count(result.output) if result.red is None else result.red
+        passed = result.passed or (result.returncode == 1 and result.red == 0)
         score = 100.0 if passed else 0.0
-        details = "pytest all passed" if passed else f"pytest has {failures} failure(s)"
+        details = "pytest all passed" if passed else f"pytest has {failures} failure(s), exit {result.returncode}"
         # Report skip count unconditionally — pytest's exit code is 0 even
         # when tests are skipped, so `passed` alone can silently hide them.
         # This does not change `passed`/`score` here: whether a project's own

@@ -121,6 +121,10 @@ class SuiteResult:
     skipped/failed" — a whole-file presence check cannot make that
     distinction. `None` when no measurement was taken; an empty dict is a
     valid "measured, zero tests" result, distinct from "not measured".
+
+    `red` is the failure + error count of the same `--junitxml` report, or
+    `None` when there is no readable report. The terminal text cannot stand in
+    for it: `addopts = -rN` or `--no-summary` removes every `FAILED` line.
     """
 
     passed: bool
@@ -133,6 +137,7 @@ class SuiteResult:
     reason: str = ""
     skipped: int | None = None
     test_outcomes: dict[str, str] | None = None
+    red: int | None = None
 
 
 # project path -> (fingerprint, SuiteResult)
@@ -331,12 +336,14 @@ def _measure(project: Path, test_target: str, cov_target: str,
         coverage = _read_coverage(json_path)
         test_outcomes = _parse_junit_outcomes(
             junit_path, project, collection_errors=tolerate_collection_errors)
+        red = _junit_red_count(junit_path)
     return SuiteResult(
         passed=proc.returncode == 0, coverage=coverage,
         test_target=test_target, cov_target=cov_target,
         returncode=proc.returncode, output=output, ran=True,
         skipped=_parse_skipped(output),
         test_outcomes=test_outcomes,
+        red=red,
     )
 
 
@@ -421,6 +428,16 @@ def _parse_junit_outcomes(junit_path: Path, project: Path,
             status = "passed"
         outcomes[f"{rel}::{qualified_name}"] = status
     return outcomes
+
+
+def _junit_red_count(junit_path: Path) -> int | None:
+    """failures + errors over every `<testsuite>`; None without a readable report."""
+    import xml.etree.ElementTree as ET
+    try:
+        suites = list(ET.parse(junit_path).getroot().iter("testsuite"))
+        return sum(int(s.get(k) or 0) for s in suites for k in ("failures", "errors")) if suites else None
+    except (OSError, ET.ParseError, ValueError):
+        return None
 
 
 def _parse_skipped(output: str) -> int:

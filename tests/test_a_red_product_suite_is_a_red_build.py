@@ -41,6 +41,13 @@ def test_a_failing_or_uncollectable_suite_fails_the_check(tmp_path, body, capsys
     assert "product test suite: FAIL" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("addopts", ["-rN", "--no-summary"])
+def test_a_red_test_is_red_when_the_terminal_does_not_name_it(tmp_path, addopts):
+    project = _project(tmp_path, "def test_regression():\n    assert 1 == 2\n")
+    (project / "pytest.ini").write_text(f"[pytest]\naddopts = {addopts}\n")
+    assert _run(project, suite_must_pass=True) == 1
+
+
 def test_a_green_suite_passes_and_the_flag_is_opt_in(tmp_path):
     assert _run(_project(tmp_path / "green", "def test_two():\n    assert 2\n"), suite_must_pass=True) == 0
     red = _project(tmp_path / "red", "def test_regression():\n    assert 1 == 2\n")

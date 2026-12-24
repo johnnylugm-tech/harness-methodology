@@ -82,6 +82,64 @@ def test_js_helpers_count_only_when_they_assert(tmp_path):
     assert out["asserted"] == 2 and [z.split("::")[1] for z in out["zero_assert"]] == ["none"]
 
 
+def _names(out: dict, bucket: str) -> list[str]:
+    return [n.split("::")[1] for n in out[bucket]]
+
+
+def test_a_helper_that_swallows_its_assertion_passes_that_on(tmp_path):
+    out = json.loads(python_ast.run_assertions(str(_tests(tmp_path, '''
+def _dead(r):
+    try:
+        assert r == 1
+    except Exception:
+        pass
+def _outer(r): _dead(r)
+def _reraises(r):
+    try:
+        assert r == 1
+    except AssertionError:
+        print(r)
+        raise
+def test_dead(): _dead(2)
+def test_through_another(): _outer(2)
+def test_reraises(): _reraises(2)
+''')))[0])
+    assert _names(out, "neutralised") == ["test_dead", "test_through_another"]
+    assert out["asserted"] == 1 and out["zero_assert"] == []
+
+
+def test_a_method_is_looked_up_on_its_own_class(tmp_path):
+    out = json.loads(python_ast.run_assertions(str(_tests(tmp_path, '''
+class Base:
+    def _shared(self): assert self
+class TestA(Base):
+    def _check(self): assert self
+    def test_a(self): self._check()
+    def test_inherited(self): self._shared()
+class TestB:
+    def _check(self): return 1
+    def test_b(self): self._check()
+class TestC:
+    def _check(self): assert self
+''')))[0])
+    assert _names(out, "zero_assert") == ["test_b"] and out["asserted"] == 2
+
+
+def test_js_a_helper_that_swallows_its_assertion_passes_that_on(tmp_path):
+    pytest.importorskip("tree_sitter_javascript")
+    from harness.lang_scanners import treesitter_js
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "x.test.js").write_text(
+        "function dead(r) { try { expect(r).toBe(1) } catch (e) {} }\n"
+        "const outer = (r) => { dead(r) }\n"
+        "it('dead', () => { dead(2) })\n"
+        "it('nested', () => { outer(2) })\n"
+        "it('one live', () => { dead(2); expect(2).toBe(2) })\n")
+    out = json.loads(treesitter_js.run_assertions(str(tmp_path))[0])
+    assert _names(out, "neutralised") == ["dead", "nested"] and out["asserted"] == 1
+
+
 @pytest.mark.parametrize("clause,passes", [
     ("每個測試函式至少一個 `assert`(`zero_assert == 0`)", False),
     ("Every test function should assert something.", True),

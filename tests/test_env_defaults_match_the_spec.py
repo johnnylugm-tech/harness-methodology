@@ -48,6 +48,36 @@ def test_what_is_not_a_literal_is_not_judged():
     assert env_default_drift(_SPEC, {"src/c.py": code}, "python") == []
 
 
+@pytest.mark.parametrize("code,drift", [
+    ('A = os.getenv("APP_LIMIT", default="4")', ["4"]),
+    ('A = os.getenv("APP_LIMIT", -1)', ["-1"]),
+    ('A = os.getenv("APP_LIMIT", default=None)', []),
+    ('A = os.environ["APP_LIMIT"]', [None]),
+    # a guard that supplies a value when the key is unset
+    ('if "APP_LIMIT" in os.environ:\n    A = os.environ["APP_LIMIT"]\nelse:\n    A = "8"', []),
+    ('A = "8"\nif "APP_LIMIT" in os.environ:\n    A = os.environ["APP_LIMIT"]', []),
+    ('A = os.environ["APP_LIMIT"] if "APP_LIMIT" in os.environ else "8"', []),
+    ('try:\n    A = os.environ["APP_LIMIT"]\nexcept KeyError:\n    A = "8"', []),
+    ('os.environ.setdefault("APP_LIMIT", "8")\nA = os.environ["APP_LIMIT"]', []),
+    ('os.environ.setdefault("APP_LIMIT", "4")\nA = os.environ["APP_LIMIT"]', ["4"]),
+    # a guard that supplies none: taskq-api turns the feature off, others stop
+    ('def f():\n    if "APP_LIMIT" not in os.environ:\n        return None\n    return os.environ["APP_LIMIT"]', [None]),
+    ('if "APP_LIMIT" not in os.environ:\n    raise SystemExit(1)\nA = os.environ["APP_LIMIT"]', [None]),
+    ('try:\n    A = os.environ["APP_LIMIT"]\nexcept KeyError as e:\n    raise ValueError("x") from e', [None]),
+    ('try:\n    A = int(os.environ["APP_LIMIT"])\nexcept ValueError:\n    A = 8', [None]),
+])
+def test_what_the_code_does_when_the_key_is_unset(code, drift):
+    spec = "| 變數 | 預設值 |\n|---|---|\n| `APP_LIMIT` | `8` |\n"
+    assert [d["code"] for d in env_default_drift(spec, {"c.py": f"import os\n{code}\n"}, "python")] == drift
+
+
+@pytest.mark.parametrize("default,same", [("False", True), ('"FALSE"', True), ("True", False), ('"no"', False)])
+def test_a_boolean_is_compared_without_its_capital(default, same):
+    spec = "| 變數 | 預設值 |\n|---|---|\n| `APP_FLAG` | `false` |\n"
+    out = env_default_drift(spec, {"c.py": f'import os\nA = os.getenv("APP_FLAG", {default})\n'}, "python")
+    assert (out == []) is same
+
+
 def test_javascript_fallbacks_are_read():
     code = "const a = process.env.APP_LIMIT || '4'\nconst b = Number(process.env.APP_TIMEOUT ?? 10)\n"
     assert [d["key"] for d in env_default_drift(_SPEC, {"src/c.js": code}, "javascript")] == ["APP_LIMIT"]

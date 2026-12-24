@@ -92,8 +92,8 @@ async function dispatch(prompt, opts) {
     throw err
   }
   const text = typeof res === 'string' ? res : String(res ?? '')
-  // These two only record a halt already decided; their silence is not its cause.
-  if (!/^(record-block$|deferred-fixes-g)/.test(label)) __unanswered = text.length === 0 ? label : ''
+  // These only record or publish what is already decided; their silence causes no halt.
+  if (!/^(record-block$|deferred-fixes-g|milestone-p[34]-mid$|sync-handover-note$)/.test(label)) __unanswered = text.length === 0 ? label : ''
   __dispatchLog.push({ role: label, phase_label: phaseLabel,
                        status: text.length === 0 ? 'EMPTY' : 'complete',
                        substrate: 'workflow', reply_chars: text.length })

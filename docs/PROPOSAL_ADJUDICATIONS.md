@@ -12017,3 +12017,14 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 | 禁止 import-linter 的 `allow_indirect_imports` | SPEC 只禁直接 import;拿掉會擋掉所有合法的 service→repository→sqlalchemy | 某專案的 SPEC 明文禁止間接 import |
 | `license_compliance` 改掃依賴樹 | 需要框架自訂授權 allowlist(R105);專案的 NFR 測試已掃 | SPEC 範本提供 allowlist 欄位 |
 | P7 完成後自動改寫 FINAL_SIGN_OFF.md | 那是 P6 簽核當下的快照 | 老闆指定 |
+
+## Round 129 — Round 127/128 的 review 四項重驗(2026-12-24)
+
+- **斷言 helper(harness)**:helper 自己吞掉 AssertionError,呼叫它的測試仍算有斷言。`_asserting_helpers` 現在一併回報該 helper 是否 neutralised,呼叫者照樣繼承(Python「任一」、JS「全部」,沿用兩邊原規則)。**未採用** review 的「從 helper 排除」:那會把測試歸進 `zero_assert`,修復提示就指錯缺陷(R53 站3)。
+- **同名方法(harness)**:Python helper 以名稱平面建表,兩個類別的同名方法互相覆蓋,誤報與漏報都重現得出。`self.x()` 改在自己的類別、再到同檔基底類別找。
+- **env 預設值(harness)**:讀不到 `default=` 關鍵字、負數、`setdefault`,`False` 與 `false` 判為不同;有守衛的 `os.environ["K"]` 一律判缺預設值。判準改為「變數缺席時程式是否給了一個值」。**未採用**「有守衛就不算」:taskq-api 的 `if "TASKQ_RATE_BURST" not in os.environ: return None` 有守衛,卻關掉了 SPEC 預設 20 的限流,那是真漂移。
+- **產品套件(harness)**:exit 1 且終端機沒有 `FAILED` 行就判 PASS。專案設 `addopts = -rN` 或 `--no-summary` 時,紅測試就這樣通過。改讀同一次執行的 junit 失敗數;沒有 junit 報告時 exit 1 一律算失敗。`--cov-fail-under` 這類沒有紅測試的 exit 1 仍放行。
+- **沉默的記錄者(workflow JS)**:`milestone-p3-mid`、`milestone-p4-mid`、`sync-handover-note` 都在判定之後才執行,它們沒回應時,真正的 Gate 1 失敗或 push 被拒會被改名為用量上限。併入 R127 已有的例外。
+- **不改**:並行 fan-out 中較晚回答的 agent 清掉 `__unanswered`。sim 試了 410 種「途中用完」的組合,4 種標示不同,都是 Gate 4 DA 依序重派時後一個有回答;該中止本來就寫明派發失敗、歸 infra、重跑。
+- **影響**:23 個語料專案的斷言分類與 env 漂移清單修改前後完全相同。
+- **誠實邊界**:守衛分支給的值不與 SPEC 比對;JS 的同名 helper 仍以名稱平面建表。

@@ -124,12 +124,13 @@ class TestCheckPytest:
         assert passed is False
         assert score == 0.0
 
-    def test_returncode_1_with_no_parsed_failures_still_passes(self, tmp_path):
-        """Pre-Round-25 tolerance, kept verbatim: exit 1 with zero reported
-        failures is a pytest-level complaint, not a failing test."""
-        with _with_suite(_suite(passed=False, returncode=1, output="no failures here")):
-            passed, _, _ = PhaseTruthVerifier(str(tmp_path), 3).check_pytest()
-        assert passed is True
+    @pytest.mark.parametrize("red,expected", [(0, True), (2, False), (None, False)])
+    def test_returncode_1_is_judged_by_the_junit_count(self, tmp_path, red, expected):
+        """Exit 1 with no red test is a pytest-level complaint; without a
+        report nothing says so, and a `-rN` run prints no FAILED line."""
+        with _with_suite(_suite(passed=False, returncode=1, output="no failures here", red=red)):
+            passed, _, details = PhaseTruthVerifier(str(tmp_path), 3).check_pytest()
+        assert passed is expected, details
 
     def test_unmeasurable_suite_reports_why(self, tmp_path):
         with _with_suite(_suite(ran=False, passed=False, coverage=None,

@@ -7237,3 +7237,23 @@
 - test: tests/test_the_risk_register_reads_this_project.py::test_the_test_plan_reuses_the_inventorys_case_ids
   bug: "51 of taskq-retry's TEST_PLAN ids named a different test than TEST_INVENTORY.yaml"
   fixed_in: "Round 128 站6"
+
+- test: tests/test_a_helper_that_asserts_is_an_assertion.py::test_a_helper_that_swallows_its_assertion_passes_that_on
+  bug: "a test calling a helper that swallows its own AssertionError counted as asserted"
+  fixed_in: "Round 129"
+
+- test: tests/test_a_helper_that_asserts_is_an_assertion.py::test_js_a_helper_that_swallows_its_assertion_passes_that_on
+  bug: "the JS scanner counted a swallowing helper as an assertion"
+  fixed_in: "Round 129"
+
+- test: tests/test_a_helper_that_asserts_is_an_assertion.py::test_a_method_is_looked_up_on_its_own_class
+  bug: "same-named helper methods of two test classes overwrote each other"
+  fixed_in: "Round 129"
+
+- test: tests/test_env_defaults_match_the_spec.py::test_what_the_code_does_when_the_key_is_unset
+  bug: "keyword, negative and setdefault defaults were unread, and a guarded read that supplies a default blocked as having none"
+  fixed_in: "Round 129"
+
+- test: tests/test_a_red_product_suite_is_a_red_build.py::test_a_red_test_is_red_when_the_terminal_does_not_name_it
+  bug: "addopts -rN or --no-summary turned a red product suite into a pass"
+  fixed_in: "Round 129"
