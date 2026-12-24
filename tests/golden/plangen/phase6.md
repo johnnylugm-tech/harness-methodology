@@ -56,6 +56,7 @@ Agent B peer review of the QA deliverables (HR-01) — both are required to exit
   **Config liveness fix** (P4+ blocking — if `preflight_config_liveness` reports orphans):
   Env keys read in code but absent from `.env.example`/`docker-compose*.yml`/`deployment/`.
   Add the key to the declaration source (or fix the typo). Re-run `run-phase` after each fix.
+  A default in code that is not the one SPEC.md states: change the code, never SPEC.md.
   **Attestation fix** (P5+ — if ASPICE Traceability preflight shows `attestation: missing` or `mismatch`):
   ```bash
   python3 harness_cli.py build-trace-attestation --project . --write

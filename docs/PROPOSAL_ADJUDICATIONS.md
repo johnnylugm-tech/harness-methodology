@@ -11986,3 +11986,9 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **正解**:同檔 helper 確實有斷言才算數(Python 與 JS/TS);SRS 自己寫了該條款時,phase truth 才要求為 0。
 - **影響**:進行中的 taskq-cc-new、taskq-new、taskq-done、taskq-wow 仍有空殼測試,該項會失敗。
 - **誠實邊界**:從別的模組 import 的 helper 不認。語料中未發現此類誤判。
+
+### 站5 — 環境變數預設值與 SPEC.md 不同,沒有人比對
+
+- **缺陷(harness)**:`config_liveness` 只問鍵名有沒有宣告。taskq-retry 的併發上限 SPEC 為 8、程式為 4,逾時 10.0 對 300.0。語料 8 個專案共 26 筆;SRS 或 `.env.example` 有列值的都與 SPEC 一致。
+- **正解**:比對 SPEC.md 表格「預設值」欄的 code span 與程式的字面值。沿用該檢查的阻擋時機:P4 起阻擋,P9 也算(老闆裁決)。修復選單寫明改程式、不改 SPEC.md。
+- **影響**:advance、api、cc、plus、renew、retry、super 升級後 CI 會紅,直到程式改成規格的預設值。

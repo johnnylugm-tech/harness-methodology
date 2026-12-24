@@ -7217,3 +7217,11 @@
 - test: tests/test_a_helper_that_asserts_is_an_assertion.py::test_an_srs_that_demands_zero_is_held_to_zero
   bug: "an SRS that states zero_assert == 0 was enforced by nothing"
   fixed_in: "Round 128 站4 (check_srs_mandatory_reconciliation)"
+
+- test: tests/test_env_defaults_match_the_spec.py::test_the_preflight_blocks_from_phase_4_and_informs_before
+  bug: "config_liveness compared key names only: taskq-retry shipped concurrency 4 against SPEC's 8 and timeout 300 against 10"
+  fixed_in: "Round 128 站5 (env_default_drift)"
+
+- test: tests/test_env_defaults_match_the_spec.py::test_every_preflight_fixer_is_told_which_side_to_change
+  bug: "a blocked agent not told which side to change could edit SPEC.md to match its code"
+  fixed_in: "Round 128 站5"

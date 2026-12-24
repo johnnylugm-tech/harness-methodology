@@ -57,6 +57,7 @@ Each FR ends with a Gate 1 re-evaluation (CHECKPOINT). Phase exits via Gate 3 (1
   **Config liveness fix** (P4+ blocking — if `preflight_config_liveness` reports orphans):
   Env keys read in code but absent from `.env.example`/`docker-compose*.yml`/`deployment/`.
   Add the key to the declaration source (or fix the typo). Re-run `run-phase` after each fix.
+  A default in code that is not the one SPEC.md states: change the code, never SPEC.md.
 
 - **[V2.9.1-B.1-HANDOFF]** Cross-deliverable dependency check (P3 → P4) — v2.9.1 B.1. **Must PASS** before any Phase 4 work begins:
   ```bash

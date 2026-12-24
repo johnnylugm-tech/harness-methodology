@@ -239,6 +239,9 @@ _TABLE_CELL_SPLITTERS = {
         "two cannot disagree about the row set because this one only asks a "
         "question about rows it finds a `Inputs` header for, and reports "
         "not-checked when the header is absent",
+    ("core/quality_gate/env_defaults.py", "spec_env_defaults"):
+        "SPEC.md's environment-variable tables, the default column (Round 128 "
+        "站5). Never answers which tests are declared",
     ("scripts/extract_deferred_index.py", "_cells"):
         "the 明列不做 tables in docs/PROPOSAL_ADJUDICATIONS.md. Never a spec: "
         "it reads adjudication decisions, and it only ever `.strip()`s, so "

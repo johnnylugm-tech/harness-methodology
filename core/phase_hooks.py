@@ -234,6 +234,15 @@ def _obligations_from_preflight(
                 line=int(_line) if _line.isdigit() else None,
                 message=f"env key {key} read in code but not declared anywhere",
             ))
+        for d in res.get("default_drift") or []:
+            _file, _, _line = d["where"].rpartition(":")
+            out.append(Obligation(
+                check_id=check_id, target_phase=target_phase, rule_id=d["key"],
+                file=_file or None,
+                line=int(_line) if _line.isdigit() else None,
+                message=(f"SPEC.md gives {d['key']} the default {d['spec']!r}; the code "
+                         + (f"falls back to {d['code']!r}" if d["code"] is not None else "has none")),
+            ))
     elif check_id == "previous_phase_artifacts":
         # Use `missing` (list of already-formatted phase-link strings).
         for m in res.get("missing") or []:
@@ -1456,6 +1465,23 @@ class PhaseHooks:
         "README.md",
     )
 
+    def _env_default_drift(self, language: str) -> "list[dict]":
+        """`env_defaults.env_default_drift` over the delivered source."""
+        from core.quality_gate.env_defaults import env_default_drift
+        from core.utils.lang_patterns import iter_source_files
+
+        spec = self.project_path / "SPEC.md"
+        if not spec.is_file():
+            return []
+        sources = {}
+        for rel_dir in self._SCAN_SRC_DIRS:
+            base = self.project_path / rel_dir
+            for src in iter_source_files(base, language) if base.is_dir() else ():
+                sources[str(src.relative_to(self.project_path))] = src.read_text(
+                    encoding="utf-8", errors="replace")
+        return env_default_drift(
+            spec.read_text(encoding="utf-8", errors="replace"), sources, language)
+
     def preflight_config_liveness(self) -> Dict[str, Any]:
         """v2.9 A3: env keys read in code must be declared somewhere.
 
@@ -1498,9 +1524,20 @@ class PhaseHooks:
                 key = stripped[:delim].strip()
                 if key and key.isidentifier() and key.isupper():
                     declared_keys.add(key)
+        blocking = self.phase is None or self.phase >= 4
+        drift = self._env_default_drift(language)
+        for d in drift[:10]:
+            print(f"   DEFAULT {d['key']}: SPEC.md says {d['spec']!r}, code falls back to "
+                  f"{d['code']!r} ({d['where']})" if d["code"] is not None else
+                  f"   DEFAULT {d['key']}: SPEC.md says {d['spec']!r}, code has none ({d['where']})")
+        if drift:
+            print(f"   [{'BLOCKED' if blocking else 'INFO'}] {len(drift)} env default(s) in code "
+                  f"are not the ones SPEC.md states — make the code use the stated default")
         if not decl_files:
             print("   Skipped: no env declaration sources "
                   "(.env.example / docker-compose / deployment / README)")
+            if drift:
+                return {"passed": not blocking, "blocking": blocking, "default_drift": drift}
             return {"passed": True, "skipped": True, "reason": "no declaration sources"}
 
         if language == "python":
@@ -1542,8 +1579,7 @@ class PhaseHooks:
 
         orphans = {k: loc for k, loc in sorted(used.items())
                    if k not in declared_keys}
-        blocking = self.phase is None or self.phase >= 4
-        passed = (not orphans) or (not blocking)
+        passed = not (orphans or drift) or (not blocking)
         if orphans:
             for k, loc in list(orphans.items())[:10]:
                 print(f"   ORPHAN {k}  (read at {loc}, declared nowhere)")
@@ -1554,7 +1590,7 @@ class PhaseHooks:
             print(f"   {len(used)} env key(s) all declared "
                   f"({len(decl_files)} declaration source(s))")
         return {"passed": passed, "blocking": blocking,
-                "orphans": orphans, "used_count": len(used),
+                "orphans": orphans, "default_drift": drift, "used_count": len(used),
                 "declaration_files": decl_files}
 
     def preflight_manifest_integrity(self) -> Dict[str, Any]:
