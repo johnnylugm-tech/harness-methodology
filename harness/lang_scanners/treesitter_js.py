@@ -135,19 +135,36 @@ def _callee_root(node, source: bytes) -> str:
     return _node_text(fn, source) if fn is not None and fn.type == "identifier" else ""
 
 
-def _call_has_assertion(call_node, source: bytes) -> bool:
-    """True if the test callback body contains expect(...) / assert usage."""
-    for sub in _walk(call_node):
-        if sub.type != "call_expression":
-            continue
-        fn = sub.child_by_field_name("function")
-        if fn is None:
-            continue
-        text = _node_text(fn, source)
-        root = text.split(".")[0].split("(")[0]
-        if root in ("expect", "assert") or text.endswith(".should"):
-            return True
-    return False
+def _call_has_assertion(call_node, source: bytes, helpers: "frozenset[str]" = frozenset()) -> bool:
+    """True if the test callback body contains expect(...) / assert usage, or
+    calls one of *helpers* (`_asserting_helpers`)."""
+    return bool(_assertion_calls(call_node, source, helpers))
+
+
+def _asserting_helpers(root_node, source: bytes) -> "frozenset[str]":
+    """Names of this file's own functions that assert, directly or through another.
+
+    The same rule as `python_ast._asserting_helpers`: `expectProblem(res, 401)`
+    is an assertion when the file defines `expectProblem` with expect() in it.
+    """
+    pending = {}
+    for node in _walk(root_node):
+        name = body = None
+        if node.type == "function_declaration":
+            name, body = node.child_by_field_name("name"), node.child_by_field_name("body")
+        elif node.type == "variable_declarator":
+            value = node.child_by_field_name("value")
+            if value is not None and value.type in ("arrow_function", "function_expression", "function"):
+                name, body = node.child_by_field_name("name"), value.child_by_field_name("body")
+        if name is not None and body is not None:
+            pending[_node_text(name, source)] = body
+    found: set[str] = set()
+    while True:
+        new = {n for n, body in pending.items()
+               if n not in found and _assertion_calls(body, source, frozenset(found))}
+        if not new:
+            return frozenset(found)
+        found |= new
 
 
 def _catch_swallows(try_node) -> bool:
@@ -163,7 +180,7 @@ def _catch_swallows(try_node) -> bool:
     return not any(sub.type == "throw_statement" for sub in _walk(clause))
 
 
-def _assertion_calls(call_node, source: bytes) -> list:
+def _assertion_calls(call_node, source: bytes, helpers: "frozenset[str]" = frozenset()) -> list:
     """Every expect()/assert node in the callback, not just the first."""
     found = []
     for sub in _walk(call_node):
@@ -174,12 +191,12 @@ def _assertion_calls(call_node, source: bytes) -> list:
             continue
         text = _node_text(fn, source)
         root = text.split(".")[0].split("(")[0]
-        if root in ("expect", "assert") or text.endswith(".should"):
+        if root in ("expect", "assert") or text.endswith(".should") or text in helpers:
             found.append(sub)
     return found
 
 
-def _call_is_neutralised(call_node, source: bytes) -> bool:
+def _call_is_neutralised(call_node, source: bytes, helpers: "frozenset[str]" = frozenset()) -> bool:
     """Every assertion in the callback sits inside a swallowing try block.
 
     Same predicate as `python_ast._is_neutralised`, same reason for "every"
@@ -189,7 +206,7 @@ def _call_is_neutralised(call_node, source: bytes) -> bool:
     pattern list — a rule present on only one side is a rule with a documented
     bypass.
     """
-    nodes = _assertion_calls(call_node, source)
+    nodes = _assertion_calls(call_node, source, helpers)
     if not nodes:
         return False
     spans = []
@@ -234,6 +251,7 @@ def run_assertions(project_root: str) -> tuple[str, int]:
         tree, source = _parse(path)
         if tree is None:
             continue
+        helpers = _asserting_helpers(tree.root_node, source)
         for node in _walk(tree.root_node):
             if node.type != "call_expression":
                 continue
@@ -248,9 +266,9 @@ def run_assertions(project_root: str) -> tuple[str, int]:
                 continue
             total += 1
             title = f"{rel}::{_test_title(node, source)}"
-            if not _call_has_assertion(node, source):
+            if not _call_has_assertion(node, source, helpers):
                 zero_assert.append(title)
-            elif _call_is_neutralised(node, source):
+            elif _call_is_neutralised(node, source, helpers):
                 neutralised.append(title)
             else:
                 asserted += 1

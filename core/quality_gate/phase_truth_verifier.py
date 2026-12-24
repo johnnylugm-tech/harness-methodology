@@ -223,11 +223,10 @@ class PhaseTruthVerifier:
         deliberately, e.g. NFR-08) is exempt — a documented waiver is not a
         gap.
 
-        Known scope limit (this increment): reconciles boolean feature-flag
-        ACs and zero-skip-count ACs only. `zero_assert == 0` ACs are not yet
-        reconciled here — that needs a live zero-assert count source this
-        module doesn't currently have plumbed in; tracked as follow-up
-        rather than silently claimed as covered.
+        `zero_assert == 0` is the third kind: it is read from the same scanner
+        `test_assertion_quality` scores with, so the clause and the dimension
+        cannot count differently — the dimension's floor is 70, and an SRS that
+        wrote zero used to pass at 98.6.
         """
         import json
         import re
@@ -308,6 +307,12 @@ class PhaseTruthVerifier:
                         f"at {where} — it did not fire here, and will fire "
                         f"wherever its condition holds"
                     )
+
+            if _demands_zero_zero_assert(section):
+                violations.extend(
+                    f"{nfr_id}: SRS demands zero_assert == 0, but no assertion is made in {where}"
+                    for where in _zero_assert_tests(self.project_root)
+                )
 
         if violations:
             return False, 0.0, "SRS-mandatory reconciliation FAILED: " + "; ".join(violations)
@@ -794,6 +799,30 @@ def _demands_zero_skips(section: str) -> bool:
         if _SKIP_ZERO_RE.search(flat):
             return True
     return False
+
+
+_ZERO_ASSERT_RE = re.compile(r"\bzero[\s-]?assert\w*\s*(?:==|=|is|:)\s*0\b", re.IGNORECASE)
+
+
+def _demands_zero_zero_assert(section: str) -> bool:
+    """Does this SRS section state `zero_assert == 0`? (Emphasis and `_` are stripped first.)"""
+    return any(_ZERO_ASSERT_RE.search(re.sub(r"\s+", " ", re.sub(r"[`*_]", "", block)))
+               for block in re.split(r"\n\s*\n", section))
+
+
+def _zero_assert_tests(project_root) -> list[str]:
+    """The tests `test_assertion_quality`'s own scanner finds no assertion in."""
+    import json
+
+    from core.utils.lang_patterns import project_language
+    from harness.tool_runners import run_tool
+    from harness.toolchains.registry import DIMENSION_TOOLS
+
+    tool = str(DIMENSION_TOOLS[project_language(Path(project_root))]["test_assertion_quality"])
+    try:
+        return list(json.loads(run_tool(tool, str(project_root))[0]).get("zero_assert") or [])
+    except (ValueError, AttributeError) as exc:
+        raise InfraSkip(f"{tool} output unreadable: {exc}") from exc
 
 
 def _skip_sites(project_root) -> list[str]:

@@ -7209,3 +7209,11 @@
 - test: tests/test_a_score_names_what_it_did_not_judge.py::test_the_exempted_files_reach_the_gate_result
   bug: "error_handling 95 judged 6 files of 37 and only the tool's raw output said so"
   fixed_in: "Round 128 站3 (_record_exempt_files)"
+
+- test: tests/test_a_helper_that_asserts_is_an_assertion.py::test_python_helpers_count_only_when_they_assert
+  bug: "four taskq-retry tests that assert through a same-file helper were counted as zero-assert"
+  fixed_in: "Round 128 站4 (_asserting_helpers)"
+
+- test: tests/test_a_helper_that_asserts_is_an_assertion.py::test_an_srs_that_demands_zero_is_held_to_zero
+  bug: "an SRS that states zero_assert == 0 was enforced by nothing"
+  fixed_in: "Round 128 站4 (check_srs_mandatory_reconciliation)"

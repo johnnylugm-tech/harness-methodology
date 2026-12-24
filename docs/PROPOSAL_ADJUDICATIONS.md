@@ -11979,3 +11979,10 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **缺陷(harness)**:覆蓋率分母讀專案根目錄的 `coverage.json`,Round 25 之後沒有任何 gate 會寫它;taskq-retry 記成 0/0/0(實為 867/28/839),taskq-plus 讀到 agent 留下的 5645。`omit` 寫在 `pyproject.toml` 時讀不到(taskq-wow 排除 33 行記成 0)。error_handling 的豁免檔只存在於工具原始輸出(taskq-retry 37 檔豁免 31 檔,得 95)。
 - **正解**:以 coverage.py 的靜態分析計數,只認它自己會採用的那一份設定檔;豁免檔數寫進 gate 結果與 QUALITY_REPORT。能量測的 19 個語料專案有 17 個與真實 `coverage run` 一致,其餘兩個各差一個位於無 `__init__.py` 目錄的檔案。
 - **修正 R51-站4**:當時不採用第二種計數法,理由是與 coverage.py 的數字不可比;現在用的就是 coverage.py 的計數。
+
+### 站4 — 透過 helper 斷言的測試被算成沒有斷言
+
+- **缺陷(harness)**:taskq-retry 的 4 支「zero-assert」都呼叫同檔的 `_assert_401_problem`。另外 SRS 寫的 `zero_assert == 0` 沒有任何程式執行。
+- **正解**:同檔 helper 確實有斷言才算數(Python 與 JS/TS);SRS 自己寫了該條款時,phase truth 才要求為 0。
+- **影響**:進行中的 taskq-cc-new、taskq-new、taskq-done、taskq-wow 仍有空殼測試,該項會失敗。
+- **誠實邊界**:從別的模組 import 的 helper 不認。語料中未發現此類誤判。
