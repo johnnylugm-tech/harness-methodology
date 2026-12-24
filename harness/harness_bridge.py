@@ -529,22 +529,15 @@ def _record_coverage_denominator(ctx: "GateContext") -> dict:
     if not d.get("omitted_files"):
         return d
 
-    delivered = d["statements_delivered"]
+    delivered = d["statements_delivered"] or 0
     _removed = d["statements_omitted"]
     if _removed:
         share = (_removed / delivered * 100) if delivered else 0.0
         size = f"{_removed}/{delivered} statements, {share:.1f}%"
     else:
-        # coverage.json is written by a run that already applied the omit, so
-        # for most projects the omitted files are simply not in it and their
-        # statement count is unknowable from the report. Measured across six
-        # projects: only taskq-api's report happens to contain them (63 of 839,
-        # 7.5%). Saying "0 statements" here would read as "the omit costs
-        # nothing", which is the opposite of what is known — so say what is
-        # known, which is the file list. Counting the statements a second way
-        # (an AST walk) would produce a number that looks comparable to
-        # coverage.py's and is not, which is this round's own defect.
-        size = "size unknown — this report was produced with the omit applied"
+        # Nothing to count with (coverage_denominator): say the size is unknown,
+        # never "0 statements", which reads as "the omit costs nothing".
+        size = "size unknown — the source could not be counted"
     record_degradation(
         ctx.project_root, "gate:coverage-denominator",
         f"{len(d['omitted_files'])} file(s) are outside the coverage "
@@ -558,6 +551,26 @@ def _record_coverage_denominator(ctx: "GateContext") -> dict:
 
 
 
+
+
+def _record_exempt_files(raw: dict, tool_runs: "dict[str, tuple[str, str, int]]") -> None:
+    """Put the files `pragma: no error-handling` removed beside the score they left.
+
+    The pragma is the project's own declaration and stays legal (a layered
+    service handles a repository's errors at its boundary); what it may not be
+    is silent. taskq-retry's Gate 4 reported error_handling 95 over 6 files with
+    31 exempted, and only the tool's raw output said so.
+    """
+    _tool, output, _rc = tool_runs.get("error_handling", ("", "", 0))
+    try:
+        found = json.loads(output)
+        exempt, judged = int(found["exempt_count"]), int(found["total"])
+    except (ValueError, KeyError, TypeError):
+        return
+    dim = raw.setdefault("breakdown", {}).setdefault("error_handling", {})
+    if exempt and isinstance(dim, dict):
+        dim["exempted_files"] = {"files_judged": judged, "files_exempted": exempt,
+                                 "exempted": found.get("exempt_files") or []}
 
 
 def _run_harness_cross_validation(
@@ -2231,6 +2244,7 @@ class HarnessBridge(_FinalizeStages):
         _s4_fabrication, _s4_unverifiable = _run_harness_cross_validation(
             ctx, raw, _s4_tool_runs)
         self._stage_s4_cross_validation(_s4_fabrication, _s4_unverifiable, ctx)
+        _record_exempt_files(raw, _s4_tool_runs)
 
         # ── Round 52 站2: the replaced boundary had to run somewhere ─────────
         # Placed after S4 because S4 is what runs `system-verification`, and

@@ -32,7 +32,6 @@ percentage that cannot carry its own denominator cannot be checked).
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -42,67 +41,65 @@ pytestmark = [pytest.mark.core]
 REPO = Path(__file__).resolve().parent.parent
 
 
-def _project(root: Path, *, omit: str, report_files: dict) -> Path:
-    (root / ".coveragerc").write_text(
-        "[run]\nsource = src\nomit =\n    " + omit + "\n", encoding="utf-8",
-    )
-    (root / "coverage.json").write_text(json.dumps({
-        "files": {
-            name: {"summary": {"num_statements": n}}
-            for name, n in report_files.items()
-        },
-    }), encoding="utf-8")
+def _project(root: Path, *, omit: str, files: dict) -> Path:
+    (root / ".coveragerc").write_text("[run]\nomit =\n    " + omit + "\n", encoding="utf-8")
+    for name, n in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x = 1\n" * n, encoding="utf-8")
     return root
 
 
-def test_an_unmeasurable_omit_is_none_not_zero(tmp_path):
-    """taskq-final's shape: the omitted file is absent from the report."""
+@pytest.mark.parametrize("omit", ["03-development/src/pkg/__main__.py", "*/pkg/__main__.py"])
+def test_an_omitted_file_is_sized_without_a_report(tmp_path, omit):
+    """taskq-retry's shape: its Gates 2-4 recorded 0/0/0 beside this omit."""
     from core.quality_gate.cov_utils import coverage_denominator
 
-    _project(tmp_path, omit="src/__main__.py", report_files={"src/app.py": 515})
+    _project(tmp_path, omit=omit, files={
+        "03-development/src/pkg/app.py": 839, "03-development/src/pkg/__main__.py": 28})
+    assert coverage_denominator(tmp_path) == {
+        "statements_delivered": 867, "statements_omitted": 28,
+        "statements_measured": 839, "omitted_files": [omit]}
+
+
+def test_the_one_config_coverage_reads_is_the_one_read_here(tmp_path):
+    """taskq-wow omits its entry point in pyproject.toml and was recorded as
+    omitting nothing. coverage.py uses one file, `.coveragerc` first."""
+    from core.quality_gate.cov_utils import coverage_denominator, read_coveragerc_omit
+
+    src = tmp_path / "03-development" / "src" / "pkg"
+    src.mkdir(parents=True)
+    (src / "app.py").write_text("x = 1\n" * 10, encoding="utf-8")
+    (src / "__main__.py").write_text("x = 1\n" * 3, encoding="utf-8")
+    (tmp_path / "setup.cfg").write_text("[mutmut]\nrunner = x\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.coverage.run]\nomit = ["*/pkg/__main__.py"]\n', encoding="utf-8")
+    assert read_coveragerc_omit(tmp_path) == ["*/pkg/__main__.py"]
+    assert coverage_denominator(tmp_path)["statements_omitted"] == 3
+    (tmp_path / ".coveragerc").write_text("[run]\nbranch = false\n", encoding="utf-8")
+    assert read_coveragerc_omit(tmp_path) == []
+    assert coverage_denominator(tmp_path)["statements_omitted"] == 0
+
+
+def test_what_cannot_be_counted_is_none_not_zero(tmp_path):
+    """Round 35: a measurement that could not be taken is not a zero."""
+    from core.quality_gate.cov_utils import coverage_denominator
+
+    _project(tmp_path, omit="src/__main__.py", files={})
     d = coverage_denominator(tmp_path)
     assert d["omitted_files"] == ["src/__main__.py"]
-    assert d["statements_omitted"] is None, (
-        "the report cannot say how big the omitted file is, and `0` reads as "
-        "'the omit costs nothing' — the opposite of what is known"
-    )
-    assert d["statements_delivered"] == 515
-    assert d["statements_measured"] == 515
-
-
-def test_a_measurable_omit_keeps_its_real_number(tmp_path):
-    """taskq-api's shape: the report does contain them, so the size is known."""
-    from core.quality_gate.cov_utils import coverage_denominator
-
-    _project(tmp_path, omit="src/__main__.py",
-             report_files={"src/app.py": 776, "src/__main__.py": 63})
-    d = coverage_denominator(tmp_path)
-    assert d["statements_omitted"] == 63
-    assert d["statements_delivered"] == 839
-    assert d["statements_measured"] == 776
+    assert d["statements_omitted"] is d["statements_delivered"] is d["statements_measured"] is None
 
 
 def test_no_omit_at_all_is_zero_and_means_zero(tmp_path):
     """Negative control: `None` must mean "could not measure", never "none"."""
     from core.quality_gate.cov_utils import coverage_denominator
 
-    (tmp_path / "coverage.json").write_text(json.dumps({
-        "files": {"src/app.py": {"summary": {"num_statements": 100}}},
-    }), encoding="utf-8")
+    src = tmp_path / "03-development" / "src"
+    src.mkdir(parents=True)
+    (src / "app.py").write_text("x = 1\n" * 100, encoding="utf-8")
     d = coverage_denominator(tmp_path)
-    assert d["omitted_files"] == []
-    assert d["statements_omitted"] == 0
-
-
-def test_no_report_at_all_is_zero_across_the_board(tmp_path):
-    """Unchanged contract: a missing coverage.json is not a project with
-    nothing omitted, and the caller decides — the function returns zeros and
-    an empty list, which is what every existing caller expects."""
-    from core.quality_gate.cov_utils import coverage_denominator
-
-    d = coverage_denominator(tmp_path)
-    assert d["statements_delivered"] == 0
-    assert d["omitted_files"] == []
+    assert (d["omitted_files"], d["statements_omitted"], d["statements_delivered"]) == ([], 0, 100)
 
 
 def test_the_reporter_does_not_divide_by_the_placeholder():

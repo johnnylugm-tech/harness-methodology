@@ -155,6 +155,24 @@ def _build_fr_summary(quality_manifest: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _build_scope_notes(gate_result: dict[str, Any]) -> list[str]:
+    """What the project's own declarations took out of a score's denominator."""
+    dims = gate_result.get("breakdown")
+    dims = dims if isinstance(dims, dict) else {}
+    notes = []
+    cov = (dims.get("test_coverage") or {}).get("coverage_denominator")
+    if cov and cov.get("omitted_files"):
+        n, of = cov.get("statements_omitted"), cov.get("statements_delivered")
+        size = f"{n} of {of} statements" if n is not None else "size not measured"
+        notes.append(f"- **Test Coverage** excludes {size} by the project's coverage `omit`: "
+                     + ", ".join(f"`{f}`" for f in cov["omitted_files"]))
+    exempt = (dims.get("error_handling") or {}).get("exempted_files")
+    if exempt:
+        notes.append(f"- **Error Handling** judged {exempt['files_judged']} file(s); "
+                     f"{exempt['files_exempted']} carry `pragma: no error-handling` and are not in the score")
+    return notes or ["- Nothing: no `omit` and no exemption pragma was recorded for this gate."]
+
+
 def _build_defect_summary(project: Path) -> list[str]:
     """Confirmed defects by severity and status, read from the bug hunt report.
 
@@ -307,6 +325,8 @@ def generate_quality_report(project_root: str,
         "",
     ]
     lines.extend(_build_dimension_table(gate_result))
+    lines.extend(["", "### What the scores do not cover", ""])
+    lines.extend(_build_scope_notes(gate_result))
 
     lines.extend([
         "",

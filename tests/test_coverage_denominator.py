@@ -58,26 +58,25 @@ omit =
     03-development/src/taskq_api/__main__.py
 """
 
-_COVERAGE_JSON = {
-    "files": {
-        "03-development/src/taskq_api/app.py": {
-            "summary": {"num_statements": 100, "covered_lines": 100},
-        },
-        "03-development/src/migrations/env.py": {
-            "summary": {"num_statements": 33, "covered_lines": 0},
-        },
-        "03-development/src/taskq_api/__main__.py": {
-            "summary": {"num_statements": 30, "covered_lines": 0},
-        },
-    },
+#: Statement counts the fixture's files really have (`x = 1` lines).
+_STATEMENTS = {
+    "03-development/src/taskq_api/app.py": 100,
+    "03-development/src/migrations/env.py": 33,
+    "03-development/src/taskq_api/__main__.py": 30,
 }
+
+
+def _write_source(root: Path) -> None:
+    for rel, n in _STATEMENTS.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x = 1\n" * n, encoding="utf-8")
 
 
 @pytest.fixture()
 def project(tmp_path: Path) -> Path:
     (tmp_path / ".coveragerc").write_text(_COVERAGERC, encoding="utf-8")
-    (tmp_path / "coverage.json").write_text(
-        json.dumps(_COVERAGE_JSON), encoding="utf-8")
+    _write_source(tmp_path)
     return tmp_path
 
 
@@ -159,8 +158,7 @@ def test_a_project_with_no_omit_leaves_no_row(tmp_path):
     """The control. Most projects omit nothing and must stay silent."""
     from harness.harness_bridge import GateContext, _record_coverage_denominator
 
-    (tmp_path / "coverage.json").write_text(
-        json.dumps(_COVERAGE_JSON), encoding="utf-8")
+    _write_source(tmp_path)
     ctx = GateContext(
         gate_num=4, config={}, project_root=str(tmp_path), phase=6, fr_id=None,
         ssi_scripts_dir="", ssi_prompts_dir="", ssi_schemas_dir="",
@@ -170,26 +168,22 @@ def test_a_project_with_no_omit_leaves_no_row(tmp_path):
     assert not (tmp_path / ".methodology" / "degradations.jsonl").exists()
 
 
-def test_an_omit_whose_size_is_unknowable_says_so(tmp_path):
-    """Five of six projects declare an omit their coverage.json does not contain.
+def test_a_leftover_coverage_json_is_not_the_denominator(project):
+    """No gate run writes `coverage.json` in the project root (Round 25 moved
+    the suite's report to a temporary directory); one found there is an agent's.
+    taskq-plus's said 5645 statements were delivered."""
+    from core.quality_gate.cov_utils import coverage_denominator
 
-    `coverage.json` is written by a run that already applied the omit, so for
-    those projects the omitted file's statement count is not in the report and
-    cannot be recovered from it. Reporting "0 statements" would read as "the
-    omit costs nothing", which is the opposite of what is known.
+    (project / "coverage.json").write_text(json.dumps(
+        {"files": {"x.py": {"summary": {"num_statements": 5645}}}}), encoding="utf-8")
+    assert coverage_denominator(project)["statements_delivered"] == 163
 
-    Counting them a second way — an AST walk over the file — would produce a
-    number that looks comparable to coverage.py's and is not. That is this
-    round's own defect, so the row says the size is unknown instead.
-    """
+
+def test_an_omit_that_cannot_be_counted_says_so(tmp_path):
+    """No source to count: the row names the files and gives no share."""
     from harness.harness_bridge import GateContext, _record_coverage_denominator
 
     (tmp_path / ".coveragerc").write_text(_COVERAGERC, encoding="utf-8")
-    (tmp_path / "coverage.json").write_text(json.dumps({"files": {
-        "03-development/src/taskq_api/app.py": {
-            "summary": {"num_statements": 100, "covered_lines": 100},
-        },
-    }}), encoding="utf-8")
     ctx = GateContext(
         gate_num=4, config={}, project_root=str(tmp_path), phase=6, fr_id=None,
         ssi_scripts_dir="", ssi_prompts_dir="", ssi_schemas_dir="",
@@ -200,12 +194,5 @@ def test_an_omit_whose_size_is_unknowable_says_so(tmp_path):
     ledger = tmp_path / ".methodology" / "degradations.jsonl"
     rows = [json.loads(ln) for ln in ledger.read_text(encoding="utf-8").splitlines() if ln.strip()]
     row = next(r for r in rows if r["component"] == "gate:coverage-denominator")
-    assert "size unknown" in row["what"]
-    assert "0.0%" not in row["what"], (
-        "a share of 0.0% would say the omit is free; what is actually known "
-        "is which files left, not what they would have cost"
-    )
-    assert len(row["data"]["omitted_files"]) == 2, (
-        "the file list is always knowable — it comes from the config, not "
-        "from the report"
-    )
+    assert "size unknown" in row["what"] and "0.0%" not in row["what"]
+    assert len(row["data"]["omitted_files"]) == 2

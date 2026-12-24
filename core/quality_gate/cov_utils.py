@@ -1,6 +1,6 @@
 """Coverage source resolution utilities (shared between FrameworkEnforcer and PhaseTruthVerifier)."""
 import configparser
-import json
+import tomllib
 import re
 import warnings
 from pathlib import Path
@@ -27,14 +27,25 @@ def read_coveragerc_source(project_root: Path) -> str:
     return "."
 
 
-# Where a project may write its coverage exclusions, and under which section.
-# Both spellings are live: taskq-api uses `.coveragerc [run]`, taskq-advance
-# uses `setup.cfg [coverage:run]`. Reading only one reads half the corpus.
-_OMIT_SOURCES: tuple[tuple[str, str], ...] = (
-    (".coveragerc", "run"),
-    ("setup.cfg", "coverage:run"),
-    ("tox.ini", "coverage:run"),
+# Where a project may write its coverage config, in coverage.py's own order, and
+# the text that makes it use the file. It reads ONE: `.coveragerc` whenever it
+# exists, else the first of the others with a coverage section. taskq-api uses
+# the first, taskq-advance `setup.cfg`, taskq-wow `pyproject.toml`.
+_CONFIG_SOURCES: tuple[tuple[str, str], ...] = (
+    (".coveragerc", ""),
+    ("setup.cfg", "[coverage:"),
+    ("tox.ini", "[coverage:"),
+    ("pyproject.toml", "[tool.coverage"),
 )
+
+
+def _coverage_config(project_root: Path) -> "Path | None":
+    """The one config file coverage.py would use for this project, or None."""
+    for name, marker in _CONFIG_SOURCES:
+        path = Path(project_root) / name
+        if path.is_file() and marker in path.read_text(encoding="utf-8", errors="replace"):
+            return path
+    return None
 
 
 def read_coveragerc_omit(project_root: Path) -> list[str]:
@@ -64,92 +75,86 @@ def read_coveragerc_omit(project_root: Path) -> list[str]:
     The caller that needs to tell those apart asks whether the file exists;
     every caller so far only needs the list.
     """
-    for filename, section in _OMIT_SOURCES:
-        path = project_root / filename
-        if not path.exists():
-            continue
-        try:
+    path = _coverage_config(project_root)
+    if path is None:
+        return []
+    try:
+        if path.suffix == ".toml":
+            tool = tomllib.loads(path.read_text(encoding="utf-8")).get("tool", {})
+            raw = tool.get("coverage", {}).get("run", {}).get("omit", [])
+            entries = raw if isinstance(raw, list) else str(raw).splitlines()
+        else:
             parser = configparser.ConfigParser()
             parser.read(path)
-            raw = parser.get(section, "omit", fallback="")
-        except Exception as exc:
-            warnings.warn(f"read_coveragerc_omit: {filename} unreadable: {exc}")
-            continue
-        entries = [ln.strip() for ln in raw.splitlines() if ln.strip()]
-        if entries:
-            return entries
-    return []
+            section = "run" if path.name == ".coveragerc" else "coverage:run"
+            entries = parser.get(section, "omit", fallback="").replace(",", "\n").splitlines()
+    except Exception as exc:
+        warnings.warn(f"read_coveragerc_omit: {path.name} unreadable: {exc}")
+        return []
+    return [str(e).strip() for e in entries if str(e).strip()]
 
 
 def coverage_denominator(project_root: Path) -> dict:
     """The population a coverage percentage was taken over, and what left it.
 
-    Reads `coverage.json` — the machine-readable report the same run writes —
-    and reports three numbers rather than one:
-
-      * ``statements_delivered``  every statement coverage.py saw
-      * ``statements_omitted``    the ones the project's `omit` removed, or
-                                  ``None`` when the report cannot say
+      * ``statements_delivered``  every statement in the delivered source
+      * ``statements_omitted``    the ones the project's `omit` removes
       * ``statements_measured``   the denominator behind the reported %
 
-    Round 96 — ``statements_omitted`` is ``None``, not ``0``, when the project
-    omits files the report does not contain. coverage.json is written by a run
-    that already applied the omit, so for most projects the omitted files are
-    simply absent from it and their statement count is unknowable from there.
-    The ledger row has said "size unknown" since Round 51; the dict beside it
-    said ``0``, which reads as "the omit costs nothing" — the opposite of what
-    is known. Round 35: a measurement that could not be taken is not a zero.
-    It is knowable when the report does contain them: measured on taskq-api,
-    63 of 839 statements, 7.5 % reported as 100 %.
+    Counted from the source by coverage.py itself (`_statement_counts`). It used
+    to read `coverage.json` in the project root, which no gate run writes —
+    `run_suite` puts its report in a temporary directory (Round 25) — so the
+    answer came from whatever an agent had left there, or from nothing:
+    taskq-retry's Gates 2-4 recorded 0/0/0 beside an omit of 28 of 867
+    statements, and taskq-plus's leftover said 5645 delivered.
 
-    ``0`` still means zero: a project with no ``omit`` at all omits nothing.
-
-    Same shape as Round 50 站5's `cost_entries_excluded_substrate`: report the
-    population and report what was taken out of it, so a percentage carries
-    its own denominator. An omit is allowed — taskq-advance's has a written
-    rationale — and this makes it a fact on the record instead of a silent
-    change to the number a verdict cites.
-
-    Returns zeros when there is no `coverage.json`; a missing report is not a
-    project with nothing omitted, and the caller decides what to do about a
-    denominator it could not read.
+    All three are ``None`` when they cannot be counted (Round 35: a measurement
+    that could not be taken is not a zero); with no `omit`, omitted is 0.
     """
     omitted = read_coveragerc_omit(project_root)
-    delivered = measured = removed = 0
-    #: Did the report contain any of the omitted files? If the project omits
-    #: files and none of them are in the report, `removed` stayed 0 because
-    #: nothing was counted — not because nothing was removed.
-    saw_omitted = False
-
-    report = project_root / "coverage.json"
-    if report.is_file():
-        try:
-            files = json.loads(report.read_text(encoding="utf-8")).get("files", {})
-        except (OSError, json.JSONDecodeError, AttributeError) as exc:
-            warnings.warn(f"coverage_denominator: coverage.json unreadable: {exc}")
-            files = {}
-        if isinstance(files, dict):
-            omit_set = set(omitted)
-            for name, entry in files.items():
-                try:
-                    stmts = int(entry["summary"]["num_statements"])
-                except (KeyError, TypeError, ValueError):
-                    continue
-                delivered += stmts
-                if name in omit_set:
-                    removed += stmts
-                    saw_omitted = True
-                else:
-                    measured += stmts
-
+    counts = _statement_counts(project_root, omitted)
+    removed = measured = delivered = None
+    if counts is not None:
+        removed = sum(n for n, out in counts.values() if out)
+        measured = sum(n for n, out in counts.values() if not out)
+        delivered = measured + removed
     return {
         "statements_delivered": delivered,
-        "statements_omitted": (
-            None if (omitted and report.is_file() and not saw_omitted) else removed
-        ),
+        "statements_omitted": removed,
         "statements_measured": measured,
         "omitted_files": omitted,
     }
+
+
+def _statement_counts(project_root: Path, omitted: list[str]) -> "dict[str, tuple[int, bool]] | None":
+    """`{file: (statements, is_omitted)}` for the delivered source, or None.
+
+    Counted by coverage.py itself (`Coverage.analysis2`, which reads the file,
+    not a run), under the project's own coverage config, so the number is the
+    one its reports would have used. None when coverage.py is not importable or
+    there is no Python source to count.
+    """
+    from fnmatch import fnmatch
+
+    from core.utils.project_layout import ProjectLayout
+
+    try:
+        from coverage import Coverage
+        from coverage.exceptions import CoverageException
+    except ImportError:
+        return None
+    root = Path(project_root).resolve()
+    config = _coverage_config(root)
+    cov = Coverage(config_file=str(config) if config else False, data_file=None)
+    counts: dict[str, tuple[int, bool]] = {}
+    for path in sorted(ProjectLayout(root).active_src_dir.rglob("*.py")):
+        rel = path.resolve().relative_to(root).as_posix()
+        out = any(fnmatch(rel, pat) or fnmatch(str(path), pat) for pat in omitted)
+        try:
+            counts[rel] = (len(cov.analysis2(str(path))[1]), out)
+        except CoverageException as exc:
+            warnings.warn(f"coverage_denominator: {rel} not countable: {exc}")
+    return counts or None
 
 
 def _fr_source_files_from_imports(

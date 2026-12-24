@@ -758,7 +758,7 @@
     "harness.harness_bridge::_override_traceability_dim_score": "ddf5a7eea889ee28",
     "harness.harness_bridge::_parse_skip_counts": "eb3d1eda37d80cf7",
     "harness.harness_bridge::_parse_spec_names_for_fr": "6a157664bfafa1f8",
-    "harness.harness_bridge::_record_coverage_denominator": "768b891f32330fa1",
+    "harness.harness_bridge::_record_coverage_denominator": "fbfd7e4c5ddbc4aa",
     "harness.harness_bridge::_run_harness_cross_validation": "c024fcfed2f62a43",
     "harness.harness_bridge::_validate_tool_content": "e05871d01810b927",
     "harness.harness_bridge::_verify_system_reach_block": "ac8ff45d71d15a10",
