@@ -56,3 +56,13 @@ def test_a_green_suite_passes_and_the_flag_is_opt_in(tmp_path):
 
 def test_the_shipped_job_asks_for_it_from_phase_4():
     assert '["--suite-must-pass"] if phase >= 4 else []' in TEMPLATE.read_text(encoding="utf-8")
+
+
+def test_the_log_says_why_a_test_is_red(tmp_path, capsys):
+    """A CI-only failure was reported by name alone: the assertion that failed,
+    and the value it measured, were in the junit report and nowhere in the log."""
+    body = "def test_budget():\n    measured_ms = 41\n    assert measured_ms < 30, 'over budget'\n"
+    assert _run(_project(tmp_path, body), suite_must_pass=True) == 1
+    out = capsys.readouterr().out
+    assert "test_product::test_budget" in out
+    assert "over budget" in out and "41 < 30" in out

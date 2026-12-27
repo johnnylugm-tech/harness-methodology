@@ -12037,3 +12037,11 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **不改**:`cmd_dispatch` 的 reviewer 仍是 3 回合 —— 沒有它失敗的證據。re-open 條件:log 出現經 `cmd_dispatch` 派發的 reviewer 的 `error_max_turns`。
 - **語料**:登錄一個新專案(unmeasured,尚在 P3);不移動任何既有數字。
 - **誠實邊界**:20 回合是否足夠尚未在真實派發上量測。
+
+## Round 131 — D4 紅燈要說出原因(2026-12-27)
+
+- **現象**:消費端專案的 CI 只印 `[failed] <測試名>` 與失敗數;同一套測試本機與容器都重現不出,log 裡沒有任何可查的數值。
+- **根因(harness)**:junit 報告帶有斷言訊息,`spec-coverage-check --suite-must-pass` 只取了數量。
+- **修法**:`SuiteResult.red_messages` 由同一份 junit 取「哪個測試 — 說了什麼」(每行上限 500 字元),紅燈時印出。判定與 exit code 不變。
+- **不改**:`check_pytest` 的 `details` 字串(其他報告在讀)。
+- **語料**:taskq-cool 在 Round 130 之後走出 P3,條目由 unmeasured 轉為量測值;其他專案數字不動。

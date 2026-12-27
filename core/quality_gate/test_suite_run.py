@@ -125,6 +125,9 @@ class SuiteResult:
     `red` is the failure + error count of the same `--junitxml` report, or
     `None` when there is no readable report. The terminal text cannot stand in
     for it: `addopts = -rN` or `--no-summary` removes every `FAILED` line.
+
+    `red_messages` is one line per such failure or error, from that report:
+    which test, and what it said.
     """
 
     passed: bool
@@ -138,6 +141,7 @@ class SuiteResult:
     skipped: int | None = None
     test_outcomes: dict[str, str] | None = None
     red: int | None = None
+    red_messages: tuple[str, ...] = ()
 
 
 # project path -> (fingerprint, SuiteResult)
@@ -337,6 +341,7 @@ def _measure(project: Path, test_target: str, cov_target: str,
         test_outcomes = _parse_junit_outcomes(
             junit_path, project, collection_errors=tolerate_collection_errors)
         red = _junit_red_count(junit_path)
+        red_messages = _junit_red_messages(junit_path)
     return SuiteResult(
         passed=proc.returncode == 0, coverage=coverage,
         test_target=test_target, cov_target=cov_target,
@@ -344,6 +349,7 @@ def _measure(project: Path, test_target: str, cov_target: str,
         skipped=_parse_skipped(output),
         test_outcomes=test_outcomes,
         red=red,
+        red_messages=red_messages,
     )
 
 
@@ -438,6 +444,21 @@ def _junit_red_count(junit_path: Path) -> int | None:
         return sum(int(s.get(k) or 0) for s in suites for k in ("failures", "errors")) if suites else None
     except (OSError, ET.ParseError, ValueError):
         return None
+
+
+def _junit_red_messages(junit_path: Path) -> tuple[str, ...]:
+    """`classname::name — message` per failure/error; () without a readable report."""
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.parse(junit_path).getroot()
+    except (OSError, ET.ParseError):
+        return ()
+    lines = []
+    for case in root.iter("testcase"):
+        for red in (*case.findall("failure"), *case.findall("error")):
+            message = " ".join((red.get("message") or "").split())
+            lines.append(f"{case.get('classname')}::{case.get('name')} — {message[:500]}")
+    return tuple(lines)
 
 
 def _parse_skipped(output: str) -> int:

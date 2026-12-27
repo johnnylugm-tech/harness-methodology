@@ -7261,3 +7261,7 @@
 - test: tests/test_a_criteria_review_is_bound_to_the_requirement_text.py::test_the_reviewer_told_to_read_the_tree_has_the_turns_to_do_it
   bug: "review-fr-tests capped a reviewer told to read the tree at 3 turns, so dispatches ended in error_max_turns with no verdict"
   fixed_in: "Round 130"
+
+- test: tests/test_a_red_product_suite_is_a_red_build.py::test_the_log_says_why_a_test_is_red
+  bug: "D4 named a red test without its assertion message, so a CI-only failure could not be diagnosed from the log"
+  fixed_in: "Round 131"

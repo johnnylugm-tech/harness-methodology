@@ -109,12 +109,21 @@
   },
   "taskq-cool": {
     "_note": {
-      "cheapest_satisfaction": "The cheapest way to move this entry out of 'unmeasured' is to write a phase_completed[\"3\"] record; `frozen_tree_sha` only checks the value is 40 hex characters. Same cheap path as the other unmeasured entries.",
-      "discriminating_signal": "phase_completed holds 1 and 2 while current_phase is 3, so the missing P3 record is the pipeline's position. A P3 record appearing while current_phase is still 3 would be the signal worth reading.",
-      "moved": "First recording (Round 130), unmeasurable: taskq-cool is mid-P3 and has not advanced out of it.",
-      "why_right": "A project that cannot attend has to be listed as such rather than be missing from the baseline."
+      "cheapest_satisfaction": "Not applicable: no bar is added or moved; these are a first measurement.",
+      "discriminating_signal": "None needed for a first measurement; a later difference in these numbers is the signal.",
+      "moved": "Round 131: unmeasurable (mid-P3) -> measured: 10 FRs, 197 declared tests, 0 undelivered, 0 uncited ACs, 0 alignment violations, at the project's P3 exit.",
+      "why_right": "taskq-cool has since advanced out of P3, so its frozen tree now exists. The enforcer checks replayed here were not changed by this round."
     },
-    "unmeasured": "no 40-char sha in phase_completed[3]"
+    "ac_uncited": 0,
+    "frs_total": 10,
+    "frs_without_requirement_text": 0,
+    "frs_without_tests": 0,
+    "runtime_test_seams": 0,
+    "sha": "1769b1e65d72",
+    "spec_alignment_violations": 0,
+    "spec_declared": 197,
+    "spec_undelivered": 0,
+    "spec_unread_rows": 0
   },
   "taskq-done": {
     "_note": {

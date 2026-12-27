@@ -70,6 +70,10 @@ def cmd_spec_coverage_check(args: argparse.Namespace) -> int:
         passed, _score, details = PhaseTruthVerifier(str(project), 4).check_pytest()
         print(f"[spec-coverage] product test suite: {'PASS' if passed else 'FAIL'} — {details}")
         if not passed:
+            from core.quality_gate.test_suite_run import run_suite
+
+            for line in run_suite(project).red_messages:  # the memoised run above
+                print(f"  [red] {line}")
             return code or 1
     return code
 
