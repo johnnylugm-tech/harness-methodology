@@ -74,3 +74,27 @@ def test_the_block_review_fr_tests_writes_carries_the_digest(tmp_path):
     assert _defects(project, approval) == []
     (project / "SPEC.md").write_text(_SPEC.replace("drop", "keep"), encoding="utf-8")
     assert _defects(project, approval)
+
+
+def test_the_reviewer_told_to_read_the_tree_has_the_turns_to_do_it(tmp_path, monkeypatch):
+    """The prompt hands the reviewer Read and Bash and asks it to check the
+    tree; a 3-turn cap ended those dispatches in `error_max_turns` with no
+    verdict. It now runs on the spawner's default budget."""
+    import argparse
+    import inspect
+
+    from cli.checks.approvals import cmd_review_fr_tests
+    from core.agent_spawner import AgentSpawner
+
+    default = inspect.signature(AgentSpawner.spawn).parameters["max_turns"].default
+    seen: dict = {}
+
+    def fake_spawn(self, role, prompt, context, phase, fr_id=None, **kwargs):
+        seen.update(kwargs)
+        return {"status": "ERROR"}
+
+    monkeypatch.setattr(AgentSpawner, "spawn", fake_spawn)
+    args = argparse.Namespace(project=str(_project(tmp_path)), fr_id="FR-01", phase=3)
+    cmd_review_fr_tests(args)
+    assert seen["persona_override"] == ""  # the dispatch happened
+    assert seen.get("max_turns", default) == default

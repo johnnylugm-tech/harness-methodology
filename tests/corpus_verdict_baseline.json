@@ -107,6 +107,15 @@
     "spec_undelivered": 15,
     "spec_unread_rows": 0
   },
+  "taskq-cool": {
+    "_note": {
+      "cheapest_satisfaction": "The cheapest way to move this entry out of 'unmeasured' is to write a phase_completed[\"3\"] record; `frozen_tree_sha` only checks the value is 40 hex characters. Same cheap path as the other unmeasured entries.",
+      "discriminating_signal": "phase_completed holds 1 and 2 while current_phase is 3, so the missing P3 record is the pipeline's position. A P3 record appearing while current_phase is still 3 would be the signal worth reading.",
+      "moved": "First recording (Round 130), unmeasurable: taskq-cool is mid-P3 and has not advanced out of it.",
+      "why_right": "A project that cannot attend has to be listed as such rather than be missing from the baseline."
+    },
+    "unmeasured": "no 40-char sha in phase_completed[3]"
+  },
   "taskq-done": {
     "_note": {
       "cheapest_satisfaction": "The cheapest way to move this entry out of 'unmeasured' is to write a phase_completed[\"3\"] record — `frozen_tree_sha` only checks the value is 40 hex characters, and Round 72 站1 found a project shipping the literal string PLACEHOLDER there. A sha that git can resolve but that names a commit unrelated to the P3 exit would replay cleanly.",

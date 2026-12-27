@@ -12028,3 +12028,12 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **不改**:並行 fan-out 中較晚回答的 agent 清掉 `__unanswered`。sim 試了 410 種「途中用完」的組合,4 種標示不同,都是 Gate 4 DA 依序重派時後一個有回答;該中止本來就寫明派發失敗、歸 infra、重跑。
 - **影響**:23 個語料專案的斷言分類與 env 漂移清單修改前後完全相同。
 - **誠實邊界**:守衛分支給的值不與 SPEC 比對;JS 的同名 helper 仍以名稱平面建表。
+
+## Round 130 — 判準審查者的回合上限(2026-12-27)
+
+- **現象**:消費端專案的 `sessions_spawn.log` 有 61 筆 `CRITERIA_REVIEWER` 的 `subtype=error_max_turns`,每筆都沒有留下判定。
+- **根因(harness)**:`review-fr-tests` 以 `max_turns=3` 派發,prompt 卻要它用 Read/Bash 查證樹;每次讀取都耗一回合。
+- **修法**:拿掉覆寫,沿用 spawner 預設(20)。
+- **不改**:`cmd_dispatch` 的 reviewer 仍是 3 回合 —— 沒有它失敗的證據。re-open 條件:log 出現經 `cmd_dispatch` 派發的 reviewer 的 `error_max_turns`。
+- **語料**:登錄一個新專案(unmeasured,尚在 P3);不移動任何既有數字。
+- **誠實邊界**:20 回合是否足夠尚未在真實派發上量測。

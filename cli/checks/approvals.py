@@ -473,12 +473,10 @@ def cmd_review_fr_tests(args: argparse.Namespace) -> int:
         phase=phase,
         fr_id=fr_id,
         # Stateless reviewer: persona/SOP push Claude into exploration instead
-        # of returning JSON (SAD §reviewer_router), and one response turn is
-        # what this asks for — same settings cmd_dispatch applies to its own
-        # reviewer roles.
+        # of returning JSON (SAD §reviewer_router). No turn cap of its own: the
+        # prompt has it read the tree with Read/Bash, and each read is a turn.
         persona_override="",
         phase_sop_override="",
-        max_turns=3,
     )
     status = result.get("status", "")
     review = _extract_review_json(result.get("output", "")) if status == "complete" else None
