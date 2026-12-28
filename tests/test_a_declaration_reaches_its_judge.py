@@ -200,3 +200,62 @@ def test_no_workflow_prompt_carries_a_testbeds_design():
         text = path.read_text(encoding="utf-8")
         hits = re.findall(r"stdlib-only|ThreadPoolExecutor|TASKQ_HOME|breaker\.json", text)
         assert not hits, f"{path.name}: {sorted(set(hits))}"
+
+
+# --- 站6 -------------------------------------------------------------------
+
+def test_a_stated_command_is_tested_without_pythonpath(tmp_path):
+    from cli.fr_prompts.tdd import build_tdd_green_prompt, build_tdd_red_prompt
+
+    spec = (REPO / "harness/ssi/prompts/derive_test_cases.md").read_text(encoding="utf-8")
+    red = build_tdd_red_prompt("FR-01", 3, tmp_path, None, "tests/test_fr01.py", "src")
+    green = build_tdd_green_prompt("FR-01", 3, tmp_path, None, "tests/test_fr01.py", "src")
+    for text in (spec, red, green, (REPO / ".claude/workflows/run-all.js").read_text(encoding="utf-8")):
+        assert 'launch="as_stated"' in text
+
+
+def test_an_editable_install_is_measured(tmp_path, monkeypatch):
+    """mutmut 2 mutates the source in place and an editable install imports that
+    source: measured 28.6 with and without one. The framework refused to run and
+    advised `pip install .`, whose stale copy measures 0.0."""
+    import json
+    import subprocess
+
+    import core.quality_gate.mutation_enforcer as me
+
+    _write(tmp_path, "setup.cfg", "[mutmut]\npaths_to_mutate = src\n")
+    _write(tmp_path, "src/shop.py", "def f(a):\n    return a + 1\n")
+    _write(tmp_path, "tests/test_shop.py", "def test_f():\n    assert True\n")
+    ran = []
+
+    def run(cmd, **kwargs):
+        ran.append(cmd[:2])
+        listing = json.dumps([{"name": "shop", "editable_project_location": str(tmp_path)}])
+        return subprocess.CompletedProcess(cmd, 0, stdout=listing if "--editable" in cmd else "", stderr="")
+
+    monkeypatch.setattr(me, "run_isolated", run)
+    monkeypatch.setattr(me.shutil, "which", lambda _n: "/usr/bin/mutmut")
+    me.compute_mutation_score(tmp_path)
+    assert ["mutmut", "run"] in ran
+
+
+def test_an_editable_install_leaves_no_untracked_source(tmp_path):
+    from harness.git_strategy import _GITIGNORE_ENTRIES
+
+    assert "*.egg-info/" in _GITIGNORE_ENTRIES
+
+
+def test_the_installer_runs_beside_the_manifest(tmp_path):
+    """pip resolves `-e .` against the working directory, not the requirements file."""
+    from harness.env_repair import install_project_dependencies
+
+    _write(tmp_path, "requirements.txt", "fastapi==0.1\n")
+    _write(tmp_path, "requirements-dev.txt", "-e .\n")
+    cwds = []
+
+    def run(argv, **kwargs):
+        cwds.append(kwargs.get("cwd"))
+        return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    assert install_project_dependencies(tmp_path, run=run).installed
+    assert cwds == [str(tmp_path)] * 2

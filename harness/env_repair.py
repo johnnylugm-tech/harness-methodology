@@ -372,6 +372,7 @@ def install_project_dependencies(
 
     proc = run(
         [_installer_python(root), "-m", "pip", "install", *args],
+        cwd=str(manifest.parent),  # pip resolves `-e .` against the cwd, not the file
         capture_output=True,
         text=True,
     )
@@ -389,6 +390,7 @@ def install_project_dependencies(
     if manifest.name in ("requirements.txt", "requirements.lock") and dev_manifest.is_file():
         proc = run(
             [_installer_python(root), "-m", "pip", "install", "-r", str(dev_manifest)],
+            cwd=str(manifest.parent),
             capture_output=True,
             text=True,
         )

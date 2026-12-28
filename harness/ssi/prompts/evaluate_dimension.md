@@ -324,7 +324,7 @@ for f, d in r.get('files', {}).items():
 > reads as a measurement, so do not open a CODE-FIX round trying to raise it.
 >
 > The framework's `compute_mutation_score` covers all the historical workarounds
-> (editable-install detection, paths_to_exclude, data-only file exclusion, cwd
+> (paths_to_exclude, data-only file exclusion, cwd
 > isolation via temp workdir, 60-minute timeout) — the LLM agent does NOT need
 > to re-implement them.
 

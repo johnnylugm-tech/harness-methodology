@@ -7342,8 +7342,24 @@
   bug: "nothing read an ADR's status; taskq-cool shipped without the PostgreSQL driver its Proposed ADR-004 was waiting on"
   fixed_in: "Round 134"
 
+- test: tests/test_a_declaration_reaches_its_judge.py::test_a_stated_command_is_tested_without_pythonpath
+  bug: "the framework told every subprocess test to set PYTHONPATH, hiding that the stated start command fails in 13 of 13 projects"
+  fixed_in: "Round 134"
+
+- test: tests/test_a_declaration_reaches_its_judge.py::test_the_installer_runs_beside_the_manifest
+  bug: "pip resolves `-e .` against the cwd, so an editable install failed when the installer ran elsewhere"
+  fixed_in: "Round 134"
+
 - test: tests/test_error_handling_quality.py::TestPythonAntiPatterns::test_a_file_that_has_a_handler_is_judged_despite_the_pragma
   bug: "a pragma took a file out of the error_handling score even when it holds handlers, hiding a broad swallow"
+  fixed_in: "Round 134"
+
+- test: tests/test_a_declaration_reaches_its_judge.py::test_an_editable_install_is_measured
+  bug: "the framework refused to mutation-test an editable install and advised `pip install .`, whose stale copy scores 0.0"
+  fixed_in: "Round 134"
+
+- test: tests/test_a_declaration_reaches_its_judge.py::test_an_editable_install_leaves_no_untracked_source
+  bug: "an editable install's egg-info was committed by `git add -A` and moved the delivered-tree digest"
   fixed_in: "Round 134"
 
 - test: tests/test_a_declaration_reaches_its_judge.py::test_a_module_that_is_a_package_names_its_real_file

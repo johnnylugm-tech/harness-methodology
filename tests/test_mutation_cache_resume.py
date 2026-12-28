@@ -85,8 +85,7 @@ def _run_capturing_workdir(monkeypatch, project, *, cache_bytes: "bytes | None")
     """Run compute_mutation_score against a stubbed mutmut, returning what the
     workdir contained at the moment `mutmut run` was invoked.
 
-    Only `subprocess.run` is stubbed — the editable-install probe is a pip
-    subprocess and goes through the same stub, so nothing private is patched.
+    Only `run_isolated` is stubbed, so nothing private is patched.
     """
     if cache_bytes is not None:
         (project / ".mutmut-cache").write_bytes(cache_bytes)

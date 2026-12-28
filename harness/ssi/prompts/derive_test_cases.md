@@ -383,6 +383,13 @@ For EVERY interface listed:
 - Type: `interface_contract`
 - Derivation: `Step 2.5`
 
+A command the specification states (the start command, a CLI entry point) also
+gets one case that runs it as a user would: Inputs carry the command verbatim
+and `launch="as_stated"`. The test runs it unchanged from the project root with
+`PYTHONPATH` removed from the child environment. Every delivered project of this
+framework set `PYTHONPATH` in its subprocess tests, and in 13 of 13 the stated
+start command fails with ModuleNotFoundError: the package was never installable.
+
 ---
 
 ## Step 3: Write TEST_SPEC.md Entry
@@ -492,6 +499,7 @@ Agent B must verify before APPROVE. If any of the following are true, you MUST R
 
 - [ ] **YAML Exemption Check**: Did Agent A skip generating `failure`/`boundary` tests for an FR just because it had a YAML name? (If yes -> REJECT)
 - [ ] **Interface Completeness**: Are there Public Interfaces (Endpoints, CLI commands) listed in the spec that are MISSING from the test catalog? (If yes -> REJECT)
+  - Does every command the spec states have a `launch="as_stated"` case (Step 2.5)? (If no -> REJECT)
   - **Interface ↔ NFR cross-check** (mandatory): for every Interface listed, verify the Active Pattern Set from Step 1 (especially NP-01 auth, NP-02 authz, NP-04 validation, NP-12 pagination) is applied to that interface. A `POST /users` endpoint with `authentication` active in NFRs MUST have an `NP-01 unauthenticated_returns_401` test. (If missing → REJECT)
 - [ ] **Negative Constraint Check**: Are there explicit "Must not" or "禁止" constraints in the spec that DO NOT have a corresponding `negative_constraint` (Q8) test? (If yes -> REJECT)
 - [ ] **Wiring Check**: Is there an Infrastructure component (e.g., DB, Cache) in the spec that lacks an Entrypoint-to-Infrastructure E2E test in the Cross-Cutting section? (If yes -> REJECT)

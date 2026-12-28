@@ -79,6 +79,7 @@ _GITIGNORE_ENTRIES: list[str] = [
     ".harness/traces/",
     # Python venv / tool caches (avoid GH001 large-file rejections in pipeline mode)
     ".venv/",
+    "*.egg-info/",  # Round 134 站6: `pip install -e .` writes one into the source root
     "venv/",
     "ENV/",
     "__pycache__/",

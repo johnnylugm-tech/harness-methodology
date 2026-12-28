@@ -111,7 +111,7 @@ _PRIVATE_PATCH_CEILING: dict[str, int] = {
     # _abs_paths_to_mutate/_resolve_test_dir/_copy_setup_cfg_to_workdir)
     # to isolate the test from real filesystem/mutmut I/O. Same established
     # seam run_mutation_precheck tests in this file already use. Previous: 52.
-    "tests/test_mutation_enforcer.py": 59,
+    "tests/test_mutation_enforcer.py": 51,  # 2026-12-28 (-8): Round 134 站6 removed _is_editable_install. Previous: 59.
     "tests/cli/test_phase_cmds_cli.py": 42,  # 2026-08-06 Round 39: +2 — _mock_advance_phase_bypass_prechecks (L314) and TestP7AdvanceGeneratesP8Baseline._setup (L1817) now stub cli.phase_cmds._verify_entry_gate alongside _advance_prechecks/_advance_fsm. Same seam cmd_advance_phase tests already go through (the gate is now an inline call in cmd_advance_phase between _advance_prechecks and _advance_fsm); one more private-name patch for an already-accepted seam, not a new coupling.
     # 2026-07-27 Round 29 (+4): TestRunPhaseCISubstrateProbeSkip's 2 tests each
     # monkeypatch cli.phase_cmds._verify_entry_gate (the same already-accepted

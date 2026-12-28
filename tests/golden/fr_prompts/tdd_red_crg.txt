@@ -48,7 +48,10 @@ purely a library function; read it if test_file ever calls `subprocess.run`,
 `cli.main(...)`, or exercises a stateful fixture like breaker/cache/store.)
 
 - When using `subprocess.run([sys.executable, "-m", "<your_package>", ...])`:
-  * Always propagate PYTHONPATH to the child env (pytest's `pythonpath = ...`
+  * A case whose Inputs say launch="as_stated" runs that command unchanged from
+    the project root: put the interpreter's bin directory first on PATH and
+    REMOVE PYTHONPATH from the child env. It proves the package is installed.
+  * Every other case propagates PYTHONPATH to the child env (pytest's `pythonpath = ...`
     in setup.cfg does NOT propagate to child processes):
         env = os.environ.copy()
         env["<PROJECT_HOME_VAR>"] = str(child_home)

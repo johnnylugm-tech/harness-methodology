@@ -4,7 +4,6 @@ Implements the full mutmut protocol from
 ``harness/ssi/prompts/evaluate_dimension.md`` §mutation_testing:
 
 * ``-b 10`` baseline budget (Bug F)
-* editable-install detection → hard block (Bug F)
 * cwd isolation via ``mktemp -d`` (Bug F)
 * absolute testpaths in temp ``setup.cfg`` (Bug F)
 * data-only file auto-exclusion (Bug F)
@@ -114,36 +113,6 @@ def _resolve_mutmut_workdir(project: Path) -> tuple[Path, str]:
             paths = str(Path(*parts[1:]))
 
     return cwd, paths
-
-
-def _is_editable_install(project: Path) -> bool:
-    """Check whether *project* is installed in editable (``pip install -e``) mode.
-
-    Editable installs place a ``.pth`` file in site-packages pointing back to
-    the original source.  When mutmut copies mutated code to a temp dir,
-    Python resolves imports via the ``.pth`` file → mutations are never tested.
-    """
-    try:
-        result = run_isolated(
-            [sys.executable, "-m", "pip", "list", "--editable", "--format", "json"],
-            timeout=30,
-            cwd=str(project),
-        )
-        if result.returncode != 0 or not result.stdout.strip():
-            return False
-        packages = json.loads(result.stdout)
-        project_path = project.resolve()
-        for pkg in packages:
-            loc = (
-                pkg.get("editable_project_location")
-                or pkg.get("location")
-                or ""
-            )
-            if loc and Path(loc).resolve() == project_path:
-                return True
-        return False
-    except Exception:
-        return False
 
 
 def _read_paths_to_exclude(cwd: Path) -> list[str]:
@@ -939,7 +908,7 @@ def run_mutation_precheck(project: Path) -> tuple[bool, str]:
     """Run the language's mutation tool and enforce no surviving mutants.
 
     python — full mutmut protocol from ``evaluate_dimension.md``:
-    editable-install detection, ``-b 10`` baseline budget, cwd isolation
+    ``-b 10`` baseline budget, cwd isolation
     via temp dir, absolute testpaths, data-only file auto-exclusion, and
     ``paths_to_exclude`` CLI passthrough (Bug G).
     js/ts — StrykerJS via :func:`run_stryker_precheck` (mutation.json report).
@@ -960,16 +929,6 @@ def run_mutation_precheck(project: Path) -> tuple[bool, str]:
     missing = [str(p.relative_to(cwd)) for p in src_dirs if not p.exists()]
     if missing:
         return False, f"paths_to_mutate contains missing entries: {missing}"
-
-    # --- Bug F: editable install detection ---
-    if _is_editable_install(project):
-        return False, (
-            "Project is installed in editable mode (pip install -e). "
-            "This prevents mutmut from testing mutations — Python resolves "
-            "imports to the original (unmutated) source via .pth files.\n"
-            "Fix:  pip install .  (non-editable, regular install)\n"
-            "Then re-run TDD-PRECHECK."
-        )
 
     # --- Bug G: read paths_to_exclude from setup.cfg (split properly) ---
     declared_excludes = _read_paths_to_exclude(cwd)
@@ -1314,12 +1273,6 @@ def _compute_mutation_score(project: Path) -> "tuple[bool, float | None, str]":
             f"in setup.cfg (regenerated from the SAB at the P2→P3 handoff)."
         )
 
-    if _is_editable_install(project):
-        return False, None, (
-            "Project is installed in editable mode (pip install -e). "
-            "This prevents mutmut from testing mutations."
-        )
-
     declared_excludes = _read_paths_to_exclude(cwd)
     auto_excludes = _detect_data_only_files(src_dirs)
     auto_excludes = [e for e in auto_excludes if e not in frozenset(declared_excludes)]
@@ -1539,7 +1492,6 @@ def _compute_mutation_score(project: Path) -> "tuple[bool, float | None, str]":
 
 def _compute_stryker_score(project: Path) -> "tuple[bool, float | None, str]":
     """JS/TS variant of compute_mutation_score (StrykerJS)."""
-    import json
     report_path = project / "reports" / "mutation" / "mutation.json"
     if not report_path.exists():
         return False, None, (

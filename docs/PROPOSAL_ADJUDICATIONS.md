@@ -12145,3 +12145,10 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 
 - **缺陷(harness+workflow JS)**:taskq-cool 的 ADR-004(driver)以 Proposed 走完八個 phase,交付時沒有 driver。同一段 prompt 寫死了第一個測床的設計(ThreadPoolExecutor、circuit breaker、`TASKQ_HOME`),別的專案因此多出沒有來源的 ADR。
 - **正解**:P2 出口擋下 Proposed;prompt 說明何時可寫 Accepted;移除測床字樣並加守衛。
+
+### 站6 — 框架教測試設 PYTHONPATH,遮住了套件裝不起來
+
+- **缺陷(workflow JS+harness)**:13 個專案的啟動指令照 SPEC 執行都是 ModuleNotFoundError,因為每支 subprocess 測試都照 prompt 設了 `PYTHONPATH`。
+- **正解**:SPEC 寫明的指令要有一個照原樣執行的案例(`launch="as_stated"`);實作者讓套件可安裝,並把 `-e .` 寫進 requirements-dev.txt。pip 以工作目錄解析 `-e .`,所以框架的安裝步驟改在 manifest 所在目錄執行。
+- **連帶(harness)**:Bug F 讓框架在 `pip install -e` 的專案上拒跑 mutation,理由是「mutmut 把變異寫到暫存目錄」。mutmut 2 其實原地改原始檔,editable 匯入的正是那份。同一專案實測:未安裝 28.6、editable 28.6;它建議的 `pip install .` 在測試沒設 pythonpath 時是 0.0(讀到舊副本)。移除這道拒跑。
+- **連帶(harness)**:editable 安裝會在原始碼目錄寫一個 `*.egg-info`,未忽略時會進 `git add -A` 並改變交付指紋;加入框架的 `.gitignore` 清單。
