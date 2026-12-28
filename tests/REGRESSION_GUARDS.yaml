@@ -7325,3 +7325,7 @@
 - test: tests/test_mutation_enforcer.py::test_count_mutmut_results_timeout_and_suspicious_count_as_survived
   bug: "the survivor query named statuses mutmut does not write, so timed-out mutants left the score"
   fixed_in: "Round 133"
+
+- test: tests/test_error_handling_quality.py::TestPythonAntiPatterns::test_a_file_that_has_a_handler_is_judged_despite_the_pragma
+  bug: "a pragma took a file out of the error_handling score even when it holds handlers, hiding a broad swallow"
+  fixed_in: "Round 134"

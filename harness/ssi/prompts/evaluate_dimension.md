@@ -564,8 +564,9 @@ not exist in the package). S4 cross-validation re-runs the scan independently.
 
 - Files with no functions/classes (e.g. empty `__init__.py`) are excluded.
 - Files containing `# pragma: no error-handling` are EXEMPT — excluded from the
-  denominator entirely (and contribute no anti-patterns). Use for Pydantic models,
-  data-only classes, and pure pass-through files with no I/O to handle.
+  denominator entirely. Use for Pydantic models, data-only classes, and pure
+  pass-through files with no I/O to handle. A file that contains a handler is
+  scored even with the pragma.
 
 **Fix priority**: source files performing I/O, network, database, or external-service
 calls with no `try/except` anywhere in the file. For files that genuinely cannot fail

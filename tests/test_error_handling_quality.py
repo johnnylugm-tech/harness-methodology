@@ -115,8 +115,10 @@ def f(x):
         data = json.loads(run_tool("ast-error-handling", str(tmp_path))[0])
         assert data["anti_patterns"] == ["src/tup.py:5::except_base_exception"]
 
-    def test_pragma_exempt_file_contributes_no_anti_patterns(self, tmp_path):
-        _write(tmp_path, "src/exempt.py", """
+    def test_a_file_that_has_a_handler_is_judged_despite_the_pragma(self, tmp_path):
+        """omnibot's management.py declared "nothing to handle" above a swallow
+        that turned an unreachable database into an empty 200 response."""
+        _write(tmp_path, "src/claims.py", """
 # pragma: no error-handling
 def f(x):
     try:
@@ -124,15 +126,35 @@ def f(x):
     except BaseException:
         pass
 """)
+        _write(tmp_path, "src/schema.py", """
+# pragma: no error-handling
+class Task:
+    name: str
+""")
         data = json.loads(run_tool("ast-error-handling", str(tmp_path))[0])
-        assert data["exempt_count"] == 1
-        assert data["anti_patterns"] == []
+        assert (data["total"], data["exempt_files"]) == (1, ["src/schema.py"])
+        assert data["anti_patterns"] == ["src/claims.py:6::broad_swallow"]
 
 
 class TestJsAntiPatterns:
     @pytest.fixture(autouse=True)
     def _need_tree_sitter(self):
         pytest.importorskip("tree_sitter")
+
+    def test_a_file_that_has_a_catch_is_judged_despite_the_pragma(self, tmp_path):
+        _write(tmp_path, "src/claims.ts", """
+// pragma: no error-handling
+export function f(a: string): unknown {
+  try { return JSON.parse(a); } catch (e) {}
+}
+""")
+        _write(tmp_path, "src/model.ts", """
+// pragma: no error-handling
+export function name(a: string): string { return a; }
+""")
+        data = json.loads(run_tool("js-error-handling", str(tmp_path))[0])
+        assert (data["total"], data["exempt_files"]) == (1, ["src/model.ts"])
+        assert len(data["anti_patterns"]) == 1
 
     def test_empty_catch_flagged(self, tmp_path):
         _write(tmp_path, "src/swallow.ts", """

@@ -335,7 +335,8 @@ def run_error_handling(project_root: str) -> tuple[str, int]:
     from the denominator entirely. Use this for Pydantic models, data-only classes,
     and pure pass-through files that legitimately have no I/O or external calls to
     handle. Justification: error-handling coverage measures resilience, not
-    compliance; penalising files that cannot fail is a false positive.
+    compliance; penalising files that cannot fail is a false positive. A file
+    that contains a handler is judged whether or not it carries the pragma.
 
     This is a framework-owned, independently reproducible measure — it replaces
     the CRG flow path whose has_error_handler field does not exist.
@@ -377,17 +378,19 @@ def run_error_handling(project_root: str) -> tuple[str, int]:
             )
             if not has_code:
                 continue
-            # Exemption: pragma comment in the file → legitimately no I/O to handle
-            if _PRAGMA_EXEMPT in source:
+            handled = any(
+                isinstance(n, _ast.Try) and n.handlers
+                for n in _ast.walk(tree)
+            )
+            # Exemption: pragma comment in the file → legitimately no I/O to handle.
+            # Round 134 站1: a file that has a handler contradicts it and is judged
+            # (omnibot's two pragma files each hid a broad_swallow).
+            if _PRAGMA_EXEMPT in source and not handled:
                 exempt_count += 1
                 exempt_files.append(str(path.relative_to(root)))
                 continue
             total += 1
             rel_path = str(path.relative_to(root))
-            handled = any(
-                isinstance(n, _ast.Try) and n.handlers
-                for n in _ast.walk(tree)
-            )
             if handled:
                 with_handler += 1
             else:

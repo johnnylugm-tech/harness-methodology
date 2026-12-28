@@ -351,12 +351,14 @@ def run_error_handling(project_root: str) -> tuple[str, int]:
         tree, source = _parse(path)
         if tree is None or not _file_has_code(tree):
             continue
-        if _PRAGMA_EXEMPT in source.decode("utf-8", errors="replace"):
+        handled = _file_has_handler(tree, source)
+        # Round 134 站1: same rule as python_ast — a handler contradicts the pragma.
+        if _PRAGMA_EXEMPT in source.decode("utf-8", errors="replace") and not handled:
             exempt_count += 1
             exempt_files.append(str(rel))
             continue
         total += 1
-        if _file_has_handler(tree, source):
+        if handled:
             with_handler += 1
         else:
             no_handler.append(str(rel))
