@@ -187,7 +187,7 @@ class TestPhase8Generation:
         # P7's Milestone + Advance.
         assert titles == [
             "Entry & Preflight", "Env Check", "Load FRs",
-            "Per-FR Delta", "Config Docs", "Artifacts Commit", "Archive",
+            "Per-FR Delta", "Gate 4 Re-check", "Config Docs", "Artifacts Commit", "Archive",
             "Preview Next-Phase", "Milestone", "Advance", "Sync",
         ]
 

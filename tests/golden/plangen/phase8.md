@@ -141,6 +141,16 @@ Each FR gets a Gate 1 config-aware re-evaluation (CHECKPOINT). No harness run-ga
   python3 harness_cli.py amend-sab --project .
   ```
 
+### P8 Gate 4 Re-check — the release verdict must have measured the released code
+
+- **[P8-GATE4]** After the per-FR re-evaluation, ask whether source or tests moved since Gate 4 PASS:
+  ```bash
+  python3 harness_cli.py gate-covers --gate 4 --project .
+  ```
+  > RC=0: nothing to do. RC=1: re-run Gate 4 as in Phase 6 (`run-gate` / `finalize-gate --gate 4 --phase 6`),
+  > then `gate4-tag`, push the tag, and re-render with `scripts/phase8_doc_gen.py --project .`.
+  > `advance-phase --completed 8` refuses a Gate 4 PASS that predates the code.
+
 ### P8 Archive — REQUIRED before push-milestone (CI p8-archive-check)
 
 - **[P8-ARCHIVE]** Create `.methodology-archive/` directory (required for CI `p8-archive-check`):

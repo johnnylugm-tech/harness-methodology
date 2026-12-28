@@ -115,6 +115,7 @@ from cli.advance_prechecks import (  # noqa: F401  re-export after Round 82 站2
     _precheck_framework_examples_were_replaced,
     _precheck_manifest_and_p1_baselines,
     _precheck_open_decisions_are_not_due,
+    _precheck_gate4_measured_this_code,
     _precheck_p3_criteria_review,
     _precheck_p3_security_and_quality,
     _precheck_per_fr_gate1_and_phase_truth,
@@ -568,6 +569,10 @@ def cmd_advance_phase(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return EX_ADVANCE_GATE_VERDICT_MISSING
+
+    _pre_rc = _precheck_gate4_measured_this_code(args.completed_phase, project)
+    if _pre_rc is not None:
+        return _pre_rc
 
     # CV-2: Validate args.completed_phase against state.json::current_phase.
     #

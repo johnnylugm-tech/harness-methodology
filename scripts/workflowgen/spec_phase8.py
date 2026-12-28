@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from . import js_blocks as B
 from . import spec_shared as S
+from .spec_phase6 import render_run_gate4
 from .spec_shared import _render_meta
 
 _HEADER_8 = """\
@@ -34,9 +35,47 @@ _HEADER_8 = """\
 
 _META_PHASES_8 = [
     "Entry & Preflight", "Env Check", "Load FRs",
-    "Per-FR Delta", "Config Docs", "Artifacts Commit", "Archive",
+    "Per-FR Delta", "Gate 4 Re-check", "Config Docs", "Artifacts Commit", "Archive",
     "Preview Next-Phase", "Milestone", "Advance", "Sync",
 ]
+
+
+def _render_gate4_recheck() -> str:
+    """Round 132 站6. After Per-FR Delta, because that step is where most of the
+    post-Gate-4 code changes in the corpus were committed. Costs one dispatch
+    when nothing moved; advance-phase refuses Phase 8 on the same question."""
+    cli = "' + PY + ' ' + REPO + '/harness_cli.py "
+    return (
+        B.render_phase_header("Gate 4 Re-check")
+        + "const g4Covers = await agent(\n"
+        + f"  'Run EXACTLY this command via the Bash tool:\\n`{cli}gate-covers --gate 4 --released --project ' + REPO + '; echo RC=$?`\\n'\n"
+        + "  + 'Then report via the StructuredOutput tool: rc = the integer on the final RC= line.',\n"
+        + "  { label: 'gate4-covers', phase: 'Gate 4 Re-check', agentType: 'general-purpose', schema: RC_SCHEMA },\n"
+        + ")\n"
+        + "if (!(g4Covers && g4Covers.rc === 0)) {\n"
+        + "  if (!(g4Covers && g4Covers.rc === 2)) {\n"
+        + "    log('  Source or tests changed since Gate 4 PASS — re-running Gate 4 on the code being released')\n"
+        + "    const g = await runGate4({ phase: 'Gate 4 Re-check', fresh: true })\n"
+        + "    if (g) return g\n"
+        + "  }\n"
+        + "  const g4Notes = await agent(\n"
+        + "    'Gate 4 was measured again in Phase 8, on code that changed after the release documents were written.\\nREPO: ' + REPO + '\\n'\n"
+        + "    + '1. Edit ' + REPO + '/RELEASE_NOTES.md IN PLACE. Update only what the new measurement changed: the date, the release commit (the latest `Gate4 PASS` commit in git log), the Gate 4 score and quality figures (.methodology/gate4_result.json, 06-quality/QUALITY_REPORT.md), the fixes committed since the previous `Gate4 PASS` commit, and any known limitation those fixes closed. The release tag is made after this step: name it only as `the harness-v4 tag of this release`. Keep every other section and statement.\\n'\n"
+        + "    + '2. `git -C ' + REPO + ' add RELEASE_NOTES.md && git -C ' + REPO + ' commit -m \"docs(P8): release notes for the re-measured Gate 4\" || true`\\n\\n'\n"
+        + "    + 'Verdict: report via the StructuredOutput tool: pass=true ONLY if the file states the new score and commit and is committed; reason = one line.\\n\\n'\n"
+        + "    + 'SCOPE RULES:\\n- ONLY RELEASE_NOTES.md. DO NOT edit QUALITY_REPORT.md (rendered) or FINAL_SIGN_OFF.md (the Phase 6 signature).\\n- DO NOT touch code or tests, run gates, tag, or push.',\n"
+        + "    { label: 'gate4-notes', phase: 'Gate 4 Re-check', agentType: 'general-purpose', schema: VERDICT_SCHEMA },\n"
+        + "  )\n"
+        + "  if (!(g4Notes && g4Notes.pass === true)) return halt('gate4-notes', { error: 'RELEASE_NOTES.md was not updated for the re-measured Gate 4', reason: g4Notes ? String(g4Notes.reason ?? '').slice(-500) : 'agent returned null' })\n"
+        + "  const g4Tag = await agent(\n"
+        + f"    'Run EXACTLY this command via the Bash tool:\\n`{cli}gate-covers --gate 4 --project ' + REPO + ' && {cli}gate4-tag --project ' + REPO\n"
+        + "    + ' && git -C ' + REPO + ' push origin --tags && ' + PY + ' ' + REPO + '/harness/scripts/phase8_doc_gen.py --project ' + REPO + '; echo RC=$?`\\n'\n"
+        + "    + 'It tags the re-measured release and re-renders 08-config/ from the new verdict. Report via the StructuredOutput tool: rc = the integer on the final RC= line.',\n"
+        + "    { label: 'gate4-retag', phase: 'Gate 4 Re-check', agentType: 'general-purpose', schema: RC_SCHEMA },\n"
+        + "  )\n"
+        + "  if (!(g4Tag && g4Tag.rc === 0)) return halt('gate4-retag', { error: 'Gate 4 re-ran in Phase 8 but its release tag or checklist was not refreshed (rc ' + (g4Tag ? g4Tag.rc : 'none') + ')' })\n"
+        + "}\n"
+    )
 
 
 def _render_config_docs() -> str:
@@ -108,7 +147,7 @@ def generate_phase8() -> str:
         "",
         B.WRITE_SCOPE_BLOCK,
         "",
-        B.render_schemas(["VERDICT_SCHEMA", "RC_SCHEMA", "FR_STEP_SCHEMA", "ENV_CHECK_SCHEMA", "CTX_SCHEMA", "DELTA_FAST_SCHEMA", "PHASE_SCHEMA"]),
+        B.render_schemas(["VERDICT_SCHEMA", "RC_SCHEMA", "FR_STEP_SCHEMA", "ENV_CHECK_SCHEMA", "CTX_SCHEMA", "DELTA_FAST_SCHEMA", "PHASE_SCHEMA", "GATE_VERIFY_SCHEMA", "DA_CHALLENGE_SCHEMA"]),
         B.render_change_review(),  # Round 114 站6
         B.render_entry_preflight(
             phase=8, gate_num=4, gate_owner_phase=6, prev_phase=7,
@@ -124,6 +163,8 @@ def generate_phase8() -> str:
             forbidden_note="- DO NOT run push-milestone / generate config docs / create archive.\\n",
             verifier_role="CONFIG-AWARE VERIFIER",
         ),
+        render_run_gate4(),
+        _render_gate4_recheck(),
         _render_config_docs(),
         B.render_artifacts_commit(
             paths=["08-config/CONFIG_RECORDS.md", "08-config/RELEASE_CHECKLIST.md", ".methodology"],

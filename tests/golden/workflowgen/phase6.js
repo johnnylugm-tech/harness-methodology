@@ -397,23 +397,24 @@ if (!(preflightReport && preflightReport.pass === true)) {
   return halt('preflight', { error: 'Phase 6 preflight did not PASS', reason: preflightReport ? String(preflightReport.reason ?? '').slice(-600) : 'agent returned null (skipped or terminal API error)' })
 }
 
+async function runGate4(box) {
 
 // ══════════════════════════════════════════════════════════════════════════
 // Phase: Gate 4
 // ══════════════════════════════════════════════════════════════════════════
 
-phase('Gate 4')
+phase(box.phase)
 log('Gate 4 full-project eval (composite ≥85, 16 dims: 13 self-scored + mutation_testing/architecture/traceability framework-owned)')
 let gate4Pass = false, gate4Report = '', gate4Blocked = false
 // Gate 4 pre-flight GUARD: only state.json.last_gate >= 4 proves this gate was
 // truly finalized (SSI dims passed AND Phase Truth passed) — see harness_cli.py finalize-gate.
-{
+if (!box.fresh) {
   const _precheckCmd = `${PY} -c "import json; lg=json.load(open('${REPO}/.methodology/state.json')).get('last_gate'); print(json.dumps({'qc': isinstance(lg,int) and lg >= 4, 'last_gate': lg}))"`
   try {
     const _preVerdict = await dispatch(
       'Run EXACTLY this command via the Bash tool:\n`' + _precheckCmd + '; echo RC=$?`\n'
       + 'Then report via the StructuredOutput tool: pass = true ONLY if the output line starts with `{"qc": true`; reason = the verbatim JSON line (excluding the RC= line).',
-      { label: 'gate4-precheck', phase: 'Gate 4', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
+      { label: 'gate4-precheck', phase: box.phase, agentType: 'general-purpose', schema: VERDICT_SCHEMA },
     )
     if (_preVerdict && _preVerdict.pass === true) {
       gate4Pass = true
@@ -431,7 +432,7 @@ if (!gate4Pass) for (let round = 1; round <= 3; round++) {
   const daPrompt = (dim) => 'YOU ARE THE GATE-4 DEVIL\'S ADVOCATE for "' + dim + '", ROUND ' + round + '. REPO: ' + REPO + '\n'
     + 'Read the source and ' + REPO + '/.methodology/gate_evidence/ for this dim; write the strongest critique of its design and of how it is measured (>=120 chars, cite file:line you read). StructuredOutput: dim = "' + dim + '", challenge = the critique. READ ONLY — edit nothing, run no git/gate commands, never touch harness/.'
   const daOk = (dim, r) => !!(r && r.dim === dim && String(r.challenge || '').trim().length >= 120)
-  const daAsk = async (dim, sfx) => await dispatch(daPrompt(dim), { label: 'gate4-da-' + dim + '-r' + round + sfx, phase: 'Gate 4', agentType: 'general-purpose', schema: DA_CHALLENGE_SCHEMA })
+  const daAsk = async (dim, sfx) => await dispatch(daPrompt(dim), { label: 'gate4-da-' + dim + '-r' + round + sfx, phase: box.phase, agentType: 'general-purpose', schema: DA_CHALLENGE_SCHEMA })
   const daRaw = await __fanout(() => parallel(DA_DIMS.map((dim) => () => daAsk(dim, ''))))
   for (let i = 0; i < DA_DIMS.length; i++) if (!daOk(DA_DIMS[i], daRaw[i])) daRaw[i] = await daAsk(DA_DIMS[i], '-retry')
   const daMissing = DA_DIMS.filter((dim, i) => !daOk(dim, daRaw[i]))
@@ -452,7 +453,7 @@ if (!gate4Pass) for (let round = 1; round <= 3; round++) {
     + '6. G4c — run BACKGROUNDED (writes QUALITY_REPORT.md + HANDOVER.md + pushes on PASS; also the commit point for any code/test fixes from steps 3-5 above — same class of risk as GATE2\'s G2c, a single opaque Bash call with no visible output until it returns is exactly the shape the 180s stall watchdog kills):\n   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py finalize-gate --gate 4 --phase 6 --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/gate4_finalize_r' + round + '.log 2>&1 & echo $!` — note the printed PID.\n   b. Poll: every 15s run `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Repeat until DONE (cap 40 polls / ~10min). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), report "GATE4: TIMEOUT".\n   c. Once DONE: `cat ' + WRITE_SCOPE_TMP + '/gate4_finalize_r' + round + '.log` for the full output — identical to what a synchronous run would have printed.\n\n'
     + 'Report final line: "GATE4: PASS" (composite ≥85 AND all dims ≥ threshold AND DA artifacts present AND D4 ≥90% AND CRG architecture ≥80) or "GATE4: FAIL — <failing dims>".\n\n'
     + 'SCOPE RULES:\n- DO NOT generate RELEASE_NOTES/FINAL_SIGN_OFF (next phase) or run advance-phase / git tag.\n- DO NOT edit gate4_result.json, mutation_score.json, or any evidence file to fake/reconstruct a score — fix code (a DA `response` is the only hand-authored part; a DA `challenge` is copied verbatim from DA CHALLENGES), or record TIMEOUT if a backgrounded call genuinely times out.\n- DO NOT cite a framework exclusion/deferral rule you cannot point to in harness source — an uncited shortfall is real.\n- DO NOT hand-write or rewrite 06-quality/QUALITY_REPORT.md — finalize-gate is its sole author and now renders DA-waiver dimensions correctly (raw score + PASS (DA-waiver)); a hand-edited copy only creates an uncommitted second source.\n- DO NOT run scripts/build_traceability.py directly against the project root, and DO NOT hand-author TRACEABILITY_MATRIX.overlay.yaml overrides — the canonical matrix is 01-requirements/TRACEABILITY_MATRIX.md, auto-refreshed by advance-phase; a root-level copy or a hand-written overlay only creates an untracked duplicate with no effect on this gate.\n- DO NOT modify harness/ (HR-17).\n- ONLY run-gate/DA-defence/eval/finalize/spec-coverage/crg-arch-check + code fixes.',
-    { label: 'gate4-r' + round, phase: 'Gate 4', agentType: 'general-purpose' },
+    { label: 'gate4-r' + round, phase: box.phase, agentType: 'general-purpose' },
   ) } catch (e) {
     log('  Gate 4 agent threw: ' + String(e.message ?? e).slice(0, 80) + ' -- retrying')
     gate4Report = ''
@@ -468,7 +469,7 @@ if (!gate4Pass) for (let round = 1; round <= 3; round++) {
     + '`pip install -q code-review-graph==2.3.6 igraph==1.0.0 >/dev/null 2>&1; ' + PY + ' ' + REPO + '/harness_cli.py verify-gate --project ' + REPO + ' --gate 4 --phase 6 --spec-threshold 90.0; echo "RC=$?"`\n'
     + 'It runs all three of Gate 4\'s checks — state.json last_gate >= 4, spec-coverage, and the CRG architecture floor — and appends the verdict, with a digest of the tree it measured, to .methodology/gate_verify.jsonl. advance-phase re-derives that digest and refuses a phase whose exit gate has no matching PASS, so a verdict you did not actually produce cannot carry the phase.\n'
     + 'Then report via the StructuredOutput tool: verify_rc = the exact numeric exit code echoed on the final RC= line; detail = the command\'s last [verify-gate] line.',
-    { label: 'gate4-verify-r' + round, phase: 'Gate 4', agentType: 'general-purpose', schema: GATE_VERIFY_SCHEMA },
+    { label: 'gate4-verify-r' + round, phase: box.phase, agentType: 'general-purpose', schema: GATE_VERIFY_SCHEMA },
   )
   gate4Pass = !!(g4v && g4v.verify_rc === 0)
   if (gate4Pass) { log('  Gate 4 PASS [harness-verified: verify-gate rc=0, verdict recorded in gate_verify.jsonl]'); break }
@@ -482,11 +483,15 @@ if (!gate4Pass) {
   const gate4Deferred = await dispatch(
     'Run EXACTLY this via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py write-deferred-fixes --project ' + REPO + ' --gate 4 --phase 6 --d4-threshold 90.0; echo RC=$?`\n'
     + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',
-    { label: 'deferred-fixes-g4', phase: 'Gate 4', agentType: 'general-purpose', schema: RC_SCHEMA },
+    { label: 'deferred-fixes-g4', phase: box.phase, agentType: 'general-purpose', schema: RC_SCHEMA },
   )
   if (!(gate4Deferred && gate4Deferred.rc === 0)) log('  WARNING: write-deferred-fixes did not exit 0 — .methodology/deferred_fixes.md may be missing')
   return halt('gate4', { error: 'Gate 4 did not PASS in 3 rounds (HR-08; write deferred_fixes.md + escalate to human)', owner: 'project', raw: String(gate4Report ?? '').slice(-600) })
 }
+return null
+}
+
+{ const g = await runGate4({ phase: 'Gate 4' }); if (g) return g }
 
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -776,7 +781,7 @@ log('Phase 6 workflow complete. Open .methodology/phase7_plan.md to continue.')
 return {
   phase_complete: true,
   phase: 6,
-  gate4_status: gate4Pass ? 'PASS' : 'unknown',
+  gate4_status: 'PASS',
   // Pre-existing latent bug fixed 2026-07-02: this line referenced `peerReport`,
   // a for-block const out of scope here — the final return would have thrown
   // ReferenceError after everything passed. peerVerdict is the in-scope truth.

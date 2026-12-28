@@ -259,7 +259,7 @@ def _precheck_per_fr_gate1_and_phase_truth(_fr_ids_for_finalize, _invalid_finali
     Round 81 站6. See the note above the first `_precheck_*` for what
     makes this a move rather than a rewrite.
     """
-    if completed_phase >= 3 and _fr_ids_for_finalize:
+    if completed_phase in ADVANCE_GATE1_CHECK_PHASES and _fr_ids_for_finalize:
         _missing_fr_finalize: list[str] = []
         for _frid in _fr_ids_for_finalize:
             # v2.13: pass completed_phase so the path matches finalize-gate's
@@ -278,7 +278,8 @@ def _precheck_per_fr_gate1_and_phase_truth(_fr_ids_for_finalize, _invalid_finali
                     # (gate1_evidence.gate1_verdict_carries — the rule run-fr-step's
                     # GATE1-DELTA skips on, Round 119 站3): completed_phase's own
                     # sentinel was just proven absent above.
-                    if gate1_evidence.gate1_verdict_carries(_frid, project) is not None:
+                    if gate1_evidence.gate1_verdict_carries(
+                            _frid, project, advancing=completed_phase) is not None:
                         continue
                 except Exception as exc:
                     print(f"[WARN] advance-phase: DELTA auto-skip check for {_frid} "
@@ -701,6 +702,28 @@ def _precheck_spec_citations_land_on_content(
     except Exception as exc:  # pylint: disable=broad-exception-caught
         print(f"[WARN] SPEC citation check skipped: {exc}", file=sys.stderr)
         return None
+
+
+def _precheck_gate4_measured_this_code(completed_phase, project) -> "int | None":
+    """Phase 8 closes only on a Gate 4 PASS for the code being released (Round 132 站6).
+
+    Asked while the project is IN Phase 8: Phase 9 changes code by ticket, and
+    re-verifying a closed Phase 8 there is not a release.
+    """
+    if completed_phase != 8 or load_state(project, lenient=True).get("current_phase") != 8:
+        return None
+    from cli.exit_codes import EX_ADVANCE_GATE_VERDICT_MISSING
+    from core.quality_gate.gate1_evidence import moved_since_gate_pass
+
+    sha, moved = moved_since_gate_pass(project, 4)
+    if sha and not moved:
+        return None
+    print("\n[BLOCKED] advance-phase: Gate 4 did not measure the code being released.\n  "
+          + (f"{len(moved)} source/test file(s) changed since its PASS at {sha[:9]}: "
+             f"{', '.join(moved[:10])}" if sha else "There is no standing Gate 4 PASS.")
+          + "\n  Fix: re-run Gate 4 (run-gate / finalize-gate --gate 4 --phase 6), then "
+          "gate4-tag. The Phase 8 workflow does both; relaunch it.", file=sys.stderr)
+    return EX_ADVANCE_GATE_VERDICT_MISSING
 
 
 def _precheck_open_decisions_are_not_due(

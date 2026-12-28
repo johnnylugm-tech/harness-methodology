@@ -87,3 +87,62 @@ def test_resume_does_not_send_an_unchanged_fr_back_to_tdd(tmp_path, monkeypatch,
     project = _project(tmp_path, monkeypatch)
     cmd_resume_fr_phase(argparse.Namespace(project=str(project), phase=7))
     assert "TDD-RED" not in capsys.readouterr().out
+
+
+# Round 132 站6: the phase's own exit gate edits code after the per-FR step.
+def _advance_asks(project: Path, phase: int, capsys) -> bool:
+    """True when advance-phase demands a per-FR receipt FR-01 does not have."""
+    from cli.advance_prechecks import _precheck_per_fr_gate1_and_phase_truth
+
+    _precheck_per_fr_gate1_and_phase_truth(["FR-01"], [], [], phase, project)
+    return "Gate 1 per-FR" in capsys.readouterr().out
+
+
+def _enter(project: Path, phase: int) -> None:
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=project, text=True,
+                         capture_output=True, check=True).stdout.strip()
+    (project / ".methodology/state.json").write_text(json.dumps(
+        {"current_phase": phase, "phase_completed": {str(phase - 1): {"sha": sha}}}))
+    _commit(project, f"handover: advance to Phase {phase}")
+
+
+def _exit_gate_passes(project: Path, gate: int, subject: str) -> None:
+    path = project / ".methodology/quality_manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["gate_results"][f"gate{gate}"] = {"quality_complete": True}
+    path.write_text(json.dumps(manifest))
+    _commit(project, subject)
+
+
+def _edit(project: Path, name: str = "b.py") -> None:
+    (project / SRC / "pkg" / name).write_text("X = 1\n")
+
+
+def test_phase_6_has_no_per_fr_step_so_its_exit_does_not_ask_for_one(tmp_path, monkeypatch, capsys):
+    project = _project(tmp_path, monkeypatch)
+    _enter(project, 6)
+    _edit(project)
+    _exit_gate_passes(project, 4, "release(P6): Gate4 PASS score=98.3 — pipeline complete")
+    assert not _advance_asks(project, 6, capsys)
+    assert g.gate1_verdict_carries("FR-01", project) is None  # Phase 7 re-evaluates it
+
+
+def test_a_fix_the_exit_gate_measured_does_not_reopen_a_carried_verdict(tmp_path, monkeypatch, capsys):
+    project = _project(tmp_path, monkeypatch)
+    _enter(project, 8)
+    _edit(project)
+    assert _advance_asks(project, 8, capsys)  # nothing has measured the edit
+    _exit_gate_passes(project, 4, "release(P6): Gate4 PASS score=98.3 — pipeline complete")
+    assert not _advance_asks(project, 8, capsys)
+    _edit(project, "c.py")
+    _commit(project, "fix: after the gate")
+    assert _advance_asks(project, 8, capsys)
+
+
+def test_a_verdict_already_stale_on_entry_is_not_covered_by_the_exit_gate(tmp_path, monkeypatch, capsys):
+    project = _project(tmp_path, monkeypatch)
+    _edit(project)
+    _commit(project, "fix: another FR, last phase")
+    _enter(project, 8)
+    _exit_gate_passes(project, 4, "release(P6): Gate4 PASS score=98.3 — pipeline complete")
+    assert _advance_asks(project, 8, capsys)

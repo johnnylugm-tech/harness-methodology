@@ -42,6 +42,7 @@ from pathlib import Path
 
 from harness.handover_generator import HandoverGenerator
 from harness.fr_progress_tracker import FRProgressTracker
+from core.state_io import load_state
 from core.utils.project_layout import ProjectLayout
 
 # Harness runtime artifacts that pollute git history
@@ -664,10 +665,17 @@ class GitStrategy:
             ],
         }
 
+        # Round 132 站6: Phase 8 re-runs Gate 4; the note must not send the
+        # reader back to Phase 7.
+        current = load_state(self.project, lenient=True).get("current_phase")
+        rerun = gate_num == 4 and current == 8
+        if rerun:
+            next_steps_map[4] = ["Continue Phase 8: relaunch its workflow"]
         _prev_handover = self._snapshot_handover()
         self._write_handover(
             checkpoint_id=self._cp(cp_map.get(gate_num, f"P{phase}-gate{gate_num}")),
             phase={2: 3, 3: 4, 4: 6}.get(gate_num, phase),
+            resume_phase=8 if rerun else None,
             background=background or f"Gate {gate_num} PASS — quality cycle complete.",
             status=f"Gate {gate_num} PASS: score={score:.1f}. {suffix}".strip(),
             steps=next_steps_map.get(gate_num, ["Review gate results and proceed."]),

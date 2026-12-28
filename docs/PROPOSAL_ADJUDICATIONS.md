@@ -12080,3 +12080,13 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **量測**:taskq-cool 的 TEST_SPEC 五輪共 16 筆 medium/high。第 1 輪留下的 2 筆 medium 在第 4 輪再被退回,其中一筆升為 high;其餘多為每輪新提出的問題。
 - **誠實邊界**:本站只消除重複退回。每輪都有新 gap 的情形不受影響,第 5 輪仍可能未收斂而停下。
 
+### 站6 — Gate 4 之後改的程式沒有人評
+
+- **缺陷(harness + workflow JS)**:P7/P8 的 per-FR 重評會改程式與測試。13 個有 Gate 4 PASS 的專案有 9 個在其後改過,release tag 與清單仍指向舊的量測。
+- **正解(老闆裁決)**:P8 在 per-FR 之後問 `gate-covers`;有變就重跑 Gate 4(與 P6 共用同一份 `runGate4`)、重打 tag、重產清單。`advance-phase --completed 8` 問同一個問題。
+- **連帶缺陷(harness,Round 119 起)**:`advance-phase` 對 P3 起每個 phase 都要求 per-FR 的 Gate 1 receipt,而 P6 沒有 per-FR 步驟;Gate 4 在 P6 修了任何程式,沿用就全部失效,出口擋下 10 個 FR 且無步驟可解(taskq-cool 的 P6 樹上重現)。P4 與 P8 的沿用者同理。現在只在 `ADVANCE_GATE1_CHECK_PHASES` 要求;沿用的判定在進入該 phase 時仍成立、其後變更又由該 phase 的 Gate 3/4 PASS 涵蓋者,視同有 receipt。下一個 phase 的 per-FR 仍照嚴格規則重評。
+- 已核准的 `RELEASE_NOTES.md` 不再被 finalize 的 commit 清單底稿覆蓋(taskq-cool 副本重放時「Known limitations」整段消失;查過的 11 個專案中 8 個是撰寫過的版本)。P8 重跑後就地更新它,再由 Advance 的變更審查把關。
+- 重產清單同理:`phase8_doc_gen` 原本無條件覆寫兩份 08-config 文件,P8 續跑時已寫好的環境變數表、rollback 步驟與人工段落會變回樣板。現在 `CONFIG_RECORDS.md` 有 Human Context 段即不動;`RELEASE_CHECKLIST.md` 只重產框架的部分。
+- PASS 之後、打 tag 之前中斷者,`gate-covers --released` 回 2:只補文件與 tag,不重跑 gate。
+- 同一天同分數的第二次 PASS 另取 `-rN`,舊 tag 不動。push 失敗而被回滾的 PASS,其 commit 不算數。
+

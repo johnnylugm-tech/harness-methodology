@@ -197,6 +197,14 @@ DISPATCH_REGISTRY: list[tuple[str, str, str, str]] = [
     (r"^hunt-gate-done$", "carrier", "schema",
      "state.json last_gate >= 3 transcribed (VERDICT_SCHEMA), the gate3-precheck "
      "predicate; pass skips the hunt, which only feeds Gate 3; null still hunts"),
+    (r"^gate4-covers$", "carrier", "schema",
+     "gate-covers rc transcribed (RC_SCHEMA); anything but 0 re-runs Gate 4, "
+     "and advance-phase asks the same question deterministically"),
+    (r"^gate4-notes$", "mixed", "schema",
+     "Phase 8 edits RELEASE_NOTES.md in place for the re-measured Gate 4 "
+     "(VERDICT_SCHEMA); Advance's change review judges the edit"),
+    (r"^gate4-retag$", "carrier", "schema",
+     "gate-covers && gate4-tag && push --tags && phase8_doc_gen rc (RC_SCHEMA)"),
     (r"^hunt-current$", "carrier", "schema",
      "bug-hunt-current rc transcribed into RC_SCHEMA; rc 0 (every hunted file "
      "unchanged or changed only by the report's fix commits) skips the hunt"),

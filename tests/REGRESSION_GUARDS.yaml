@@ -7265,6 +7265,7 @@
 - test: tests/test_a_red_product_suite_is_a_red_build.py::test_the_log_says_why_a_test_is_red
   bug: "D4 named a red test without its assertion message, so a CI-only failure could not be diagnosed from the log"
   fixed_in: "Round 131"
+
 - test: tests/test_fail_fast_does_not_shrink_a_measurement.py::test_every_test_is_counted_when_the_project_stops_at_the_first_failure
   bug: "a project's addopts = -x cut every framework measurement at the first red test (14 of 223)"
   fixed_in: "Round 132"
@@ -7279,5 +7280,21 @@
 
 - test: tests/test_a_halt_names_the_exit_it_stopped_on.py::test_the_failed_commands_exit_names_the_owner
   bug: "an advance or milestone halt was owned by unknown although the CLI knew the exit code"
+  fixed_in: "Round 132"
+
+- test: tests/test_gate4_covers_the_released_code.py::test_advance_phase_refuses_phase_8_and_names_the_files
+  bug: "P7/P8 changed source after Gate 4 and the release kept the old verdict and tag"
+  fixed_in: "Round 132"
+
+- test: tests/test_gate4_covers_the_released_code.py::test_a_second_pass_on_one_day_gets_its_own_tag
+  bug: "gate4-tag called a tag on older code already done"
+  fixed_in: "Round 132"
+
+- test: tests/test_a_gate1_verdict_that_still_holds_carries.py::test_phase_6_has_no_per_fr_step_so_its_exit_does_not_ask_for_one
+  bug: "advance-phase 6 asked every FR for a Gate 1 receipt once Gate 4 had fixed code, and Phase 6 has no step that makes one"
+  fixed_in: "Round 132"
+
+- test: tests/test_gate4_covers_the_released_code.py::test_a_second_gate_4_keeps_the_reviewed_release_notes
+  bug: "finalize-gate 4 rewrote RELEASE_NOTES.md from a commit list over the notes Phase 6 had written and reviewed"
   fixed_in: "Round 132"
 

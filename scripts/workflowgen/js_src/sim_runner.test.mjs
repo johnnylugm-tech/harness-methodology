@@ -2528,6 +2528,45 @@ test('round127: an agent that answers after a silent one is believed', async () 
   assert.equal(result.session_limit_blocked, undefined)
   assert.equal(result.halt_step, 'preflight')
 })
+
+// ── Round 132 ────────────────────────────────────────────────────────────────
+const at8 = { match: /^phase-cursor/, respond: { current_phase: 8 } }
+for (const name of ['phase8-config.js', 'run-all.js']) {
+  test(`round132: ${name} re-runs Gate 4 when code moved after its PASS, then re-tags`, async () => {
+    const { events } = await runWorkflow(WF(name), makeHappyResponder([at8, { match: /^gate4-covers$/, respond: { rc: 1 } }, ...happyOverrides()]))
+    const ls = labelsOf(events)
+    const at = (l) => { const i = ls.indexOf(l); assert.ok(i >= 0, `${l} not dispatched: ${ls.join(' ')}`); return i }
+    assert.ok(at('gate4-covers') < at('gate4-r1') && at('gate4-r1') < at('gate4-notes') && at('gate4-notes') < at('gate4-retag'))
+    assert.ok(!ls.includes('gate4-precheck'), 'last_gate >= 4 is the stale verdict, not an answer')
+    assert.ok(at('gate4-retag') < ls.findIndex((l) => /^advance/.test(l)))
+  })
+  test(`round132: ${name} runs no Gate 4 in Phase 8 when nothing moved`, async () => {
+    const { events } = await runWorkflow(WF(name), makeHappyResponder([at8, ...happyOverrides()]))
+    assert.ok(!labelsOf(events).some((l) => /^gate4-(r|da|notes)/.test(l)))
+  })
+}
+
+test('round132: a PASS that was never tagged is tagged, not measured again', async () => {
+  const { events } = await runWorkflow(WF('phase8-config.js'), makeHappyResponder([at8, { match: /^gate4-covers$/, respond: { rc: 2 } }, ...happyOverrides()]))
+  const ls = labelsOf(events)
+  assert.ok(ls.includes('gate4-notes') && ls.includes('gate4-retag') && !ls.some((l) => /^gate4-r\d/.test(l)))
+})
+
+test('round132: release notes that were not updated stop the re-tag', async () => {
+  const { result, events } = await runWorkflow(WF('phase8-config.js'), makeHappyResponder([at8, { match: /^gate4-covers$/, respond: { rc: 1 } },
+    { match: /^gate4-notes$/, respond: { pass: false, reason: 'sim' } }, ...happyOverrides()]))
+  assert.equal(result.halt_step, 'gate4-notes')
+  assert.ok(!labelsOf(events).includes('gate4-retag'))
+})
+
+test('round132: a Phase 8 Gate 4 that fails stops the release', async () => {
+  const { result, events } = await runWorkflow(WF('phase8-config.js'), makeHappyResponder([at8,
+    { match: /^gate4-covers$/, respond: { rc: 1 } },
+    { match: /^gate4-verify-r/, respond: { verify_rc: 1, detail: 'sim' } }, ...happyOverrides()]))
+  assert.equal(result.halt_step, 'gate4')
+  assert.ok(!labelsOf(events).some((l) => /^(gate4-retag|advance)/.test(l)))
+})
+
 test('round132: a medium gap is for the author to close and for the reviewer to check first', async () => {
   const gap = { severity: 'medium', issue: 'AC-1.7 has no citation', evidence_type: 'real_invention' }
   const { events } = await runWorkflow(WF('phase1-requirements.js'), makeHappyResponder([

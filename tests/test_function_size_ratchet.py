@@ -129,7 +129,7 @@ _CEILINGS: dict[str, int] = {
     # does not allow otherwise.
     # 2026-10-07: 414 -> 422 — snapshot the rendered document/binding pair
     # before prechecks, then capture FSM state after entry-gate recovery.
-    "cli/phase_cmds.py::cmd_advance_phase": 422,
+    "cli/phase_cmds.py::cmd_advance_phase": 426,  # 2026-12-28: +4 — Round 132 站6/7: two precheck call sites. Previous: 422.
     # The tail of the advance: git commit, submodule bump, push, and the
     # rollback each of those needs. One run, because every prefix of it
     # binds something the rest reads — the same shape as

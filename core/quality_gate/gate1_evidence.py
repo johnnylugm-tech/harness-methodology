@@ -849,12 +849,12 @@ def exit_gate_still_covers(project: Path, gate: int, phase: int) -> bool:
                      if f"Gate{gate} PASS" in line.partition("\0")[2]), None)
     if gate_sha is None:
         return False
-    return _roots_unchanged_since(project, gate_sha)
+    return _roots_moved(project, gate_sha) == []
 
 
-def _roots_unchanged_since(project: Path, sha: str) -> bool:
-    """Neither a commit after *sha* nor the working tree touches the source or
-    test root. Anything unreadable answers False."""
+def _roots_moved(project: Path, sha: str, until: "str | None" = None) -> "list[str] | None":
+    """Source and test files that differ between *sha* and *until*, or, without
+    it, HEAD plus the working tree. None when git cannot answer."""
     import subprocess as _sp
 
     from core.utils.project_layout import ProjectLayout
@@ -862,21 +862,77 @@ def _roots_unchanged_since(project: Path, sha: str) -> bool:
     layout = ProjectLayout(project)
     roots = [layout.get_relative_str(layout.active_src_dir),
              layout.get_relative_str(layout.active_test_dir)]
-    out = []
-    for cmd in (["diff", "--name-only", sha, "HEAD", "--", *roots],
-                ["status", "--porcelain", "--", *roots]):
+    asked = [(["diff", "--name-only", sha, until or "HEAD", "--", *roots], 0)]
+    if until is None:
+        asked.append((["status", "--porcelain", "--", *roots], 3))
+    moved: set[str] = set()
+    for cmd, prefix in asked:
         try:
             r = _sp.run(["git", *cmd], capture_output=True, text=True,
                         cwd=str(project), timeout=30)
         except (OSError, _sp.SubprocessError):
-            return False
+            return None
         if r.returncode != 0:
-            return False
-        out.append(r.stdout)
-    return out == ["", ""]
+            return None
+        moved |= {line[prefix:] for line in r.stdout.splitlines()}
+    return sorted(moved)
 
 
-def gate1_verdict_carries(fr_id: str, project: Path) -> "str | None":
+def moved_since_gate_pass(project: Path, gate: int) -> "tuple[str | None, list[str]]":
+    """(*gate*'s latest PASS commit, source and test files changed since it).
+
+    Round 132 站6. P7 and P8 re-run Gate 1 per FR and commit what that fixes;
+    nothing then asked whether Gate 4 — the release verdict — had measured the
+    tree being released. 9 of 13 corpus projects with a Gate 4 PASS changed
+    source or tests after it, under a checklist reading "Gate 4 PASS". Read
+    from the gate's own commit, so a fresh clone answers the same. The commit
+    is None when there is no such record, when the manifest does not hold the
+    PASS (finalize-gate rolls it back if the push fails, and the commit stays),
+    or when git cannot answer.
+    """
+    import subprocess as _sp
+
+    from core.state_io import load_quality_manifest
+
+    record = (load_quality_manifest(project, lenient=True).get("gate_results") or {}).get(f"gate{gate}")
+    if not (isinstance(record, dict) and record.get("quality_complete") is True):
+        return None, []
+    # The subject, not the message: a later commit may quote this one in its body.
+    mark = f"): Gate{gate} PASS score="
+    try:
+        log = _sp.run(["git", "log", "-F", f"--grep={mark}", "--format=%H%x00%s"],
+                      capture_output=True, text=True, cwd=str(project), timeout=30).stdout
+    except (OSError, _sp.SubprocessError):
+        return None, []
+    sha = next((h for h, _, subject in (ln.partition("\0") for ln in log.splitlines())
+                if mark in subject), None)
+    moved = _roots_moved(project, sha) if sha else None
+    return (None, []) if moved is None else (sha, moved)
+
+
+def exit_gate_covers_since_entry(project: Path, phase: int, verdict_sha: str) -> bool:
+    """Was everything that moved after *verdict_sha* moved in *phase* and
+    measured by the full-project gate that closed over it?
+
+    Round 132 站6. The carry rule below asks at advance time, and by then the
+    phase's own exit gate may have fixed code: an FR that rightly carried at the
+    per-FR step then had neither a receipt nor a carried verdict. An FR that was
+    re-evaluated keeps its receipt through the same fix, so this gives the
+    carried one the same standing — no more: the verdict must still have held
+    when the phase began, and that gate's PASS must cover the tree.
+    """
+    from core.state_io import load_state
+
+    gate = {4: 3, 8: 4}.get(phase)
+    closed = load_state(project, lenient=True).get("phase_completed") or {}
+    entry = (closed.get(str(phase - 1)) or {}).get("sha")
+    if gate is None or not entry or _roots_moved(project, verdict_sha, entry) != []:
+        return False
+    sha, moved = moved_since_gate_pass(project, gate)
+    return sha is not None and not moved
+
+
+def gate1_verdict_carries(fr_id: str, project: Path, *, advancing: "int | None" = None) -> "str | None":
     """The commit of *fr_id*'s latest Gate 1 PASS when that verdict still holds.
 
     Round 119 站3. It holds when nothing it was taken on has moved: the
@@ -887,6 +943,8 @@ def gate1_verdict_carries(fr_id: str, project: Path) -> "str | None":
     skips on it and advance-phase exempts the FR's missing receipt on it —
     they used to disagree, so P5/P7/P8 re-ran every FR that advance would have
     let through (taskq-retry: 30 re-evaluations of an unchanged tree).
+    *advancing* is the phase advance-phase is closing: see
+    `exit_gate_covers_since_entry`.
     """
     import subprocess as _sp
 
@@ -903,7 +961,8 @@ def gate1_verdict_carries(fr_id: str, project: Path) -> "str | None":
     except (OSError, _sp.SubprocessError):
         return None
     sha = r.stdout.strip() if r.returncode == 0 else ""
-    if not sha or not _roots_unchanged_since(project, sha):
+    if not sha or (_roots_moved(project, sha) != [] and not (
+            advancing and exit_gate_covers_since_entry(project, advancing, sha))):
         return None
     try:
         judged_by = json.loads(per_fr_result_path(project, 1, fr_id)

@@ -102,6 +102,7 @@ export const meta = {
     { title: 'P8 · Env Check' },
     { title: 'P8 · Load FRs' },
     { title: 'P8 · Per-FR Delta' },
+    { title: 'P8 · Gate 4 Re-check' },
     { title: 'P8 · Config Docs' },
     { title: 'P8 · Artifacts Commit' },
     { title: 'P8 · Archive' },
@@ -476,6 +477,95 @@ async function reviewChangedDeliverables(phaseNum, box) {
     if (!(w && w.rc === 0)) return halt('change-review', { error: 'write-approval --bind-context did not record the change review of ' + id, rc: w ? w.rc : null })
   }
   return res.stale.length
+}
+
+
+async function runGate4(box) {
+
+
+phase(box.phase)
+log('Gate 4 full-project eval (composite ≥85, 16 dims: 13 self-scored + mutation_testing/architecture/traceability framework-owned)')
+let gate4Pass = false, gate4Report = '', gate4Blocked = false
+if (!box.fresh) {
+  const _precheckCmd = `${PY} -c "import json; lg=json.load(open('${REPO}/.methodology/state.json')).get('last_gate'); print(json.dumps({'qc': isinstance(lg,int) and lg >= 4, 'last_gate': lg}))"`
+  try {
+    const _preVerdict = await dispatch(
+      'Run EXACTLY this command via the Bash tool:\n`' + _precheckCmd + '; echo RC=$?`\n'
+      + 'Then report via the StructuredOutput tool: pass = true ONLY if the output line starts with `{"qc": true`; reason = the verbatim JSON line (excluding the RC= line).',
+      { label: 'gate4-precheck', phase: box.phase, agentType: 'general-purpose', schema: VERDICT_SCHEMA },
+    )
+    if (_preVerdict && _preVerdict.pass === true) {
+      gate4Pass = true
+      log('  Gate 4 PRE-FLIGHT PASS — state.json last_gate >= 4 (gate truly finalized); skipping round loop')
+    } else {
+      log('  Gate 4 pre-flight: not yet finalized — proceeding to round loop')
+    }
+  } catch (e) {
+    log('  Gate 4 pre-flight threw: ' + String(e.message ?? e).slice(0, 120) + ' — proceeding to round loop')
+  }
+}
+if (!gate4Pass) for (let round = 1; round <= 3; round++) {
+  log('  Gate 4 round ' + round + '/3')
+  const DA_DIMS = ['architecture', 'readability', 'error_handling', 'documentation', 'performance']
+  const daPrompt = (dim) => 'YOU ARE THE GATE-4 DEVIL\'S ADVOCATE for "' + dim + '", ROUND ' + round + '. REPO: ' + REPO + '\n'
+    + 'Read the source and ' + REPO + '/.methodology/gate_evidence/ for this dim; write the strongest critique of its design and of how it is measured (>=120 chars, cite file:line you read). StructuredOutput: dim = "' + dim + '", challenge = the critique. READ ONLY — edit nothing, run no git/gate commands, never touch harness/.'
+  const daOk = (dim, r) => !!(r && r.dim === dim && String(r.challenge || '').trim().length >= 120)
+  const daAsk = async (dim, sfx) => await dispatch(daPrompt(dim), { label: 'gate4-da-' + dim + '-r' + round + sfx, phase: box.phase, agentType: 'general-purpose', schema: DA_CHALLENGE_SCHEMA })
+  const daRaw = await __fanout(() => parallel(DA_DIMS.map((dim) => () => daAsk(dim, ''))))
+  for (let i = 0; i < DA_DIMS.length; i++) if (!daOk(DA_DIMS[i], daRaw[i])) daRaw[i] = await daAsk(DA_DIMS[i], '-retry')
+  const daMissing = DA_DIMS.filter((dim, i) => !daOk(dim, daRaw[i]))
+  if (daMissing.length) return halt('gate4-da', { error: 'Gate 4 round ' + round + ': no valid DA challenge for ' + daMissing.join(', ') + ' after a retry — challenger dispatch failure, not a quality result; relaunch', owner: 'infra' })
+  const daChallenges = DA_DIMS.map((dim, i) => ({ dim: dim, challenge: String(daRaw[i].challenge).trim() }))
+  try { gate4Report = await dispatch(
+    'YOU ARE THE GATE-4 ORCHESTRATOR (Phase 6 — full project quality). ROUND ' + round + '.\n'
+    + 'REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
+    + 'Pre-Gate: confirm all FRs merged to main + no open critical/high from Gate 3.\n\n'
+    + 'DA CHALLENGES (one independent challenger agent per dim, dispatched by the workflow):\n' + JSON.stringify(daChallenges) + '\n\n'
+    + 'Steps:\n'
+    + '1. G4a: `' + PY + ' ' + REPO + '/harness_cli.py run-gate --gate 4 --phase 6 --project ' + REPO + '` (CRG recon runs inside). Read the printed prompt.\n'
+    + '2. A3 DA CHALLENGE (artifact-backed — finalize-gate validates this BEFORE scoring): the workflow has already dispatched one independent CHALLENGER agent per Tier 3 dim; their critiques are in DA CHALLENGES above. For EACH dim copy its `challenge` VERBATIM (do not edit, shorten or replace it) and write your own defence as `response`. Write into .sessi-work/gate4_result.json:\n   "devil_advocate": {"architecture":true,"readability":true,"error_handling":true,"documentation":true,"performance":true},\n   "devil_advocate_evidence": {"<dim>": {"challenger_model":"claude","challenge":"<≥120 chars actual critique>","response":"<≥120 chars defence>"}, ...}.\n   A bare boolean is NOT accepted. A DA challenge documents a design; it does NOT lift a threshold — no dimension is waivable (Round 38). If architecture scores low, fix the structure, or calibrate `crg_excludes` / `crg_cohesion_healthy` in .methodology/harness_config.json (committed, so CI applies it too).\n'
+    + '3. G4b: Evaluate ALL Gate 4 dimensions inline per ' + REPO + '/harness/harness/ssi/prompts/evaluate_dimension.md → .sessi-work/gate4_result.json.\n   16 dims per gate4_p6_full.yaml: linting(90) type_safety(85) test_coverage(80) security(80) secrets_scanning(100) license_compliance(100) mutation_testing(70) architecture(80) readability(80) error_handling(80) documentation(75) performance(75) integration_coverage(75) test_assertion_quality(70) execute_verification_target(100) traceability(100).\n   (A project\'s feature flags can remove dims; the `dimensions:` list run-gate just printed is the authoritative one.)\n   FRAMEWORK-OWNED (do NOT self-score — finalize-gate computes these and overwrites what you write): mutation_testing (mutmut), architecture (code-review-graph), traceability (harness-trace).\n   Fix failing dims at ROOT CAUSE in code.\n   CITATION REQUIRED: any tool_evidence sentence that names a specific NFR/FR as the CAUSE of a skip or failure (e.g. "N skipped for feature-flagged NFR-08") must be verified per-skip against the actual docstring/name tag of that test before being written — do NOT attribute a whole skip count to one NFR without checking each skipped test individually; a wrong blanket attribution is a fabrication, not a summary.\n   mutation_testing re-run MUST be BACKGROUNDED (mutmut can take up to 3600s; a synchronous call is silently truncated at ~10min, which is exactly how a fabricated score happens):\n   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py mutation-test-score --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/mutation_g4_r' + round + '.log 2>&1 & echo $!` — note the PID.\n   b. Poll every 15s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap 240 polls / ~60min). Past cap → `kill <PID>`, record TIMEOUT for mutation_testing — never hand-write a score.\n   c. DONE → `cat ' + WRITE_SCOPE_TMP + '/mutation_g4_r' + round + '.log`; this already wrote ' + REPO + '/.methodology/mutation_score.json — read it back, never author it.\n'
+    + '4. D4 — run BACKGROUNDED (can exceed the Bash tool\'s ~10-min synchronous default; a truncated call must not be read as passing/excluded). Runs BEFORE G4c so any fix lands in the G4c commit (Round 26: a D4 fix landing AFTER finalize-gate committed was left uncommitted):\n   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py spec-coverage-check --project ' + REPO + ' --threshold 90.0 > ' + WRITE_SCOPE_TMP + '/d4_g4_r' + round + '.log 2>&1 & echo $!` — note the PID.\n   b. Poll every 15s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap 80 polls / ~20min). Past cap → `kill <PID>`, report D4 as TIMEOUT — never invent a test\'s delivered/excluded status.\n   c. DONE → `cat ' + WRITE_SCOPE_TMP + '/d4_g4_r' + round + '.log`. FAIL → add tests, re-run this backgrounded step.\n'
+    + '5. CRG-ARCH: `' + PY + ' ' + REPO + '/harness_cli.py crg-arch-check --project ' + REPO + '`. CI enforces this as an absolute floor on every push, independent of the Gate 4 composite score. FAIL → the crg-arch-check output lists the low-cohesion communities / oversized functions; fix the underlying architecture issue, re-run. Also runs BEFORE G4c so any fix lands in the G4c commit.\n'
+    + '6. G4c — run BACKGROUNDED (writes QUALITY_REPORT.md + HANDOVER.md + pushes on PASS; also the commit point for any code/test fixes from steps 3-5 above — same class of risk as GATE2\'s G2c, a single opaque Bash call with no visible output until it returns is exactly the shape the 180s stall watchdog kills):\n   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py finalize-gate --gate 4 --phase 6 --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/gate4_finalize_r' + round + '.log 2>&1 & echo $!` — note the printed PID.\n   b. Poll: every 15s run `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Repeat until DONE (cap 40 polls / ~10min). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), report "GATE4: TIMEOUT".\n   c. Once DONE: `cat ' + WRITE_SCOPE_TMP + '/gate4_finalize_r' + round + '.log` for the full output — identical to what a synchronous run would have printed.\n\n'
+    + 'Report final line: "GATE4: PASS" (composite ≥85 AND all dims ≥ threshold AND DA artifacts present AND D4 ≥90% AND CRG architecture ≥80) or "GATE4: FAIL — <failing dims>".\n\n'
+    + 'SCOPE RULES:\n- DO NOT generate RELEASE_NOTES/FINAL_SIGN_OFF (next phase) or run advance-phase / git tag.\n- DO NOT edit gate4_result.json, mutation_score.json, or any evidence file to fake/reconstruct a score — fix code (a DA `response` is the only hand-authored part; a DA `challenge` is copied verbatim from DA CHALLENGES), or record TIMEOUT if a backgrounded call genuinely times out.\n- DO NOT cite a framework exclusion/deferral rule you cannot point to in harness source — an uncited shortfall is real.\n- DO NOT hand-write or rewrite 06-quality/QUALITY_REPORT.md — finalize-gate is its sole author and now renders DA-waiver dimensions correctly (raw score + PASS (DA-waiver)); a hand-edited copy only creates an uncommitted second source.\n- DO NOT run scripts/build_traceability.py directly against the project root, and DO NOT hand-author TRACEABILITY_MATRIX.overlay.yaml overrides — the canonical matrix is 01-requirements/TRACEABILITY_MATRIX.md, auto-refreshed by advance-phase; a root-level copy or a hand-written overlay only creates an untracked duplicate with no effect on this gate.\n- DO NOT modify harness/ (HR-17).\n- ONLY run-gate/DA-defence/eval/finalize/spec-coverage/crg-arch-check + code fixes.',
+    { label: 'gate4-r' + round, phase: box.phase, agentType: 'general-purpose' },
+  ) } catch (e) {
+    log('  Gate 4 agent threw: ' + String(e.message ?? e).slice(0, 80) + ' -- retrying')
+    gate4Report = ''
+    if (round < 3) continue
+  }
+  if (gate4Report === null || gate4Report === undefined || gate4Report === '' || typeof gate4Report !== 'string') {
+    gate4Blocked = true
+    log('  Gate 4 agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
+    break
+  }
+  const g4v = await dispatch(
+    'Run this ONE command via the Bash tool:\n'
+    + '`pip install -q code-review-graph==2.3.6 igraph==1.0.0 >/dev/null 2>&1; ' + PY + ' ' + REPO + '/harness_cli.py verify-gate --project ' + REPO + ' --gate 4 --phase 6 --spec-threshold 90.0; echo "RC=$?"`\n'
+    + 'It runs all three of Gate 4\'s checks — state.json last_gate >= 4, spec-coverage, and the CRG architecture floor — and appends the verdict, with a digest of the tree it measured, to .methodology/gate_verify.jsonl. advance-phase re-derives that digest and refuses a phase whose exit gate has no matching PASS, so a verdict you did not actually produce cannot carry the phase.\n'
+    + 'Then report via the StructuredOutput tool: verify_rc = the exact numeric exit code echoed on the final RC= line; detail = the command\'s last [verify-gate] line.',
+    { label: 'gate4-verify-r' + round, phase: box.phase, agentType: 'general-purpose', schema: GATE_VERIFY_SCHEMA },
+  )
+  gate4Pass = !!(g4v && g4v.verify_rc === 0)
+  if (gate4Pass) { log('  Gate 4 PASS [harness-verified: verify-gate rc=0, verdict recorded in gate_verify.jsonl]'); break }
+  log('  Gate 4 not yet PASS [' + (g4v ? String(g4v.detail ?? '') : 'verify agent null') + '] — retry round ' + (round + 1))
+}
+if (gate4Blocked) {
+  return { session_limit_blocked: true, gate: 4, message: 'Agent hit session/rate limit during Gate 4 evaluation. Resume after quota reset — GUARD checks will skip completed FRs.' }
+}
+if (!gate4Pass) {
+  log('  Gate 4 exhausted 3 rounds — writing deferred_fixes.md (write-deferred-fixes)')
+  const gate4Deferred = await dispatch(
+    'Run EXACTLY this via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py write-deferred-fixes --project ' + REPO + ' --gate 4 --phase 6 --d4-threshold 90.0; echo RC=$?`\n'
+    + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',
+    { label: 'deferred-fixes-g4', phase: box.phase, agentType: 'general-purpose', schema: RC_SCHEMA },
+  )
+  if (!(gate4Deferred && gate4Deferred.rc === 0)) log('  WARNING: write-deferred-fixes did not exit 0 — .methodology/deferred_fixes.md may be missing')
+  return halt('gate4', { error: 'Gate 4 did not PASS in 3 rounds (HR-08; write deferred_fixes.md + escalate to human)', owner: 'project', raw: String(gate4Report ?? '').slice(-600) })
+}
+return null
 }
 
 
@@ -4517,89 +4607,7 @@ if (!(preflightReport && preflightReport.pass === true)) {
 }
 
 
-
-phase('P6 · Gate 4')
-log('Gate 4 full-project eval (composite ≥85, 16 dims: 13 self-scored + mutation_testing/architecture/traceability framework-owned)')
-let gate4Pass = false, gate4Report = '', gate4Blocked = false
-{
-  const _precheckCmd = `${PY} -c "import json; lg=json.load(open('${REPO}/.methodology/state.json')).get('last_gate'); print(json.dumps({'qc': isinstance(lg,int) and lg >= 4, 'last_gate': lg}))"`
-  try {
-    const _preVerdict = await dispatch(
-      'Run EXACTLY this command via the Bash tool:\n`' + _precheckCmd + '; echo RC=$?`\n'
-      + 'Then report via the StructuredOutput tool: pass = true ONLY if the output line starts with `{"qc": true`; reason = the verbatim JSON line (excluding the RC= line).',
-      { label: 'gate4-precheck', phase: 'P6 · Gate 4', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
-    )
-    if (_preVerdict && _preVerdict.pass === true) {
-      gate4Pass = true
-      log('  Gate 4 PRE-FLIGHT PASS — state.json last_gate >= 4 (gate truly finalized); skipping round loop')
-    } else {
-      log('  Gate 4 pre-flight: not yet finalized — proceeding to round loop')
-    }
-  } catch (e) {
-    log('  Gate 4 pre-flight threw: ' + String(e.message ?? e).slice(0, 120) + ' — proceeding to round loop')
-  }
-}
-if (!gate4Pass) for (let round = 1; round <= 3; round++) {
-  log('  Gate 4 round ' + round + '/3')
-  const DA_DIMS = ['architecture', 'readability', 'error_handling', 'documentation', 'performance']
-  const daPrompt = (dim) => 'YOU ARE THE GATE-4 DEVIL\'S ADVOCATE for "' + dim + '", ROUND ' + round + '. REPO: ' + REPO + '\n'
-    + 'Read the source and ' + REPO + '/.methodology/gate_evidence/ for this dim; write the strongest critique of its design and of how it is measured (>=120 chars, cite file:line you read). StructuredOutput: dim = "' + dim + '", challenge = the critique. READ ONLY — edit nothing, run no git/gate commands, never touch harness/.'
-  const daOk = (dim, r) => !!(r && r.dim === dim && String(r.challenge || '').trim().length >= 120)
-  const daAsk = async (dim, sfx) => await dispatch(daPrompt(dim), { label: 'gate4-da-' + dim + '-r' + round + sfx, phase: 'P6 · Gate 4', agentType: 'general-purpose', schema: DA_CHALLENGE_SCHEMA })
-  const daRaw = await __fanout(() => parallel(DA_DIMS.map((dim) => () => daAsk(dim, ''))))
-  for (let i = 0; i < DA_DIMS.length; i++) if (!daOk(DA_DIMS[i], daRaw[i])) daRaw[i] = await daAsk(DA_DIMS[i], '-retry')
-  const daMissing = DA_DIMS.filter((dim, i) => !daOk(dim, daRaw[i]))
-  if (daMissing.length) return halt('gate4-da', { error: 'Gate 4 round ' + round + ': no valid DA challenge for ' + daMissing.join(', ') + ' after a retry — challenger dispatch failure, not a quality result; relaunch', owner: 'infra' })
-  const daChallenges = DA_DIMS.map((dim, i) => ({ dim: dim, challenge: String(daRaw[i].challenge).trim() }))
-  try { gate4Report = await dispatch(
-    'YOU ARE THE GATE-4 ORCHESTRATOR (Phase 6 — full project quality). ROUND ' + round + '.\n'
-    + 'REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
-    + 'Pre-Gate: confirm all FRs merged to main + no open critical/high from Gate 3.\n\n'
-    + 'DA CHALLENGES (one independent challenger agent per dim, dispatched by the workflow):\n' + JSON.stringify(daChallenges) + '\n\n'
-    + 'Steps:\n'
-    + '1. G4a: `' + PY + ' ' + REPO + '/harness_cli.py run-gate --gate 4 --phase 6 --project ' + REPO + '` (CRG recon runs inside). Read the printed prompt.\n'
-    + '2. A3 DA CHALLENGE (artifact-backed — finalize-gate validates this BEFORE scoring): the workflow has already dispatched one independent CHALLENGER agent per Tier 3 dim; their critiques are in DA CHALLENGES above. For EACH dim copy its `challenge` VERBATIM (do not edit, shorten or replace it) and write your own defence as `response`. Write into .sessi-work/gate4_result.json:\n   "devil_advocate": {"architecture":true,"readability":true,"error_handling":true,"documentation":true,"performance":true},\n   "devil_advocate_evidence": {"<dim>": {"challenger_model":"claude","challenge":"<≥120 chars actual critique>","response":"<≥120 chars defence>"}, ...}.\n   A bare boolean is NOT accepted. A DA challenge documents a design; it does NOT lift a threshold — no dimension is waivable (Round 38). If architecture scores low, fix the structure, or calibrate `crg_excludes` / `crg_cohesion_healthy` in .methodology/harness_config.json (committed, so CI applies it too).\n'
-    + '3. G4b: Evaluate ALL Gate 4 dimensions inline per ' + REPO + '/harness/harness/ssi/prompts/evaluate_dimension.md → .sessi-work/gate4_result.json.\n   16 dims per gate4_p6_full.yaml: linting(90) type_safety(85) test_coverage(80) security(80) secrets_scanning(100) license_compliance(100) mutation_testing(70) architecture(80) readability(80) error_handling(80) documentation(75) performance(75) integration_coverage(75) test_assertion_quality(70) execute_verification_target(100) traceability(100).\n   (A project\'s feature flags can remove dims; the `dimensions:` list run-gate just printed is the authoritative one.)\n   FRAMEWORK-OWNED (do NOT self-score — finalize-gate computes these and overwrites what you write): mutation_testing (mutmut), architecture (code-review-graph), traceability (harness-trace).\n   Fix failing dims at ROOT CAUSE in code.\n   CITATION REQUIRED: any tool_evidence sentence that names a specific NFR/FR as the CAUSE of a skip or failure (e.g. "N skipped for feature-flagged NFR-08") must be verified per-skip against the actual docstring/name tag of that test before being written — do NOT attribute a whole skip count to one NFR without checking each skipped test individually; a wrong blanket attribution is a fabrication, not a summary.\n   mutation_testing re-run MUST be BACKGROUNDED (mutmut can take up to 3600s; a synchronous call is silently truncated at ~10min, which is exactly how a fabricated score happens):\n   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py mutation-test-score --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/mutation_g4_r' + round + '.log 2>&1 & echo $!` — note the PID.\n   b. Poll every 15s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap 240 polls / ~60min). Past cap → `kill <PID>`, record TIMEOUT for mutation_testing — never hand-write a score.\n   c. DONE → `cat ' + WRITE_SCOPE_TMP + '/mutation_g4_r' + round + '.log`; this already wrote ' + REPO + '/.methodology/mutation_score.json — read it back, never author it.\n'
-    + '4. D4 — run BACKGROUNDED (can exceed the Bash tool\'s ~10-min synchronous default; a truncated call must not be read as passing/excluded). Runs BEFORE G4c so any fix lands in the G4c commit (Round 26: a D4 fix landing AFTER finalize-gate committed was left uncommitted):\n   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py spec-coverage-check --project ' + REPO + ' --threshold 90.0 > ' + WRITE_SCOPE_TMP + '/d4_g4_r' + round + '.log 2>&1 & echo $!` — note the PID.\n   b. Poll every 15s: `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE` (cap 80 polls / ~20min). Past cap → `kill <PID>`, report D4 as TIMEOUT — never invent a test\'s delivered/excluded status.\n   c. DONE → `cat ' + WRITE_SCOPE_TMP + '/d4_g4_r' + round + '.log`. FAIL → add tests, re-run this backgrounded step.\n'
-    + '5. CRG-ARCH: `' + PY + ' ' + REPO + '/harness_cli.py crg-arch-check --project ' + REPO + '`. CI enforces this as an absolute floor on every push, independent of the Gate 4 composite score. FAIL → the crg-arch-check output lists the low-cohesion communities / oversized functions; fix the underlying architecture issue, re-run. Also runs BEFORE G4c so any fix lands in the G4c commit.\n'
-    + '6. G4c — run BACKGROUNDED (writes QUALITY_REPORT.md + HANDOVER.md + pushes on PASS; also the commit point for any code/test fixes from steps 3-5 above — same class of risk as GATE2\'s G2c, a single opaque Bash call with no visible output until it returns is exactly the shape the 180s stall watchdog kills):\n   a. Launch: `' + TMP_MK + 'nohup ' + PY + ' ' + REPO + '/harness_cli.py finalize-gate --gate 4 --phase 6 --project ' + REPO + ' > ' + WRITE_SCOPE_TMP + '/gate4_finalize_r' + round + '.log 2>&1 & echo $!` — note the printed PID.\n   b. Poll: every 15s run `kill -0 <PID> 2>/dev/null && echo RUNNING || echo DONE`. Repeat until DONE (cap 40 polls / ~10min). Still RUNNING past the cap → `kill <PID>` (reaps the whole tree), report "GATE4: TIMEOUT".\n   c. Once DONE: `cat ' + WRITE_SCOPE_TMP + '/gate4_finalize_r' + round + '.log` for the full output — identical to what a synchronous run would have printed.\n\n'
-    + 'Report final line: "GATE4: PASS" (composite ≥85 AND all dims ≥ threshold AND DA artifacts present AND D4 ≥90% AND CRG architecture ≥80) or "GATE4: FAIL — <failing dims>".\n\n'
-    + 'SCOPE RULES:\n- DO NOT generate RELEASE_NOTES/FINAL_SIGN_OFF (next phase) or run advance-phase / git tag.\n- DO NOT edit gate4_result.json, mutation_score.json, or any evidence file to fake/reconstruct a score — fix code (a DA `response` is the only hand-authored part; a DA `challenge` is copied verbatim from DA CHALLENGES), or record TIMEOUT if a backgrounded call genuinely times out.\n- DO NOT cite a framework exclusion/deferral rule you cannot point to in harness source — an uncited shortfall is real.\n- DO NOT hand-write or rewrite 06-quality/QUALITY_REPORT.md — finalize-gate is its sole author and now renders DA-waiver dimensions correctly (raw score + PASS (DA-waiver)); a hand-edited copy only creates an uncommitted second source.\n- DO NOT run scripts/build_traceability.py directly against the project root, and DO NOT hand-author TRACEABILITY_MATRIX.overlay.yaml overrides — the canonical matrix is 01-requirements/TRACEABILITY_MATRIX.md, auto-refreshed by advance-phase; a root-level copy or a hand-written overlay only creates an untracked duplicate with no effect on this gate.\n- DO NOT modify harness/ (HR-17).\n- ONLY run-gate/DA-defence/eval/finalize/spec-coverage/crg-arch-check + code fixes.',
-    { label: 'gate4-r' + round, phase: 'P6 · Gate 4', agentType: 'general-purpose' },
-  ) } catch (e) {
-    log('  Gate 4 agent threw: ' + String(e.message ?? e).slice(0, 80) + ' -- retrying')
-    gate4Report = ''
-    if (round < 3) continue
-  }
-  if (gate4Report === null || gate4Report === undefined || gate4Report === '' || typeof gate4Report !== 'string') {
-    gate4Blocked = true
-    log('  Gate 4 agent blocked (session limit / rate limit) — aborting retries, resume after quota reset')
-    break
-  }
-  const g4v = await dispatch(
-    'Run this ONE command via the Bash tool:\n'
-    + '`pip install -q code-review-graph==2.3.6 igraph==1.0.0 >/dev/null 2>&1; ' + PY + ' ' + REPO + '/harness_cli.py verify-gate --project ' + REPO + ' --gate 4 --phase 6 --spec-threshold 90.0; echo "RC=$?"`\n'
-    + 'It runs all three of Gate 4\'s checks — state.json last_gate >= 4, spec-coverage, and the CRG architecture floor — and appends the verdict, with a digest of the tree it measured, to .methodology/gate_verify.jsonl. advance-phase re-derives that digest and refuses a phase whose exit gate has no matching PASS, so a verdict you did not actually produce cannot carry the phase.\n'
-    + 'Then report via the StructuredOutput tool: verify_rc = the exact numeric exit code echoed on the final RC= line; detail = the command\'s last [verify-gate] line.',
-    { label: 'gate4-verify-r' + round, phase: 'P6 · Gate 4', agentType: 'general-purpose', schema: GATE_VERIFY_SCHEMA },
-  )
-  gate4Pass = !!(g4v && g4v.verify_rc === 0)
-  if (gate4Pass) { log('  Gate 4 PASS [harness-verified: verify-gate rc=0, verdict recorded in gate_verify.jsonl]'); break }
-  log('  Gate 4 not yet PASS [' + (g4v ? String(g4v.detail ?? '') : 'verify agent null') + '] — retry round ' + (round + 1))
-}
-if (gate4Blocked) {
-  return { session_limit_blocked: true, gate: 4, message: 'Agent hit session/rate limit during Gate 4 evaluation. Resume after quota reset — GUARD checks will skip completed FRs.' }
-}
-if (!gate4Pass) {
-  log('  Gate 4 exhausted 3 rounds — writing deferred_fixes.md (write-deferred-fixes)')
-  const gate4Deferred = await dispatch(
-    'Run EXACTLY this via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py write-deferred-fixes --project ' + REPO + ' --gate 4 --phase 6 --d4-threshold 90.0; echo RC=$?`\n'
-    + 'Report via the StructuredOutput tool: rc = the exact number on the final RC= line.',
-    { label: 'deferred-fixes-g4', phase: 'P6 · Gate 4', agentType: 'general-purpose', schema: RC_SCHEMA },
-  )
-  if (!(gate4Deferred && gate4Deferred.rc === 0)) log('  WARNING: write-deferred-fixes did not exit 0 — .methodology/deferred_fixes.md may be missing')
-  return halt('gate4', { error: 'Gate 4 did not PASS in 3 rounds (HR-08; write deferred_fixes.md + escalate to human)', owner: 'project', raw: String(gate4Report ?? '').slice(-600) })
-}
+{ const g = await runGate4({ phase: 'P6 · Gate 4' }); if (g) return g }
 
 
 
@@ -4805,7 +4813,7 @@ log('Phase 6 workflow complete. Open .methodology/phase7_plan.md to continue.')
 return {
   phase_complete: true,
   phase: 6,
-  gate4_status: gate4Pass ? 'PASS' : 'unknown',
+  gate4_status: 'PASS',
   peer_review_status: (peerVerdict && Array.isArray(peerVerdict.verdicts) && peerVerdict.verdicts.every(v => v.review_status === 'APPROVE')) ? 'APPROVE' : 'unknown',
   advance_status: 'PASS',
   artifacts: ['06-quality/QUALITY_REPORT.md', 'RELEASE_NOTES.md', 'FINAL_SIGN_OFF.md', '.methodology/agent_b_approvals/', '.sessi-work/gate4_result.json', '.methodology/quality_manifest.json', 'HANDOVER.md'],
@@ -5222,6 +5230,8 @@ log('REPO = ' + REPO + ' | PY = ' + PY)
 
 
 
+
+
 phase('P8 · Entry & Preflight')
 log('ENTRY-CHECK Gate4 + run-phase 8 (reliability/config/attestation fixes) + handoff + CI')
 const preflightReport = await dispatch(
@@ -5426,6 +5436,39 @@ if (gate1Pass.length) {
     + 'SCOPE RULES:\n- ONLY the two commands above.\n- DO NOT modify harness/.',
     { label: 'orch-post', phase: 'P8 · Per-FR Delta', agentType: 'general-purpose' },
   )
+}
+
+
+
+
+phase('P8 · Gate 4 Re-check')
+const g4Covers = await dispatch(
+  'Run EXACTLY this command via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py gate-covers --gate 4 --released --project ' + REPO + '; echo RC=$?`\n'
+  + 'Then report via the StructuredOutput tool: rc = the integer on the final RC= line.',
+  { label: 'gate4-covers', phase: 'P8 · Gate 4 Re-check', agentType: 'general-purpose', schema: RC_SCHEMA },
+)
+if (!(g4Covers && g4Covers.rc === 0)) {
+  if (!(g4Covers && g4Covers.rc === 2)) {
+    log('  Source or tests changed since Gate 4 PASS — re-running Gate 4 on the code being released')
+    const g = await runGate4({ phase: 'P8 · Gate 4 Re-check', fresh: true })
+    if (g) return g
+  }
+  const g4Notes = await dispatch(
+    'Gate 4 was measured again in Phase 8, on code that changed after the release documents were written.\nREPO: ' + REPO + '\n'
+    + '1. Edit ' + REPO + '/RELEASE_NOTES.md IN PLACE. Update only what the new measurement changed: the date, the release commit (the latest `Gate4 PASS` commit in git log), the Gate 4 score and quality figures (.methodology/gate4_result.json, 06-quality/QUALITY_REPORT.md), the fixes committed since the previous `Gate4 PASS` commit, and any known limitation those fixes closed. The release tag is made after this step: name it only as `the harness-v4 tag of this release`. Keep every other section and statement.\n'
+    + '2. `git -C ' + REPO + ' add RELEASE_NOTES.md && git -C ' + REPO + ' commit -m "docs(P8): release notes for the re-measured Gate 4" || true`\n\n'
+    + 'Verdict: report via the StructuredOutput tool: pass=true ONLY if the file states the new score and commit and is committed; reason = one line.\n\n'
+    + 'SCOPE RULES:\n- ONLY RELEASE_NOTES.md. DO NOT edit QUALITY_REPORT.md (rendered) or FINAL_SIGN_OFF.md (the Phase 6 signature).\n- DO NOT touch code or tests, run gates, tag, or push.',
+    { label: 'gate4-notes', phase: 'P8 · Gate 4 Re-check', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
+  )
+  if (!(g4Notes && g4Notes.pass === true)) return halt('gate4-notes', { error: 'RELEASE_NOTES.md was not updated for the re-measured Gate 4', reason: g4Notes ? String(g4Notes.reason ?? '').slice(-500) : 'agent returned null' })
+  const g4Tag = await dispatch(
+    'Run EXACTLY this command via the Bash tool:\n`' + PY + ' ' + REPO + '/harness_cli.py gate-covers --gate 4 --project ' + REPO + ' && ' + PY + ' ' + REPO + '/harness_cli.py gate4-tag --project ' + REPO
+    + ' && git -C ' + REPO + ' push origin --tags && ' + PY + ' ' + REPO + '/harness/scripts/phase8_doc_gen.py --project ' + REPO + '; echo RC=$?`\n'
+    + 'It tags the re-measured release and re-renders 08-config/ from the new verdict. Report via the StructuredOutput tool: rc = the integer on the final RC= line.',
+    { label: 'gate4-retag', phase: 'P8 · Gate 4 Re-check', agentType: 'general-purpose', schema: RC_SCHEMA },
+  )
+  if (!(g4Tag && g4Tag.rc === 0)) return halt('gate4-retag', { error: 'Gate 4 re-ran in Phase 8 but its release tag or checklist was not refreshed (rc ' + (g4Tag ? g4Tag.rc : 'none') + ')' })
 }
 
 
@@ -5751,4 +5794,4 @@ for (let n = startPhase; n <= 8; n++) {
 }
 
 log('run-all complete — Phase ' + startPhase + ' through Phase 8.')
-return { workflow: 'run-all', start_phase: startPhase, phases_run: phasesRun, phase_boxes: 87, notes: 'All phases from the state.json cursor through Phase 8 completed.' }
+return { workflow: 'run-all', start_phase: startPhase, phases_run: phasesRun, phase_boxes: 88, notes: 'All phases from the state.json cursor through Phase 8 completed.' }

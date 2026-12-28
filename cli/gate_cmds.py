@@ -481,6 +481,30 @@ def cmd_finalize_env_check(args: argparse.Namespace) -> int:
         return 1
 
 
+def _free_release_tag(project: Path, base: str) -> str:
+    """*base*, or `<base>-rN` when *base* names a commit an earlier Gate 4 passed at.
+
+    Round 132 站6. Gate 4 can pass twice on one day at one score, on different
+    code. The existing tag stays the record of the first pass; the second gets
+    its own name. A tag at or after the latest PASS commit is already right.
+    """
+    from core.quality_gate.gate1_evidence import moved_since_gate_pass
+
+    gate_sha, _ = moved_since_gate_pass(project, 4)
+    name, n = base, 1
+    while gate_sha:
+        found = subprocess.run(  # nosec B603 B607
+            ["git", "-C", str(project), "rev-parse", "-q", "--verify", f"refs/tags/{name}^{{commit}}"],
+            capture_output=True, text=True)
+        if found.returncode != 0 or subprocess.run(  # nosec B603 B607
+                ["git", "-C", str(project), "merge-base", "--is-ancestor", gate_sha,
+                 found.stdout.strip()], capture_output=True).returncode == 0:
+            break
+        n += 1
+        name = f"{base}-r{n}"
+    return name
+
+
 def cmd_gate4_tag(args: argparse.Namespace) -> int:
     """Create annotated git tag for Gate 4 pass using composite score from gate4_result.json.
 
@@ -524,7 +548,7 @@ def cmd_gate4_tag(args: argparse.Namespace) -> int:
 
     from datetime import date as _date
     today = _date.today().strftime("%Y%m%d")
-    tag_name = f"harness-v4-{today}-score{score_str}"
+    tag_name = _free_release_tag(project, f"harness-v4-{today}-score{score_str}")
     tag_msg = f"Gate 4 PASS (score {score_str})"
 
     # Round 95: idempotent on the tag NAME. `git tag -a` exits 128 on an
@@ -3208,6 +3232,13 @@ def _generate_gate4_deliverables(project: Path, phase: int) -> int | None:
     load_harness_script by A1-2026-07-07.
     """
     for script, fn_name, artifact in _GATE4_DELIVERABLES:
+        # Round 132 站6: the generator writes a commit list, which Phase 6 then
+        # replaces with reviewed notes. A later Gate 4 (Phase 8's re-check) must
+        # not put the list back over them — taskq-cool's "Known limitations"
+        # would have gone. The report has no other author and is re-rendered.
+        if artifact == "RELEASE_NOTES.md" and (project / artifact).is_file() and (
+                project / ".methodology/agent_b_approvals" / f"{artifact}.json").is_file():
+            continue
         try:
             mod = load_harness_script(script)
             getattr(mod, fn_name)(str(project))

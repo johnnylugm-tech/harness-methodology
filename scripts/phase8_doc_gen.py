@@ -175,10 +175,20 @@ def _render_template(template_path: Path, context: dict) -> str:
     return Template(converted).safe_substitute(context)
 
 
+#: Where Phase 8's own writing starts (the config-docs step appends it).
+_HUMAN_CONTEXT = "\n## Human Context"
+
+
 def generate(project_root: Path, output_dir: Path | None = None,
              completing_phase: "int | None" = None) -> dict:
     """Render both templates and write to output_dir. Returns a summary
-    dict with the paths written (useful for tests)."""
+    dict with the paths written (useful for tests).
+
+    Round 132 站6: Phase 8 renders again after a Gate 4 re-check, by when it may
+    have written both documents. CONFIG_RECORDS.md is then left alone — its
+    tables were filled in place — and RELEASE_CHECKLIST.md gets the framework's
+    part anew, PENDING-HUMAN boxes included, above the project's own section.
+    """
     output_dir = output_dir or ProjectLayout(project_root).phase8_config_dir
     output_dir.mkdir(parents=True, exist_ok=True)
     context = _collect(project_root, completing_phase)
@@ -190,11 +200,16 @@ def generate(project_root: Path, output_dir: Path | None = None,
         _HERE.parent / "templates" / "RELEASE_CHECKLIST.md", context
     )
 
-    (output_dir / "CONFIG_RECORDS.md").write_text(config_text, encoding="utf-8")
-    (output_dir / "RELEASE_CHECKLIST.md").write_text(release_text, encoding="utf-8")
+    config_path, release_path = output_dir / "CONFIG_RECORDS.md", output_dir / "RELEASE_CHECKLIST.md"
+    if not (config_path.is_file() and _HUMAN_CONTEXT in config_path.read_text(encoding="utf-8")):
+        config_path.write_text(config_text, encoding="utf-8")
+    if release_path.is_file():
+        _, mark, written = release_path.read_text(encoding="utf-8").partition(_HUMAN_CONTEXT)
+        release_text += mark + written
+    release_path.write_text(release_text, encoding="utf-8")
     return {
-        "config_path": output_dir / "CONFIG_RECORDS.md",
-        "release_path": output_dir / "RELEASE_CHECKLIST.md",
+        "config_path": config_path,
+        "release_path": release_path,
         "context": context,
     }
 

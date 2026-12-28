@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess  # nosec B404
 import sys
 from pathlib import Path
 
@@ -78,6 +79,30 @@ def cmd_spec_coverage_check(args: argparse.Namespace) -> int:
                 print(f"  [red] {line}")
             return code or 1
     return code
+
+
+def cmd_gate_covers(args: argparse.Namespace) -> int:
+    """Exit 0 when the source and tests are still what the gate's PASS measured.
+
+    With --released, exit 2 when they are but no release tag holds that PASS: a
+    run that stopped between the PASS and its tag still owes the tag.
+    """
+    from core.quality_gate.gate1_evidence import moved_since_gate_pass
+
+    project = Path(args.project).resolve()
+    sha, moved = moved_since_gate_pass(project, args.gate)
+    if sha and not moved:
+        if args.released and not subprocess.run(  # nosec B603 B607
+                ["git", "-C", str(project), "tag", "--list", "harness-v4-*", "--contains", sha],
+                capture_output=True, text=True).stdout.strip():
+            print(f"[gate-covers] Gate {args.gate} PASS at {sha[:9]} has no release tag")
+            return 2
+        print(f"[gate-covers] Gate {args.gate} PASS at {sha[:9]} covers the current source and tests")
+        return 0
+    print("[gate-covers] " + (f"{len(moved)} source/test file(s) changed since Gate {args.gate} "
+                               f"PASS at {sha[:9]}: {', '.join(moved[:10])}" if sha else
+                               f"no standing Gate {args.gate} PASS"))
+    return 1
 
 
 def cmd_verify_gate(args: argparse.Namespace) -> int:
@@ -443,6 +468,13 @@ def register(sub) -> None:
                      help="While some FR has no Gate 1 PASS, score only the FRs that do "
                           "(Phase 3 pushes while FRs are still being built)")
     scc.set_defaults(func=cmd_spec_coverage_check)
+
+    gc = sub.add_parser("gate-covers",
+                        help="Exit 0 when no source or test file changed since the gate's PASS commit")
+    gc.add_argument("--project", default=".")
+    gc.add_argument("--gate", type=int, required=True, choices=[2, 3, 4])
+    gc.add_argument("--released", action="store_true", help="Exit 2 when no release tag holds the PASS")
+    gc.set_defaults(func=cmd_gate_covers)
 
     # undelivered-tests (Round 114 站5 — the Phase 4 step and its deadline)
     udt = sub.add_parser(

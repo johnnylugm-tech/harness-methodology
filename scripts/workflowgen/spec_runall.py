@@ -60,6 +60,7 @@ import re
 from scripts.workflow_audit.js_lint import comment_line_numbers
 
 from . import js_blocks as B
+from .spec_phase6 import render_run_gate4
 from .spec_shared import PHASE_COMPLETE_KEY
 
 PHASES = (1, 2, 3, 4, 5, 6, 7, 8)
@@ -89,6 +90,7 @@ _SHARED_HOISTS: tuple[tuple[str, str, bool], ...] = (
     # Round 114 站6: self-contained (no per-phase const, returns halt()'s
     # shape), so P2-P8 share one copy instead of seven.
     ("change review", B.render_change_review(), False),
+    ("runGate4", render_run_gate4(), False),  # P6 and P8
 )
 
 # CTX_SCHEMA is declared by two entries in js_blocks._SCHEMA_DEFS: the plain
@@ -430,6 +432,8 @@ def generate_runall() -> str:
         B.render_schemas(list(_SCHEMA_UNION)),
         "",
         B.render_change_review(),
+        "",
+        _drop_comment_lines(render_run_gate4()),
         "",
         _render_publish_handover(),
         "\n".join(bodies),

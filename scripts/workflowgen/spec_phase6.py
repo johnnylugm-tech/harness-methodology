@@ -319,6 +319,44 @@ def _render_phase6_tag_advance() -> str:
     )
 
 
+def render_run_gate4() -> str:
+    """The Gate 4 loop as `runGate4(box)`: null on PASS, else the halt to return.
+
+    Round 132 站6: Phase 6 runs it as its exit gate, Phase 8 again when code
+    moved after that PASS (`box.fresh`, since `last_gate >= 4` would skip it).
+    `--phase 6` in its commands names the phase Gate 4 closes, not the caller.
+    """
+    block = B.render_gate_loop(
+        gate_num=4, phase=6,
+        log_msg=f"Gate 4 full-project eval ({S.render_gate_dims_summary(4)})",
+        prompt_steps=_GATE4_STEPS,
+        pass_line_desc=S.render_gate_pass_line(
+            4, d4_threshold=_D4_THRESHOLD_P6,
+            extra=" AND DA artifacts present"),
+        scope_rules=_GATE4_SCOPE_RULES,
+        d4_threshold=_D4_THRESHOLD_P6,
+        on_fail_error_msg="Gate 4 did not PASS in 3 rounds (HR-08; write deferred_fixes.md + escalate to human)",
+        include_manifest_integrity=False,
+        deferred_fixes_step=B.render_deferred_fixes_step(
+            gate_num=4, phase=6, d4_threshold=_D4_THRESHOLD_P6,
+        ),
+        wrap_try_catch=True,
+        orchestrator_desc="Phase 6 — full project quality",
+        pre_gate_note="Pre-Gate: confirm all FRs merged to main + no open critical/high from Gate 3.",
+        include_finalize_note=False,
+        round_prelude=_GATE4_DA_PRELUDE,
+        prompt_context=_GATE4_DA_CONTEXT,
+    )
+    head = "let gate4Pass = false"
+    precheck = "Gate 4 pre-flight GUARD"
+    if block.count("phase('Gate 4')") != 1 or head not in block or precheck not in block:
+        raise AssertionError("render_gate_loop's shape moved — fix render_run_gate4")
+    block = block.replace("phase('Gate 4')", "phase(box.phase)").replace("phase: 'Gate 4'", "phase: box.phase")
+    guard = block.index("{\n  const _precheckCmd")
+    block = block[:guard] + "if (!box.fresh) " + block[guard:]
+    return "async function runGate4(box) {\n" + block + "return null\n}\n"
+
+
 def generate_phase6() -> str:
     parts = [
         _HEADER_6,
@@ -353,27 +391,8 @@ def generate_phase6() -> str:
         B.render_change_review(),  # Round 114 站6
         B.render_json_utils(),
         _render_phase6_entry_preflight(),
-        B.render_gate_loop(
-            gate_num=4, phase=6,
-            log_msg=f"Gate 4 full-project eval ({S.render_gate_dims_summary(4)})",
-            prompt_steps=_GATE4_STEPS,
-            pass_line_desc=S.render_gate_pass_line(
-                4, d4_threshold=_D4_THRESHOLD_P6,
-                extra=" AND DA artifacts present"),
-            scope_rules=_GATE4_SCOPE_RULES,
-            d4_threshold=_D4_THRESHOLD_P6,
-            on_fail_error_msg="Gate 4 did not PASS in 3 rounds (HR-08; write deferred_fixes.md + escalate to human)",
-            include_manifest_integrity=False,
-            deferred_fixes_step=B.render_deferred_fixes_step(
-                gate_num=4, phase=6, d4_threshold=_D4_THRESHOLD_P6,
-            ),
-            wrap_try_catch=True,
-            orchestrator_desc="Phase 6 — full project quality",
-            pre_gate_note="Pre-Gate: confirm all FRs merged to main + no open critical/high from Gate 3.",
-            include_finalize_note=False,
-            round_prelude=_GATE4_DA_PRELUDE,
-            prompt_context=_GATE4_DA_CONTEXT,
-        ),
+        render_run_gate4(),
+        "{ const g = await runGate4({ phase: 'Gate 4' }); if (g) return g }\n",
         _render_phase6_release_docs(),
         _render_phase6_peer_review(),
         B.render_preview_next_phase(6),
@@ -385,7 +404,7 @@ def generate_phase6() -> str:
             + S.render_phase_complete_marker()
             +
             "  phase: 6,\n"
-            "  gate4_status: gate4Pass ? 'PASS' : 'unknown',\n"
+            "  gate4_status: 'PASS',\n"
             "  // Pre-existing latent bug fixed 2026-07-02: this line referenced `peerReport`,\n"
             "  // a for-block const out of scope here — the final return would have thrown\n"
             "  // ReferenceError after everything passed. peerVerdict is the in-scope truth.\n"
