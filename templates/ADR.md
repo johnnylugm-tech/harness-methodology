@@ -16,7 +16,7 @@
 ## ADR-{ID}: {Title}
 
 ### Status
-{Proposed / Accepted / Deprecated}
+{Accepted / Superseded / Deprecated — or Proposed: only while the user still has to decide; the Phase 2 exit stops on it}
 
 ### Context
 {Background and context}

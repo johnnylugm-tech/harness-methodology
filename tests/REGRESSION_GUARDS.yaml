@@ -7338,6 +7338,10 @@
   bug: "a value SPEC.md states outside its FR/NFR sections reached no criterion; tags.label is missing in 11 of 13 projects"
   fixed_in: "Round 134"
 
+- test: tests/test_a_declaration_reaches_its_judge.py::test_a_proposed_adr_stops_the_phase_2_exit
+  bug: "nothing read an ADR's status; taskq-cool shipped without the PostgreSQL driver its Proposed ADR-004 was waiting on"
+  fixed_in: "Round 134"
+
 - test: tests/test_error_handling_quality.py::TestPythonAntiPatterns::test_a_file_that_has_a_handler_is_judged_despite_the_pragma
   bug: "a pragma took a file out of the error_handling score even when it holds handlers, hiding a broad swallow"
   fixed_in: "Round 134"

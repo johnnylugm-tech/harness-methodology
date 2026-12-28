@@ -12140,3 +12140,8 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 
 - **缺陷(workflow JS)**:測試只從驗收準則產生,schema 欄位、錯誤型別、啟動指令、正式環境資料庫沒有準則,也就沒有測試。`tags.label` 在 13 個專案有 11 個缺;16 個專案沒有 PostgreSQL driver。
 - **正解**:`canonical_diff.py` 列出 `unowned_values`;作者把產品必須具備的值寫進所屬 FR/NFR 的準則,審查者核對。清單只供參考,不擋。
+
+### 站5 — ADR 的狀態沒有人讀
+
+- **缺陷(harness+workflow JS)**:taskq-cool 的 ADR-004(driver)以 Proposed 走完八個 phase,交付時沒有 driver。同一段 prompt 寫死了第一個測床的設計(ThreadPoolExecutor、circuit breaker、`TASKQ_HOME`),別的專案因此多出沒有來源的 ADR。
+- **正解**:P2 出口擋下 Proposed;prompt 說明何時可寫 Accepted;移除測床字樣並加守衛。

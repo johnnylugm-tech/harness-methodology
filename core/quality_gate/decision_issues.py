@@ -105,7 +105,32 @@ def decision_issue_findings(
                 findings.append(reason)
             continue
         findings.extend(due_open_decision_findings([row], entering_phase=entering_phase))
+    if entering_phase == 3:
+        findings.extend(proposed_adr_findings(project))
     return findings
+
+
+_ADR_HEADING = re.compile(r"^#{2,4}\s+(ADR-\d+)\b.*$", re.MULTILINE | re.IGNORECASE)
+_ADR_STATUS = re.compile(r"^\W*Status\b(?=[^\w\n]*(?:[:*|—–-]|\n))\W*?(\w+)", re.MULTILINE | re.IGNORECASE)
+
+
+def proposed_adr_findings(project: "str | Path") -> list[str]:
+    """ADRs still `Proposed`: decisions Phase 3 would build before they are made.
+
+    Round 134 站5. Nothing read the status. taskq-cool's PostgreSQL driver
+    waited "on licence verification" through Phase 8 and shipped no driver.
+    """
+    path = ProjectLayout(Path(project)).adr_path
+    if not path.is_file():
+        return []
+    text = re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8", errors="replace"), flags=re.DOTALL)
+    parts = _ADR_HEADING.split(text)
+    return [
+        f"{adr} is still Proposed — settle what it rests on and record it as "
+        "Accepted with the evidence, or get the user's decision"
+        for adr, body in zip(parts[1::2], parts[2::2])
+        if (m := _ADR_STATUS.search(body)) and m[1].lower() == "proposed"
+    ]
 
 
 def due_open_decision_findings(issues: list | None, *, entering_phase: int) -> list[str]:

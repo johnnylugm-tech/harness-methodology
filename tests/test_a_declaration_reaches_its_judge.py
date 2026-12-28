@@ -8,6 +8,7 @@ was not asked again of code an exit gate's own fix rounds changed.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -169,3 +170,33 @@ def test_the_report_carries_the_list(tmp_path):
     report = build_diff_report(_write(tmp_path, "SRS.md", "### FR-01: Tags\n- **AC-1.1** x\n"),
                                _write(tmp_path, "SPEC.md", SPEC))
     assert "label" in report["unowned_values"]["5. Schema"]
+
+
+# --- 站5 -------------------------------------------------------------------
+
+@pytest.mark.parametrize("status,blocked", [
+    ("### Status\nProposed. The driver waits on a licence.", True),
+    ("- **Status**: Proposed (Requires Verification)", True),
+    ("**Status:** Accepted", False),
+    ("| Status | Proposed |", True),
+    ("### Context\nStatus codes: 200.\n\n### Status\nProposed", True),
+    ("### Context\nProposed by the team.\n\n### Status\nAccepted", False),
+    ("### Status\nAccepted (was Proposed)", False),
+])
+def test_a_proposed_adr_stops_the_phase_2_exit(tmp_path, status, blocked):
+    from core.quality_gate.decision_issues import decision_issue_findings
+
+    _write(tmp_path, "02-architecture/adr/ADR.md",
+           f"# Architecture Decision Records\n| ADR-004 | driver | Proposed |\n\n## ADR-004: driver\n\n{status}\n\n### Context\nx\n")
+    found = decision_issue_findings(tmp_path, [], entering_phase=3)
+    assert any("ADR-004" in f for f in found) is blocked, found
+    assert decision_issue_findings(tmp_path, [], entering_phase=4) == []
+
+
+def test_no_workflow_prompt_carries_a_testbeds_design():
+    """taskq-open and omnibot-new hold ADRs whose only source is the prompt's own
+    example patterns; 13 of 20 TEST_SPECs declare `shared_TASKQ_HOME`."""
+    for path in sorted((REPO / ".claude/workflows").glob("*.js")):
+        text = path.read_text(encoding="utf-8")
+        hits = re.findall(r"stdlib-only|ThreadPoolExecutor|TASKQ_HOME|breaker\.json", text)
+        assert not hits, f"{path.name}: {sorted(set(hits))}"
