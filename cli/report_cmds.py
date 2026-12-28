@@ -664,6 +664,19 @@ def cmd_log_dispatch(args: argparse.Namespace) -> int:
     return 0
 
 
+#: The framework command each workflow halt step stopped on (Round 132 站4).
+#: A step that is not one command's verdict (an A/B round, a parse failure)
+#: is not listed: its halt stays with the classifier.
+STEP_COMMAND = {
+    "advance": "advance-phase",
+    "advance-phase": "advance-phase",
+    "tag-and-advance": "advance-phase",
+    "milestone": "push-milestone",
+    "push-checkpoint": "push-checkpoint",
+    "preflight": "run-phase",
+}
+
+
 def cmd_record_block(args: argparse.Namespace) -> int:
     """Record where a workflow stopped, and say who owns it (Round 48 站2).
 
@@ -698,6 +711,11 @@ def cmd_record_block(args: argparse.Namespace) -> int:
     from core.workflow_blocks import record_block
 
     project = Path(args.project).resolve()
+
+    if args.exit_code is None and args.step in STEP_COMMAND:
+        from core.heartbeat import last_failed_exit
+
+        args.exit_code = last_failed_exit(project, STEP_COMMAND[args.step], args.phase)
 
     explicit_owner = getattr(args, "owner", None)
     if explicit_owner is not None:

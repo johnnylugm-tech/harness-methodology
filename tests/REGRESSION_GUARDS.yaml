@@ -7277,3 +7277,7 @@
   bug: "CI scored a mid-Phase-3 push against the whole TEST_SPEC, which no such push can satisfy"
   fixed_in: "Round 132"
 
+- test: tests/test_a_halt_names_the_exit_it_stopped_on.py::test_the_failed_commands_exit_names_the_owner
+  bug: "an advance or milestone halt was owned by unknown although the CLI knew the exit code"
+  fixed_in: "Round 132"
+

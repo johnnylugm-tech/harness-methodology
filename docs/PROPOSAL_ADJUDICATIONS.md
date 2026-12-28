@@ -12068,3 +12068,8 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **正解**:`--gate1-passed-only`,還有 FR 沒過 Gate 1 時只計已通過的 FR;全部通過後照舊判整份。重放:cool 81/81、final 26/26、retry 44/45、open 48/48。
 - p3-mid 的推送結果改由 schema 回報並寫進 log(原本沒人讀)。
 
+### 站4 — 中止沒有歸屬
+
+- **缺陷(harness)**:CLI 知道每個 exit code,ledger 只從 agent 的文字得到它,advance/milestone 的中止因此記為 unknown。
+- **正解**:heartbeat 記下每個指令最近一次失敗的 exit code 與 phase;`record-block` 沒收到 exit code 時,取該步驟對應指令的那一筆。指明 owner 的仍以指明者為準。
+

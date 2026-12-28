@@ -37,8 +37,8 @@ HEARTBEAT_RELPATH = ".methodology/heartbeat.json"
 STALL_THRESHOLD_MINUTES = 45
 
 
-def record_heartbeat(project: "str | Path", command: str) -> None:
-    """Record that `command` just finished. Never raises.
+def record_heartbeat(project: "str | Path", command: str, rc: "int | None" = None) -> None:
+    """Record that `command` just finished, and with what exit code. Never raises.
 
     Best-effort by construction: a heartbeat that fails to write must not turn
     a successful command into a failed one, and the failure is self-reporting
@@ -50,10 +50,32 @@ def record_heartbeat(project: "str | Path", command: str) -> None:
         path = Path(project) / HEARTBEAT_RELPATH
         if not path.parent.is_dir():
             return  # not an initialised methodology project — nothing to track
-        payload = {"command": command, "utc": utc_now_iso()}
+        payload: dict = {"command": command, "utc": utc_now_iso()}
+        # Round 132 站4: each command's latest exit, while it is a failure. The
+        # number that names a halt's owner (core/fault_owner.OWNER_BY_EXIT) was
+        # known here and reached the ledger only through an agent's prose.
+        exits = (read_heartbeat(project) or {}).get("failed")
+        exits = dict(exits) if isinstance(exits, dict) else {}
+        exits.pop(command, None)
+        if rc:
+            from core.state_io import load_state
+
+            exits[command] = {"rc": rc, "utc": payload["utc"],
+                              "phase": load_state(project, lenient=True).get("current_phase")}
+        if exits:
+            payload["failed"] = exits
         path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
     except (OSError, TypeError, ValueError):
         return
+
+
+def last_failed_exit(project: "str | Path", command: str, phase: int) -> "int | None":
+    """The exit code of *command*'s latest run, if it failed in *phase*."""
+    row = ((read_heartbeat(project) or {}).get("failed") or {}).get(command)
+    if not isinstance(row, dict) or row.get("phase") != phase:
+        return None
+    rc = row.get("rc")
+    return rc if isinstance(rc, int) else None
 
 
 def read_heartbeat(project: "str | Path") -> dict | None:

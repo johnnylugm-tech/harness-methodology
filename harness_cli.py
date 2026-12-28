@@ -428,8 +428,10 @@ def _dispatch(args: argparse.Namespace, argv: list[str]) -> int:
     from core.state_io import StateCorruptError
     from cli.exit_codes import EX_HARNESS_BUG, EX_KEYBOARD_INTERRUPT, EX_FAIL, EX_STATE_CORRUPT
 
+    rc: "int | None" = None
     try:
-        return args.func(args)
+        rc = args.func(args)
+        return rc
     except KeyboardInterrupt as exc:
         # Round 66: core.errors.HarnessTerminated is a KeyboardInterrupt
         # subclass, so SIGTERM lands here too and carries a message; Ctrl-C
@@ -447,7 +449,8 @@ def _dispatch(args: argparse.Namespace, argv: list[str]) -> int:
             f"is missing) — treating as a hard failure:\n{exc}",
             file=sys.stderr,
         )
-        return EX_FAIL
+        rc = EX_FAIL
+        return rc
     except StateCorruptError as exc:
         # Round 14 站2: project data corruption (state.json / quality_
         # manifest.json unreadable) is NOT harness's own bug — it must
@@ -456,7 +459,8 @@ def _dispatch(args: argparse.Namespace, argv: list[str]) -> int:
         # project code". Corrupt PROJECT data is exactly a project problem;
         # FATAL on stdout (this round's own taxonomy) is the correct level.
         print(f"\n[FATAL] {exc}")
-        return EX_STATE_CORRUPT
+        rc = EX_STATE_CORRUPT
+        return rc
     except Exception as exc:  # noqa: BLE001 -- this IS the crash boundary
         bundle_path = write_crash_bundle(exc, argv)
         print("\n" + format_harness_bug_banner(exc, bundle_path), file=sys.stderr)
@@ -464,7 +468,8 @@ def _dispatch(args: argparse.Namespace, argv: list[str]) -> int:
             "\n" + "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)),
             file=sys.stderr,
         )
-        return EX_HARNESS_BUG
+        rc = EX_HARNESS_BUG
+        return rc
     finally:
         # Round 24 站5a: liveness trail. This is the single funnel every CLI
         # subcommand passes through, so a new subcommand cannot forget to
@@ -474,7 +479,7 @@ def _dispatch(args: argparse.Namespace, argv: list[str]) -> int:
         # nothing here may change the exit code being returned above.
         from core.heartbeat import record_heartbeat
         record_heartbeat(getattr(args, "project", ".") or ".",
-                         getattr(args, "command", None) or "unknown")
+                         getattr(args, "command", None) or "unknown", rc)
 
 
 def _leaked_control_flow_exceptions() -> tuple[type[BaseException], ...]:
