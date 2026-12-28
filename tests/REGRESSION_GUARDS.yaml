@@ -7305,3 +7305,7 @@
 - test: tests/test_a_decision_ref_names_its_record.py::test_a_record_in_a_table_cell_is_a_record
   bug: "record_line read a record only at the start of a line, so an answer written in SRS section 7's table did not close its question"
   fixed_in: "Round 132"
+
+- test: tests/test_init_project_names_the_tool_that_did_not_answer.py::test_the_silent_tool_is_named
+  bug: "init-project failed on a tool that did not answer --version without saying which one"
+  fixed_in: "Round 132"
