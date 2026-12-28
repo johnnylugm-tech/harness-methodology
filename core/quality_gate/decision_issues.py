@@ -12,17 +12,30 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from core.quality_gate.content_ref import record_line, ref_file
 from core.utils.project_layout import ProjectLayout
 
-_DEFERRED_ID = re.compile(r"\b((?:FR|NFR)-\d+-deferred(?:-\d+)?)\b", re.IGNORECASE)
+#: The whole id as written. ASCII: a Chinese character ends an id, as a space does.
+_DEFERRED_ID = re.compile(r"\b(N?FR-\d+-deferred(?:-\w+)*)\b", re.IGNORECASE | re.ASCII)
+
+
+def _deferred_lines(project: "str | Path") -> "dict[str, list[str]]":
+    """{deferred id: the SRS.md lines that name it}.
+
+    Round 135. The ids and their lines were found by two patterns that ended an
+    id differently, so `FR-01-deferred-note` had an id and no line: IndexError.
+    """
+    path = ProjectLayout(Path(project)).srs_path
+    found: dict[str, list[str]] = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            for issue_id in {m.upper() for m in _DEFERRED_ID.findall(line)}:
+                found.setdefault(issue_id, []).append(line.strip())
+    return found
 
 
 def deferred_ids_from_srs(project: str | Path) -> set[str]:
-    path = ProjectLayout(Path(project)).srs_path
-    if not path.is_file():
-        return set()
-    return {m.upper() for m in _DEFERRED_ID.findall(
-        path.read_text(encoding="utf-8", errors="replace"))}
+    return set(_deferred_lines(project))
 
 
 def unanswered_questions(project: "str | Path") -> list[tuple[str, str]]:
@@ -33,18 +46,12 @@ def unanswered_questions(project: "str | Path") -> list[tuple[str, str]]:
     and for another at the Phase 3 exit, and its Phase 2 was redone in between.
     The answer is a line in SRS.md reading `<id>: resolved — <answer>`.
     """
-    from core.quality_gate.content_ref import record_line
-
     project = Path(project).resolve()
-    path = ProjectLayout(project).srs_path
-    ref = str(path.relative_to(project))
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []
+    ref = str(ProjectLayout(project).srs_path.relative_to(project))
     asked: list[tuple[str, str]] = []
-    for issue_id in sorted(deferred_ids_from_srs(project)):
+    for issue_id, hits in sorted(_deferred_lines(project).items()):
         if record_line(project, ref, issue_id, ("resolved",)) is not None:
             continue
-        exact = re.compile(re.escape(issue_id) + r"(?!-?\w)", re.IGNORECASE)
-        hits = [ln.strip() for ln in lines if exact.search(ln)]
         asked.append((issue_id.replace("-DEFERRED", "-deferred"), next((ln for ln in hits if re.search(r":\W*open\b", ln, re.I)), hits[0])))
     return asked
 
@@ -170,8 +177,6 @@ def _resolution_defect(project: Path, issue_id: str, row: dict) -> "str | None":
     check but a way for an edit above the record to break it — taskq-open
     re-pinned four refs by hand (55415df) after one inserted line.
     """
-    from core.quality_gate.content_ref import record_line, ref_file
-
     ref = str(row.get("resolution_ref") or "").strip()
     if not ref:
         return f"{issue_id} is resolved but has no resolution_ref"

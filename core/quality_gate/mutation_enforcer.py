@@ -1311,8 +1311,8 @@ def _compute_mutation_score(project: Path) -> "tuple[bool, float | None, str]":
         if _is_resumable_cache(cache_file) and was_interrupted_on(cache_file, inputs):
             shutil.copy2(cache_file, workdir_cache)
             clear_mark(workdir_cache)
-            print(f"  [mutation] resuming from {cache_file.stat().st_size} "
-                  f"bytes of prior results")
+            print(f"  [mutation] resuming from {cache_file.stat().st_size} bytes of prior results"
+                  if workdir_cache.exists() else "  [mutation] prior results unusable, starting clean")
 
         cmd = [
             "mutmut", "run",

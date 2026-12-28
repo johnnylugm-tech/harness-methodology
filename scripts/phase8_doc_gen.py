@@ -177,6 +177,8 @@ def _render_template(template_path: Path, context: dict) -> str:
 
 #: Where Phase 8's own writing starts (the config-docs step appends it).
 _HUMAN_CONTEXT = "\n## Human Context"
+#: The lines of CONFIG_RECORDS.md §1, which only the framework writes.
+_VERSION_LINE = re.compile(r"^- (Version|Git Commit|Release Date): .*$", re.MULTILINE)
 
 
 def generate(project_root: Path, output_dir: Path | None = None,
@@ -185,8 +187,9 @@ def generate(project_root: Path, output_dir: Path | None = None,
     dict with the paths written (useful for tests).
 
     Round 132 站6: Phase 8 renders again after a Gate 4 re-check, by when it may
-    have written both documents. CONFIG_RECORDS.md is then left alone — its
-    tables were filled in place — and RELEASE_CHECKLIST.md gets the framework's
+    have written both documents. CONFIG_RECORDS.md then keeps its tables, which
+    were filled in place, and gets its version lines anew (Round 135: they named
+    the commit before the re-check). RELEASE_CHECKLIST.md gets the framework's
     part anew, PENDING-HUMAN boxes included, above the project's own section.
     """
     output_dir = output_dir or ProjectLayout(project_root).phase8_config_dir
@@ -201,8 +204,13 @@ def generate(project_root: Path, output_dir: Path | None = None,
     )
 
     config_path, release_path = output_dir / "CONFIG_RECORDS.md", output_dir / "RELEASE_CHECKLIST.md"
-    if not (config_path.is_file() and _HUMAN_CONTEXT in config_path.read_text(encoding="utf-8")):
-        config_path.write_text(config_text, encoding="utf-8")
+    kept = config_path.read_text(encoding="utf-8") if config_path.is_file() else ""
+    if _HUMAN_CONTEXT in kept:
+        for new in _VERSION_LINE.finditer(config_text):
+            if old := re.search(rf"(?m)^- {new[1]}: .*$", kept):
+                kept = kept[:old.start()] + new[0] + kept[old.end():]
+        config_text = kept
+    config_path.write_text(config_text, encoding="utf-8")
     if release_path.is_file():
         _, mark, written = release_path.read_text(encoding="utf-8").partition(_HUMAN_CONTEXT)
         release_text += mark + written

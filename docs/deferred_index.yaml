@@ -2505,3 +2505,15 @@ entries:
     item: "Production Readiness 判定"
     reason: "RELEASE_CHECKLIST 已標為 release candidate 與 PENDING-HUMAN"
     reopen: "有人把 Gate 4 分數當成上線核准"
+  - round: 135
+    line: 12186
+    kind: table_row
+    item: "P6/P8 出口再查 Proposed ADR"
+    reason: "語料 4 筆 Proposed 都在 P2 就寫下,P2 出口會攔;再查等於對已過 P2 的專案重判"
+    reopen: "出現一筆 P2 之後才寫成 Proposed 的 ADR"
+  - round: 135
+    line: 12187
+    kind: table_row
+    item: "忽略程式碼區塊裡的值、deferred id 與 ADR 狀態"
+    reason: "SPEC 程式碼區塊裡的 28 個反引號值全是規格(SQL 註解、docstring),沒有一個是 shell;忽略會靜默漏掉真需求。id 與狀態在程式碼區塊裡 0 次"
+    reopen: "出現一次範例文字擋下 P1 或 P2"

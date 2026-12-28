@@ -18,9 +18,17 @@ from contextlib import closing
 from pathlib import Path
 
 
+_PYTEST_READS = ("pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg", "conftest.py")
+
+
 def inputs_digest(cwd: Path, src_dirs: "list[Path]", test_dir: "str | Path") -> str:
-    """Fingerprint of what a mutation run measures: source, tests, setup.cfg."""
+    """Fingerprint of what a mutation run measures: source, tests, their config.
+
+    Round 135: pytest takes its settings and conftest.py files from the
+    directories above the tests, not from mutmut's temp workdir.
+    """
     files = [cwd / "setup.cfg"]
+    files += [above / name for above in Path(test_dir).parents for name in _PYTEST_READS]
     for root in [*src_dirs, Path(test_dir)]:
         files += sorted(root.rglob("*.py")) if root.is_dir() else [root]
     digest = hashlib.sha256()
@@ -46,9 +54,16 @@ def mark_interrupted(cache: Path, digest: str) -> None:
 
 
 def clear_mark(cache: Path) -> None:
-    """The run now using *cache* has to earn its own mark."""
-    with closing(sqlite3.connect(str(cache))) as db, db:
-        db.execute("DROP TABLE IF EXISTS HarnessInterrupted")
+    """The run now using *cache* has to earn its own mark.
+
+    A cache whose mark cannot be removed is dropped, so the run starts clean:
+    kept, it would pass for this run's own interrupted work next time.
+    """
+    try:
+        with closing(sqlite3.connect(str(cache))) as db, db:
+            db.execute("DROP TABLE IF EXISTS HarnessInterrupted")
+    except sqlite3.Error:
+        cache.unlink(missing_ok=True)
 
 
 def was_interrupted_on(cache: Path, digest: str) -> bool:

@@ -2896,3 +2896,17 @@ entries:
     guard: "manual"
     evidence: >-
       2026-12-28: 條件是「有人把 Gate 4 分數當成上線核准」。沒有實例。
+
+  - round: 135
+    item: "P6/P8 出口再查 Proposed ADR"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-28: 條件是「出現一筆 P2 之後才寫成 Proposed 的 ADR」。讀了 24 個專案 ADR.md 的 git 歷史,4 筆 Proposed 都首見於 phase2(review-complete)。
+
+  - round: 135
+    item: "忽略程式碼區塊裡的值、deferred id 與 ADR 狀態"
+    verdict: NOT_MET
+    guard: "tests/test_a_written_value_is_read_one_way.py::test_a_value_stated_in_a_code_block_is_listed"
+    evidence: >-
+      2026-12-28: 條件是「出現一次範例文字擋下 P1 或 P2」。24 個專案的 SRS 與 ADR 都沒有這種範例。

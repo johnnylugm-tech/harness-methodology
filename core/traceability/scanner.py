@@ -427,7 +427,8 @@ def scan_sad_fr_modules(sad_path: Path) -> Dict[str, List[str]]:
     from core.quality_gate.sab_parser import declared_fr_modules
     declared = declared_fr_modules(sad_path)
     if declared:
-        return {_norm_fr(fr[3:]): mods for fr, mods in declared.items() if fr[3:].isdigit()}
+        return {_norm_fr(fr[3:]): mods for fr, mods in declared.items()
+                if fr.startswith("FR-") and fr[3:].isdigit()}
     text = sad_path.read_text(encoding="utf-8", errors="replace")
     for line in text.splitlines():
         if "|" not in line:

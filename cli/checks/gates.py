@@ -89,6 +89,10 @@ def cmd_gate_covers(args: argparse.Namespace) -> int:
     """
     from core.quality_gate.gate1_evidence import moved_since_gate_pass
 
+    if args.released and args.gate != 4:
+        print(f"[gate-covers] --released asks for a release tag; Gate {args.gate} makes none, only Gate 4 does",
+              file=sys.stderr)
+        return 1
     project = Path(args.project).resolve()
     sha, moved = moved_since_gate_pass(project, args.gate)
     if sha and not moved:
@@ -473,7 +477,7 @@ def register(sub) -> None:
                         help="Exit 0 when no source or test file changed since the gate's PASS commit")
     gc.add_argument("--project", default=".")
     gc.add_argument("--gate", type=int, required=True, choices=[2, 3, 4])
-    gc.add_argument("--released", action="store_true", help="Exit 2 when no release tag holds the PASS")
+    gc.add_argument("--released", action="store_true", help="Gate 4 only: exit 2 when no release tag holds the PASS")
     gc.set_defaults(func=cmd_gate_covers)
 
     # undelivered-tests (Round 114 站5 — the Phase 4 step and its deadline)

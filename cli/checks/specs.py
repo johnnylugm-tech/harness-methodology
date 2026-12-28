@@ -614,7 +614,7 @@ def cmd_open_questions(args: argparse.Namespace) -> int:
           "no agent may answer:")
     for issue_id, line in asked:
         print(f"  - {issue_id}: {line}")
-    print("  → ask the user all of them, replace each line in 01-requirements/SRS.md with "
+    print("  → ask the user all of them, replace each line in 01-requirements/SRS.md (outside code blocks) with "
           "`<id>: resolved — <the user's answer>` (or `resolved — out of scope`), then relaunch.")
     return 1
 

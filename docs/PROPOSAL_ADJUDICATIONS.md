@@ -12165,3 +12165,23 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 | SQLAlchemy 欄位比對器、`alembic check` | 只適用一種 ORM;站4 讓欄位有準則與測試 | 欄位已有準則,交付仍與 SPEC 不符 |
 | `lazy="raise"` 檢查 | SPEC 的條件式寫法,沒有造成缺陷 | 出現一筆 lazy load 造成的缺陷 |
 | Production Readiness 判定 | RELEASE_CHECKLIST 已標為 release candidate 與 PENDING-HUMAN | 有人把 Gate 4 分數當成上線核准 |
+
+## Round 135 — 同一份文件被兩種讀法讀(2026-12-28)
+
+- **來源**:對 Round 132–134 的 code review,8 項。逐項在舊碼上重現後才修。#8(豁免比例上限或降為 advisory)由 Round 128 的裁決涵蓋,不重開;QUALITY_REPORT 已列出評了幾檔、豁免幾檔。
+
+### 已修
+
+- **#1(harness)**:`unanswered_questions` 用一個 pattern 找 id、另一個找它所在的行,兩者對 id 結尾的判定不同,`FR-01-deferred-note` 會 IndexError。緊接中文的 `FR-01-deferred-2的決定` 同樣會崩潰,`FR-01-deferred的決定` 則完全讀不到。改成一次讀出 id 與行;id 照原文取完整字串;提示寫明答案要寫在程式碼區塊與註解之外(`record_line` 只讀那裡)。
+- **#2(harness+workflow JS)**:P8 寫完文件後重啟,重評 Gate 4 時 CONFIG_RECORDS §1 仍指向舊 commit。§1 三行由框架重寫;其餘由 agent 填的章節,prompt 要求重啟時對照現況更正,不另加一段 Human Context。
+- **#3(harness)**:SAB 對照表的鍵只取 `FR-`。
+- **#4(harness)**:標記清不掉的快取直接丟棄,從頭量測。只吞掉例外是錯的:留著的標記會讓下一次誤以為可以續跑。pytest 實際會讀 tests 上層目錄的 `pyproject.toml`、`pytest.ini`、`tox.ini`、`setup.cfg`、`conftest.py`(以真 pytest 確認),全部納入指紋。
+- **#5(harness)**:字界改用 ASCII,緊接中文的值算有歸屬。
+- **#6(harness)**:`gate-covers --released` 只對 Gate 4 有意義,其他 gate 直接說明並拒絕。
+
+### §不做(附 re-open 條件)
+
+| 項目 | 理由 | re-open |
+|---|---|---|
+| P6/P8 出口再查 Proposed ADR | 語料 4 筆 Proposed 都在 P2 就寫下,P2 出口會攔;再查等於對已過 P2 的專案重判 | 出現一筆 P2 之後才寫成 Proposed 的 ADR |
+| 忽略程式碼區塊裡的值、deferred id 與 ADR 狀態 | SPEC 程式碼區塊裡的 28 個反引號值全是規格(SQL 註解、docstring),沒有一個是 shell;忽略會靜默漏掉真需求。id 與狀態在程式碼區塊裡 0 次 | 出現一次範例文字擋下 P1 或 P2 |

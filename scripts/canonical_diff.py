@@ -732,7 +732,7 @@ def unowned_values(spec_text: str, srs_text: str) -> "dict[str, list[str]]":
             if span in seen or _REFERENCE_SPAN.search(span):
                 continue
             seen.add(span)
-            if not re.search(r"(?<!\w)" + re.escape(span) + r"(?!\w)", owned):
+            if not re.search(r"(?<!\w)" + re.escape(span) + r"(?!\w)", owned, re.ASCII):
                 found.setdefault(heading, []).append(span)
     return found
 

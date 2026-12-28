@@ -7365,3 +7365,27 @@
 - test: tests/test_a_declaration_reaches_its_judge.py::test_a_module_that_is_a_package_names_its_real_file
   bug: "FR module paths assumed <module>.py under 03-development/src, so packages and root layouts named files that do not exist"
   fixed_in: "Round 134"
+
+- test: tests/test_a_written_value_is_read_one_way.py::test_every_id_is_asked_with_the_line_that_names_it
+  bug: "open-questions raised IndexError on an id followed by a word or by Chinese text"
+  fixed_in: "Round 135"
+
+- test: tests/test_a_written_value_is_read_one_way.py::test_a_changed_pytest_setting_ends_a_resumable_run
+  bug: "a mutation run was resumed after the pytest config or an outer conftest.py had changed"
+  fixed_in: "Round 135"
+
+- test: tests/test_a_written_value_is_read_one_way.py::test_a_cache_whose_mark_stays_is_not_resumed
+  bug: "a cache whose interrupted mark could not be cleared aborted the mutation measurement"
+  fixed_in: "Round 135"
+
+- test: tests/test_a_written_value_is_read_one_way.py::test_a_value_beside_chinese_text_is_owned
+  bug: "a SPEC value the SRS states next to Chinese text was listed as unowned"
+  fixed_in: "Round 135"
+
+- test: tests/test_a_written_value_is_read_one_way.py::test_a_re_rendered_record_names_the_commit_that_was_measured
+  bug: "CONFIG_RECORDS.md kept the old commit after Gate 4 was measured again in Phase 8"
+  fixed_in: "Round 135"
+
+- test: tests/test_a_written_value_is_read_one_way.py::test_a_value_stated_in_a_code_block_is_listed
+  bug: "skipping SPEC.md code blocks, as a review proposed, would drop values the SPEC states in SQL comments and docstrings"
+  fixed_in: "Round 135"
