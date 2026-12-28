@@ -7309,3 +7309,7 @@
 - test: tests/test_init_project_names_the_tool_that_did_not_answer.py::test_the_silent_tool_is_named
   bug: "init-project failed on a tool that did not answer --version without saying which one"
   fixed_in: "Round 132"
+
+- test: tests/test_suite_environment.py::test_a_commit_does_not_borrow_the_hosts_identity
+  bug: "the suite inherited the host's git identity, so a fixture without one passed locally and failed in CI"
+  fixed_in: "Round 132"

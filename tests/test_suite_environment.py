@@ -67,3 +67,11 @@ def test_the_pin_is_an_override_a_test_can_take_back(tmp_path, monkeypatch):
 
 if __name__ == "__main__":  # pragma: no cover
     raise SystemExit(pytest.main([__file__]))
+
+
+def test_a_commit_does_not_borrow_the_hosts_identity(tmp_path):
+    """CI run 52238119651: three tests passed only where the host had a git identity."""
+    subprocess.run(["git", "init", "-q", "."], cwd=tmp_path, check=True)
+    made = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"],
+                          cwd=tmp_path, capture_output=True, text=True)
+    assert made.returncode != 0, "this suite is reading the host's git identity"

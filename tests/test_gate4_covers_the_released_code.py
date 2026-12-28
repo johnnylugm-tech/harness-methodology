@@ -42,6 +42,8 @@ def _project(tmp_path: Path, standing: bool = True) -> Path:
     (tmp_path / ".methodology/gate4_result.json").write_text(json.dumps(
         {"composite_score": 98.3, "quality_complete": standing}))
     _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.name", "t")  # the commands under test commit and tag too
+    _git(tmp_path, "config", "user.email", "t@t")
     _commit(tmp_path, PASS)
     return tmp_path
 

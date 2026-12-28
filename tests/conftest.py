@@ -1,5 +1,6 @@
 """Global test fixtures and mocks for harness-methodology test suite."""
 
+import os
 import json
 import sys
 from pathlib import Path
@@ -67,12 +68,21 @@ def _cwd_pinned_to_harness_root(monkeypatch):
 # wins, which is exactly how
 # test_repair_harness.py::test_the_fixture_does_not_inherit_the_hosts_default_branch
 # proves that fixture pins its own branch independently of this.
+#
+# Round 132: the committer identity was the same leak. Tests whose fixture set
+# none borrowed this machine's and failed on the runner (run 52238119651). The
+# host's files are no longer read, and git may not guess a name, so a fixture
+# that commits without its own identity fails here too.
 
 @pytest.fixture(autouse=True)
 def _git_default_branch_pinned(monkeypatch):
-    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "2")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "init.defaultBranch")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", "main")
+    monkeypatch.setenv("GIT_CONFIG_KEY_1", "user.useConfigOnly")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_1", "true")
 
 
 @pytest.fixture(autouse=True)
