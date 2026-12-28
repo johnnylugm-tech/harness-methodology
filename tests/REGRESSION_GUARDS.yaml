@@ -7334,6 +7334,10 @@
   bug: "architecture_constraints is judged at Gate 1 only, while an exit gate's PASS counts as covering the FRs"
   fixed_in: "Round 134"
 
+- test: tests/test_a_declaration_reaches_its_judge.py::test_a_value_no_requirement_names_is_listed_under_its_section
+  bug: "a value SPEC.md states outside its FR/NFR sections reached no criterion; tags.label is missing in 11 of 13 projects"
+  fixed_in: "Round 134"
+
 - test: tests/test_error_handling_quality.py::TestPythonAntiPatterns::test_a_file_that_has_a_handler_is_judged_despite_the_pragma
   bug: "a pragma took a file out of the error_handling score even when it holds handlers, hiding a broad swallow"
   fixed_in: "Round 134"

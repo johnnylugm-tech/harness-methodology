@@ -608,6 +608,7 @@ def build_diff_report(
         "fr_coverage": fr_coverage,
         "config_keys": config_keys,
         "machine_block_parity": machine_block_parity(srs_text),
+        "unowned_values": unowned_values(spec_text, srs_text),
         "per_ac": per_ac,
     }
 
@@ -679,6 +680,61 @@ def machine_block_parity(srs_text: str) -> list[dict]:
         if missing:
             out.append({"id": rid, "terms_only_in_machine_block": missing})
     return out
+
+
+_CODE_SPAN = re.compile(r"`([^`\n]+)`")
+#: A span that points at a document, a requirement or a test, not at a value.
+_REFERENCE_SPAN = re.compile(r"^(?:#+ |§|test_)|^(?:N?FR|AC)-|\.md\b")
+
+
+def _by_requirement(text: str) -> "tuple[list[str], list[tuple[str, str]]]":
+    """(lines inside FR/NFR sections, (heading, line) for every other line)."""
+    inside: list[str] = []
+    outside: list[tuple[str, str]] = []
+    level, heading, fenced = 0, "", False
+    for line in re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        mark = None if fenced else re.match(r"(#{1,6})\s+(.*)", line)
+        if mark:
+            if re.match(r"(?:[\d.]+\s+)?N?FR-\d", mark[2]):
+                level = len(mark[1])
+            elif len(mark[1]) <= level:
+                level = 0
+            if not level:
+                heading = mark[2].strip()
+        if level:
+            inside.append(line)
+        else:
+            outside.append((heading, line))
+    return inside, outside
+
+
+def unowned_values(spec_text: str, srs_text: str) -> "dict[str, list[str]]":
+    """{SPEC.md section: code spans it states that no FR/NFR of the SRS names}.
+
+    Round 134 站4. Tests are derived from the criteria under each FR/NFR, and a
+    Phase 3 agent is handed one FR's section. What SPEC.md states elsewhere —
+    the schema table, the error types, the start command — was transcribed into
+    the SRS's introduction and reached neither: `tags.label` is missing from 11
+    of 13 delivered taskq-api schemas. Listed, not judged: which of these the
+    product must carry is Agent A's and B's reading. Rows declaring a config
+    key are left out; `env_defaults` judges those against the code.
+    """
+    inside, _ = _by_requirement(_without_machine_block(srs_text))
+    owned = "\n".join(inside)
+    found: dict[str, list[str]] = {}
+    seen: set[str] = set()
+    for heading, line in _by_requirement(spec_text)[1]:
+        if spec_config_keys(line):
+            continue
+        for span in map(str.strip, _CODE_SPAN.findall(line)):
+            if span in seen or _REFERENCE_SPAN.search(span):
+                continue
+            seen.add(span)
+            if not re.search(r"(?<!\w)" + re.escape(span) + r"(?!\w)", owned):
+                found.setdefault(heading, []).append(span)
+    return found
 
 
 def write_report(report: dict, out_path: Path) -> Path:

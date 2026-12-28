@@ -12135,3 +12135,8 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 
 - **缺陷(harness)**:`architecture_constraints` 只在 Gate 1 評;Gate 2–4 的修復輪會改碼,而 advance 又把那個 PASS 當成涵蓋所有 FR。
 - **正解**:Gate 2 起由框架以同一工具、同一標準再問一次。沒有合約或工具跑不起來不擋。18 個專案的交付樹,17 個不受影響;taskq-plus 會擋,因為它的合約本身無效(「Modules overlap」),Gate 1 也會給 0 分。
+
+### 站4 — SPEC 寫在 FR/NFR 以外的值沒有人負責
+
+- **缺陷(workflow JS)**:測試只從驗收準則產生,schema 欄位、錯誤型別、啟動指令、正式環境資料庫沒有準則,也就沒有測試。`tags.label` 在 13 個專案有 11 個缺;16 個專案沒有 PostgreSQL driver。
+- **正解**:`canonical_diff.py` 列出 `unowned_values`;作者把產品必須具備的值寫進所屬 FR/NFR 的準則,審查者核對。清單只供參考,不擋。

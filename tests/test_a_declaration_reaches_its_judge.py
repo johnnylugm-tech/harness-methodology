@@ -130,3 +130,42 @@ def test_the_block_names_a_way_out():
     from core.quality_gate.block_reason import _DETAIL_REGISTRY
 
     assert "arch_contract_broken" in _DETAIL_REGISTRY
+
+
+# --- 站4 -------------------------------------------------------------------
+
+SPEC = """## 1. Overview
+Start with `uvicorn shop.app:app`.
+### FR-01: Tags
+Tag a task with `tag`.
+## 5. Schema
+| table | columns |
+|---|---|
+| `tags` | `id`, `label` |
+| `SHOP_DB_URL` | `sqlite:///x.db` |
+## 8. Tests
+`test_fr01_x` per `AC-1.1` in `SRS.md`
+"""
+
+
+def test_a_value_no_requirement_names_is_listed_under_its_section():
+    from scripts.canonical_diff import unowned_values
+
+    srs = "## 2. Constraints\nTable `tags` has `label`; `uvicorn shop.app:app`.\n### FR-01: Tags\n- **AC-1.1** `tag` is stored in `tags` by `id`.\n"
+    assert unowned_values(SPEC, srs) == {
+        "1. Overview": ["uvicorn shop.app:app"], "5. Schema": ["label"]}
+
+
+def test_a_criterion_that_states_the_value_owns_it():
+    from scripts.canonical_diff import unowned_values
+
+    srs = "### FR-01: Tags\n- **AC-1.1** `tags` has `id` and `label`; `uvicorn shop.app:app` starts it.\n## 9. Glossary\n"
+    assert unowned_values(SPEC, srs) == {}
+
+
+def test_the_report_carries_the_list(tmp_path):
+    from scripts.canonical_diff import build_diff_report
+
+    report = build_diff_report(_write(tmp_path, "SRS.md", "### FR-01: Tags\n- **AC-1.1** x\n"),
+                               _write(tmp_path, "SPEC.md", SPEC))
+    assert "label" in report["unowned_values"]["5. Schema"]
