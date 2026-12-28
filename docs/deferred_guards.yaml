@@ -2840,3 +2840,31 @@ entries:
     guard: "manual"
     evidence: >-
       2026-12-24: 條件是「老闆指定」。尚未指定。
+
+  - round: 132
+    item: "機械偵測 agent 自己寫下 `resolved`"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-28: 條件是「出現一筆使用者沒有回答過的 `resolved`」。新規則尚未在任何專案上跑過,沒有實例。
+
+  - round: 132
+    item: "降級紀錄去重"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-28: 條件是「有判定開始讀 `degradations.jsonl` 的列數」。本輪沒有判定讀列數。
+
+  - round: 132
+    item: "減少 bug hunt 的 `hunt-pair-record` 轉送 agent"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-28: 條件是「老闆要求降低 P4 用量」。尚未要求。
+
+  - round: 132
+    item: "拉長工具探測的 10 秒上限"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-28: 條件是「同一工具第二次因逾時擋下 init-project」。只有 taskq-cool 一次。

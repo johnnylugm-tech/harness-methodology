@@ -12090,3 +12090,17 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - PASS 之後、打 tag 之前中斷者,`gate-covers --released` 回 2:只補文件與 tag,不重跑 gate。
 - 同一天同分數的第二次 PASS 另取 `-rN`,舊 tag 不動。push 失敗而被回滾的 PASS,其 commit 不算數。
 
+### 站7 — SPEC 沒說清楚的事沒有人拿去問
+
+- **缺陷(prompt + harness)**:`R-CANONICAL-INTERP-001` 一面說「owned by the test harness 誰也沒指名」,一面叫作者寫「test harness to confirm with stakeholder」。taskq-cool 9 項未決在 P1 就列出,卻分別停在 P2 與 P3 出口。
+- **正解(老闆裁決)**:會改變產品行為的寫成 `FR-NN-deferred: open — 問題? A | B`,同一 FR 可有多題;只是措辭或量法不清的才用 NFR-99,並指名驗證者。SRS 核准後、其他 P1 文件產生前一次問完;`advance-phase --completed 1` 問同一個問題。
+- **真 agent 試跑(6 個,Sonnet)**:舊 prompt 把 8 項未決全寫成 NFR-99,`open-questions` 讀到 0 題;新 prompt 寫出 14 題可直接回答的問題。試跑也揭出 `record_line` 只認行首:答案寫在表格儲存格(taskq-cool 的 §7 即表格)會被當成未回答、重啟再停一次。現在儲存格開頭的紀錄同樣算數;語料 132 個 id 的判定新舊一致。
+
+### §不做(附 re-open 條件)
+
+| 項目 | 理由 | re-open |
+|---|---|---|
+| 機械偵測 agent 自己寫下 `resolved` | 檔案內容看不出是誰寫的;prompt 與審查清單都禁止 | 出現一筆使用者沒有回答過的 `resolved` |
+| 降級紀錄去重 | taskq-cool 273 列只有 30 種,但沒有任何判定讀列數 | 有判定開始讀 `degradations.jsonl` 的列數 |
+| 減少 bug hunt 的 `hunt-pair-record` 轉送 agent | 每對一次是 R119 為中斷後可續跑所做的取捨 | 老闆要求降低 P4 用量 |
+| 拉長工具探測的 10 秒上限 | 只見過一次(mypy 冷啟動),重跑即過;現在會說出工具名 | 同一工具第二次因逾時擋下 init-project |

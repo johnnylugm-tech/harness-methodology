@@ -45,8 +45,8 @@ def record_line(project: "str | Path", ref: str, ident: str,
                 words: "tuple[str, ...]") -> "str | None":
     """A real, unambiguous disposition record, never an example or comment.
 
-    Records start with the exact id (optional Markdown list/emphasis), outside
-    code and HTML comments. All records for that id must agree on disposition;
+    Records start with the exact id (optional Markdown list/emphasis) at the
+    start of a line or of a table cell, outside code and HTML comments. All records for that id must agree on disposition;
     a closing record beside an open/reopened/rejected record closes nothing.
     """
     path = ref_file(project, ref)
@@ -71,9 +71,10 @@ def record_line(project: "str | Path", ref: str, ident: str,
             continue
         if line.startswith(("    ", "\t")):
             continue  # Markdown indented code, not a disposition
-        match = pattern.match(line)
-        if match and not re.search(r"<(?:decision|why|reason)>", line, re.IGNORECASE):
-            records.append((match["word"].lower(), line))
+        if re.search(r"<(?:decision|why|reason)>", line, re.IGNORECASE):
+            continue
+        cells = re.split(r"(?<!\\)\|", line) if line.lstrip().startswith("|") else [line]
+        records.extend((match["word"].lower(), line) for match in map(pattern.match, cells) if match)
     dispositions = {word for word, _line in records}
     return records[0][1] if len(dispositions) == 1 and dispositions <= {
         word.lower() for word in words} else None

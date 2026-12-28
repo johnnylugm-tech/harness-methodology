@@ -2567,6 +2567,20 @@ test('round132: a Phase 8 Gate 4 that fails stops the release', async () => {
   assert.ok(!labelsOf(events).some((l) => /^(gate4-retag|advance)/.test(l)))
 })
 
+for (const name of ['phase1-requirements.js', 'run-all.js']) {
+  test(`round132: ${name} stops on the user's questions before anything is derived from the SRS`, async () => {
+    const { result, events } = await runWorkflow(WF(name), makeHappyResponder([
+      { match: /^phase-cursor/, respond: { current_phase: 1 } },
+      { match: /^open-questions$/, respond: { pass: false, reason: 'FR-01-deferred: which characters?' } }, ...happyOverrides()]))
+    assert.equal(result.halt_step, 'open-questions')
+    if (name === 'run-all.js') {
+      assert.match(events.agents.find((a) => a.label === 'record-block').prompt, /--owner '?project/)
+    } else assert.equal(result.owner, 'project')
+    assert.match(result.error, /which characters\?/)
+    assert.deepEqual(labelsOf(events).filter((l) => /^a-/.test(l)), ['a-srs-r1'])
+  })
+}
+
 test('round132: a medium gap is for the author to close and for the reviewer to check first', async () => {
   const gap = { severity: 'medium', issue: 'AC-1.7 has no citation', evidence_type: 'real_invention' }
   const { events } = await runWorkflow(WF('phase1-requirements.js'), makeHappyResponder([

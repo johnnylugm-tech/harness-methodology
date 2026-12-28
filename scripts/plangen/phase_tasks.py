@@ -153,6 +153,15 @@ def generate_phase1_tasks(repo_path: Path, srs_path: Path, dynamic: bool = False
     lines.append(_sessions_spawn_deliverable())
     lines.append("")
 
+    lines.extend([
+        "- **[P1-QUESTIONS]** After Agent B approves SRS.md, ask the user everything SPEC.md leaves open:",
+        "  ```bash",
+        "  python3 harness_cli.py open-questions --project .",
+        "  ```",
+        "  > RC=1 lists each `FR-NN-deferred` question. The user answers; no agent does. Write each answer in",
+        "  > SRS.md as `<id>: resolved — <answer>`. `advance-phase --completed 1` refuses while one is open.",
+        "",
+    ])
     lines.extend(_constitution_self_check(1))
     lines.extend(_review_checkpoint(1))
     lines.extend(_phase_advance_step(1, dynamic=dynamic))

@@ -7290,6 +7290,10 @@
   bug: "gate4-tag called a tag on older code already done"
   fixed_in: "Round 132"
 
+- test: tests/test_open_questions_are_asked_in_phase1.py::test_phase_1_does_not_close_over_an_open_question
+  bug: "SPEC contradictions listed in Phase 1 were first put to the user at the P2 and P3 exits"
+  fixed_in: "Round 132"
+
 - test: tests/test_a_gate1_verdict_that_still_holds_carries.py::test_phase_6_has_no_per_fr_step_so_its_exit_does_not_ask_for_one
   bug: "advance-phase 6 asked every FR for a Gate 1 receipt once Gate 4 had fixed code, and Phase 6 has no step that makes one"
   fixed_in: "Round 132"
@@ -7298,3 +7302,6 @@
   bug: "finalize-gate 4 rewrote RELEASE_NOTES.md from a commit list over the notes Phase 6 had written and reviewed"
   fixed_in: "Round 132"
 
+- test: tests/test_a_decision_ref_names_its_record.py::test_a_record_in_a_table_cell_is_a_record
+  bug: "record_line read a record only at the start of a line, so an answer written in SRS section 7's table did not close its question"
+  fixed_in: "Round 132"

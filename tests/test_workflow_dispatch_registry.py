@@ -197,6 +197,9 @@ DISPATCH_REGISTRY: list[tuple[str, str, str, str]] = [
     (r"^hunt-gate-done$", "carrier", "schema",
      "state.json last_gate >= 3 transcribed (VERDICT_SCHEMA), the gate3-precheck "
      "predicate; pass skips the hunt, which only feeds Gate 3; null still hunts"),
+    (r"^open-questions$", "carrier", "schema",
+     "open-questions rc and its verbatim list transcribed (VERDICT_SCHEMA); a "
+     "null answer halts too — the list may not be skipped unseen"),
     (r"^gate4-covers$", "carrier", "schema",
      "gate-covers rc transcribed (RC_SCHEMA); anything but 0 re-runs Gate 4, "
      "and advance-phase asks the same question deterministically"),

@@ -704,6 +704,18 @@ def _precheck_spec_citations_land_on_content(
         return None
 
 
+def _precheck_questions_are_answered(completed_phase, project) -> "int | None":
+    """Phase 1 does not close over a question only the user can answer (Round 132 站7)."""
+    if completed_phase != 1:
+        return None
+    from argparse import Namespace
+
+    from cli.checks.specs import cmd_open_questions
+    from cli.exit_codes import EX_ADVANCE_PRECONDITION_BLOCK
+
+    return EX_ADVANCE_PRECONDITION_BLOCK if cmd_open_questions(Namespace(project=project)) else None
+
+
 def _precheck_gate4_measured_this_code(completed_phase, project) -> "int | None":
     """Phase 8 closes only on a Gate 4 PASS for the code being released (Round 132 站6).
 

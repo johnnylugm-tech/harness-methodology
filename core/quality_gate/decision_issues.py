@@ -14,7 +14,7 @@ from pathlib import Path
 
 from core.utils.project_layout import ProjectLayout
 
-_DEFERRED_ID = re.compile(r"\b((?:FR|NFR)-\d+-deferred)\b", re.IGNORECASE)
+_DEFERRED_ID = re.compile(r"\b((?:FR|NFR)-\d+-deferred(?:-\d+)?)\b", re.IGNORECASE)
 
 
 def deferred_ids_from_srs(project: str | Path) -> set[str]:
@@ -23,6 +23,30 @@ def deferred_ids_from_srs(project: str | Path) -> set[str]:
         return set()
     return {m.upper() for m in _DEFERRED_ID.findall(
         path.read_text(encoding="utf-8", errors="replace"))}
+
+
+def unanswered_questions(project: "str | Path") -> list[tuple[str, str]]:
+    """(id, the SRS line that asks it) for every deferred id SRS.md does not answer.
+
+    Round 132 站7. SRS §7 listed the SPEC's contradictions in Phase 1 and no
+    step put them to the user: taskq-cool stopped for one at the Phase 2 exit
+    and for another at the Phase 3 exit, and its Phase 2 was redone in between.
+    The answer is a line in SRS.md reading `<id>: resolved — <answer>`.
+    """
+    from core.quality_gate.content_ref import record_line
+
+    project = Path(project).resolve()
+    path = ProjectLayout(project).srs_path
+    ref = str(path.relative_to(project))
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []
+    asked: list[tuple[str, str]] = []
+    for issue_id in sorted(deferred_ids_from_srs(project)):
+        if record_line(project, ref, issue_id, ("resolved",)) is not None:
+            continue
+        exact = re.compile(re.escape(issue_id) + r"(?!-?\w)", re.IGNORECASE)
+        hits = [ln.strip() for ln in lines if exact.search(ln)]
+        asked.append((issue_id.replace("-DEFERRED", "-deferred"), next((ln for ln in hits if re.search(r":\W*open\b", ln, re.I)), hits[0])))
+    return asked
 
 
 def decision_issue_findings(

@@ -602,6 +602,23 @@ def cmd_check_test_spec_consistency(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_open_questions(args: argparse.Namespace) -> int:
+    """Exit 1 and list the questions SRS.md leaves for the user, else exit 0."""
+    from core.quality_gate.decision_issues import unanswered_questions
+
+    asked = unanswered_questions(Path(args.project).resolve())
+    if not asked:
+        print("[open-questions] SRS.md leaves no question for the user")
+        return 0
+    print(f"[open-questions] {len(asked)} question(s) SPEC.md does not settle — the USER decides, "
+          "no agent may answer:")
+    for issue_id, line in asked:
+        print(f"  - {issue_id}: {line}")
+    print("  → ask the user all of them, replace each line in 01-requirements/SRS.md with "
+          "`<id>: resolved — <the user's answer>` (or `resolved — out of scope`), then relaunch.")
+    return 1
+
+
 def cmd_check_spec_alignment(args: argparse.Namespace) -> int:
     """Front-edge gate — prove SRS.md faithfully covers the canonical spec (PRD).
 
@@ -918,6 +935,11 @@ def register(sub) -> None:
     )
     csa.add_argument("--project", default=".", help="Project root (default: .)")
     csa.set_defaults(func=cmd_check_spec_alignment)
+
+    oq = sub.add_parser("open-questions",
+                        help="Exit 1 and list the SRS questions only the user can answer")
+    oq.add_argument("--project", default=".")
+    oq.set_defaults(func=cmd_open_questions)
 
     # check-property-spec (Direction B: opt-in property-declaration gate)
     cps = sub.add_parser(

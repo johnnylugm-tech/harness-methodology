@@ -315,6 +315,11 @@
       "--project",
       "-h"
     ],
+    "open-questions": [
+      "--help",
+      "--project",
+      "-h"
+    ],
     "plan-all": [
       "--force",
       "--help",
@@ -650,7 +655,7 @@
     "cli.fr_cmds::_resolve_precondition_block": "b111c228eda74005",
     "cli.phase_cmds::_advance_commit_targets": "b4dc3084740be5d6",
     "cli.phase_cmds::_advance_fsm": "aba6cad676648853",
-    "cli.phase_cmds::_advance_prechecks": "25bae77a84af446e",
+    "cli.phase_cmds::_advance_prechecks": "a0d1d9f95a99645e",
     "cli.phase_cmds::_advance_step_commit_and_push": "e5c5e9bdf1be477c",
     "cli.phase_cmds::_advance_step_refuse_open_obligations": "3bbd179befbb11fd",
     "cli.phase_cmds::_advance_step_refuse_phase_9": "376297f093a139f1",

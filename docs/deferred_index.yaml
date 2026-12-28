@@ -2457,3 +2457,27 @@ entries:
     item: "P7 完成後自動改寫 FINAL_SIGN_OFF.md"
     reason: "那是 P6 簽核當下的快照"
     reopen: "老闆指定"
+  - round: 132
+    line: 12103
+    kind: table_row
+    item: "機械偵測 agent 自己寫下 `resolved`"
+    reason: "檔案內容看不出是誰寫的;prompt 與審查清單都禁止"
+    reopen: "出現一筆使用者沒有回答過的 `resolved`"
+  - round: 132
+    line: 12104
+    kind: table_row
+    item: "降級紀錄去重"
+    reason: "taskq-cool 273 列只有 30 種,但沒有任何判定讀列數"
+    reopen: "有判定開始讀 `degradations.jsonl` 的列數"
+  - round: 132
+    line: 12105
+    kind: table_row
+    item: "減少 bug hunt 的 `hunt-pair-record` 轉送 agent"
+    reason: "每對一次是 R119 為中斷後可續跑所做的取捨"
+    reopen: "老闆要求降低 P4 用量"
+  - round: 132
+    line: 12106
+    kind: table_row
+    item: "拉長工具探測的 10 秒上限"
+    reason: "只見過一次(mypy 冷啟動),重跑即過;現在會說出工具名"
+    reopen: "同一工具第二次因逾時擋下 init-project"

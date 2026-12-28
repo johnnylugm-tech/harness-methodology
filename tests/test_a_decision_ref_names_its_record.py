@@ -150,3 +150,18 @@ def test_property_examples_and_conflicts_are_not_dispositions(tmp_path):
                  "P-1: accepted — total\nP-1: rejected — counterexample\n"):
         adr.write_text(text, encoding="utf-8")
         assert not _review_disposition_resolves(tmp_path, "ADR.md", "P-1")
+
+
+@pytest.mark.parametrize("text,closed", [
+    ("| OI-01 | NFR-99.1-deferred | NFR-99.1-deferred: resolved — raw timings | SPEC.md:88 |\n", True),
+    ("| `NFR-99.1-deferred`: resolved — a \\| b |\n", True),
+    ("| OI-01 | see NFR-99.1-deferred: resolved — elsewhere |\n", False),
+    ("| OI-01 | NFR-99.1-deferred: open — which? |\n" + _RECORD, False),
+    ("| OI-01 | NFR-99.1-deferred: resolved — <decision> |\n", False),
+])
+def test_a_record_in_a_table_cell_is_a_record(tmp_path, text, closed):
+    """taskq-cool keeps its open items in a table; an answer written there counts."""
+    from core.quality_gate.content_ref import record_line
+
+    (tmp_path / "SRS.md").write_text(text)
+    assert (record_line(tmp_path, "SRS.md", "NFR-99.1-deferred", ("resolved",)) is not None) is closed

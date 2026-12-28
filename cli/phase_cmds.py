@@ -115,6 +115,7 @@ from cli.advance_prechecks import (  # noqa: F401  re-export after Round 82 站2
     _precheck_framework_examples_were_replaced,
     _precheck_manifest_and_p1_baselines,
     _precheck_open_decisions_are_not_due,
+    _precheck_questions_are_answered,
     _precheck_gate4_measured_this_code,
     _precheck_p3_criteria_review,
     _precheck_p3_security_and_quality,
@@ -2046,6 +2047,10 @@ def _advance_prechecks(project: Path, completed_phase: int) -> int:
 
     # ── Phase 1 exit: SPEC.md line citations land on content (Round 113 站4) ──
     _pre_rc = _precheck_spec_citations_land_on_content(completed_phase, project)
+    if _pre_rc is not None:
+        return _pre_rc
+
+    _pre_rc = _precheck_questions_are_answered(completed_phase, project)
     if _pre_rc is not None:
         return _pre_rc
 
