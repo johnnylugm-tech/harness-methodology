@@ -193,6 +193,13 @@ _DETAIL_REGISTRY: dict[str, tuple[str, str]] = {
         "environment, record that outcome (the framework files it as infra_fail) "
         "rather than omitting the dimension.",
     ),
+    "arch_contract_broken": (
+        "The delivered tree breaks an import-linter contract the project declares",
+        "Gate 1 requires every contract kept; the code changed since. The entry "
+        "ends with lint-imports' own output, which names the contract and the "
+        "import. Fix the import. If the dependency is intended, amend SAD.md "
+        "and the contract together — never only the contract.",
+    ),
     "arch_contract_coverage": (
         "An import-linter contract exists and does not reach every delivered module",
         "The entry lists modules this project ships that appear in no "

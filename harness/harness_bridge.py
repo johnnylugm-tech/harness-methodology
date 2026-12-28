@@ -2119,6 +2119,7 @@ class HarnessBridge(_FinalizeStages):
         # taskq-api's VERIFICATION_REPORT certified five constraints honoured
         # while two of them were being violated in the delivered tree.
         from core.quality_gate.arch_constraints import (
+            broken_contract_blocking_reason,
             contract_coverage_blocking_reason,
             record_constraint_status,
             unconfigured_blocking_reason,
@@ -2157,6 +2158,8 @@ class HarnessBridge(_FinalizeStages):
         # uncovered modules are a list the framework already has.
         _coverage_reason = contract_coverage_blocking_reason(ctx.project_root)
         self._stage_coverage_denominator(_coverage_reason, ctx)
+        if ctx.gate_num >= 2:  # Gate 1 scores it as a dimension
+            self._stage_broken_contract(broken_contract_blocking_reason(ctx.project_root), ctx)
 
         # ── Round 68 站1: the files the project says it must ship ────────────
         # Every other check in this framework reads one artifact against

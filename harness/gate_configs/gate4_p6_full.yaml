@@ -1,5 +1,5 @@
 # Gate 4: P6 full-project. Completely replaces P6 SOP.
-# Final gate: all 8 phases done, full CRG, fully automated (no human approval step).
+# Final gate, at the P6 exit; P8 re-runs it when the code moved since. Full CRG, fully automated (no human approval step).
 gate: 4
 trigger: phase_exit
 phase: 6

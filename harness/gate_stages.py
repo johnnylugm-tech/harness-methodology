@@ -216,6 +216,21 @@ class _FinalizeStages:
 
 
     @staticmethod
+    def _stage_broken_contract(_broken_reason, ctx) -> None:
+        """Round 134 站3 — a layering contract the exit gate's tree breaks."""
+        if _broken_reason:
+            raise GateBlockedError(
+                ctx.gate_num,
+                GateResult(
+                    gate_num=ctx.gate_num, score=0.0, dimensions=[],
+                    open_critical=1, open_high=0,
+                    quality_complete=False, rounds_used=0,
+                ),
+                details={"arch_contract_broken": [_broken_reason]},
+            )
+
+
+    @staticmethod
     def _stage_required_artifacts(_artifact_reason, ctx) -> None:
         """Required artifacts — extracted verbatim from `finalize_gate`.
 

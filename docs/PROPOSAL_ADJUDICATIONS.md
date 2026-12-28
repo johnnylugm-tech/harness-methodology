@@ -12130,3 +12130,8 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 
 - **缺陷(harness)**:`scan_sad_fr_modules` 與 `parse_sad_modules` 各自解析 SAD 的表格,都不讀 SAB 的 `fr_module_traceability`。11 個以上專案的模組欄全是「—」。
 - **正解**:兩者共用一個讀取,先讀 SAB,沒有才讀表格。檔案路徑用 `sab_module_to_path_variants` 換算,模組是套件或原始碼不在 `03-development/src` 時指向實際檔案。
+
+### 站3 — Gate 2–4 不再問分層合約
+
+- **缺陷(harness)**:`architecture_constraints` 只在 Gate 1 評;Gate 2–4 的修復輪會改碼,而 advance 又把那個 PASS 當成涵蓋所有 FR。
+- **正解**:Gate 2 起由框架以同一工具、同一標準再問一次。沒有合約或工具跑不起來不擋。18 個專案的交付樹,17 個不受影響;taskq-plus 會擋,因為它的合約本身無效(「Modules overlap」),Gate 1 也會給 0 分。

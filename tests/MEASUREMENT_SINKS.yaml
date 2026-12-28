@@ -64,10 +64,11 @@ sinks:
   "gate:arch-constraints":
     sink: verdict
     where: >-
-      Two raises in finalize_gate — arch_constraint_unconfigured (Round 54)
-      for a constraint whose executor this project has not configured, and
+      Three raises in finalize_gate — arch_constraint_unconfigured (Round 54)
+      for a constraint whose executor this project has not configured,
       arch_contract_coverage (Round 67 站7) for delivered modules no contract
-      reaches. The declared_only rows in the same component are report-only
+      reaches, and arch_contract_broken (Round 134 站3) at Gates 2-4 for a
+      contract the judged tree breaks. The declared_only rows in the same component are report-only
       by adjudication R54; see docs/PROPOSAL_ADJUDICATIONS.md.
   "spec-coverage:unreadable-declaration":
     sink: verdict

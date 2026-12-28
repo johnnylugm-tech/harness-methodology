@@ -41,6 +41,7 @@ actually checked.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 from core.quality_gate.import_contracts import (  # noqa: F401
@@ -474,6 +475,31 @@ def unconfigured_blocking_reason(rows: "list[dict]") -> "str | None":
         f"framework already runs a tool for, and this project has not "
         f"configured that tool to decide them:\n" + "\n".join(lines)
     )
+
+
+def broken_contract_blocking_reason(project: "str | Path") -> "str | None":
+    """Why an exit gate stops over a contract the tree breaks, or None.
+
+    Round 134 站3. `architecture_constraints` is the one dimension Gate 1 judges
+    and Gates 2-4 do not, so code an exit gate's own fix rounds changed was never
+    held to the layering again — and advance-phase counts that gate's PASS as
+    covering the FRs (`gate1_evidence.exit_gate_covers_since_entry`). Same tool
+    and same bar as Gate 1, run by the framework: a project with no contract file,
+    or whose tool cannot run, is not blocked here (`compute_tool_score` is None).
+    """
+    from harness.tool_runners import compute_tool_score, run_tool
+
+    tool = _project_executor_tool(project, "architecture_constraints")
+    if tool != "import-linter":
+        return None  # eslint is already Gates 2-4's `linting`
+    output, code = run_tool(tool, str(project))
+    score = compute_tool_score(tool, output, code)
+    if score is None or score >= 100:
+        return None
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", output).strip()[-1500:]
+    return (f"`lint-imports` fails on the tree this gate judged:\n{plain}\n"
+            "    fix: change the import; if the new dependency is intended, amend "
+            "SAD.md and the contract together")
 
 
 def contract_coverage_blocking_reason(project: "str | Path") -> "str | None":

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -73,3 +74,59 @@ def test_a_sad_without_the_map_is_read_from_its_table(tmp_path):
 
     sad = _write(tmp_path, "SAD.md", "| FR-03 | runner | `runner.py` |\n")
     assert scan_sad_fr_modules(sad) == {"FR-03": ["runner.py"]}
+
+
+# --- 站3 -------------------------------------------------------------------
+
+@pytest.mark.parametrize("code,blocks", [(1, True), (0, False), (-5, False), (-3, False)])
+def test_a_broken_contract_is_a_reason_and_an_unrun_one_is_not(tmp_path, monkeypatch, code, blocks):
+    import harness.tool_runners as runners
+    from core.quality_gate.arch_constraints import broken_contract_blocking_reason
+
+    monkeypatch.setattr(runners, "run_tool", lambda tool, root: ("\x1b[31mContracts: 0 kept, 1 broken.\x1b[0m", code))
+    reason = broken_contract_blocking_reason(tmp_path)
+    assert bool(reason) is blocks
+    assert not blocks or ("1 broken" in reason and "\x1b" not in reason)
+
+
+@pytest.mark.parametrize("gate,asked", [(1, False), (2, True), (3, True), (4, True)])
+def test_every_exit_gate_asks_the_contract(tmp_path, monkeypatch, gate, asked):
+    import json
+
+    import yaml
+
+    import core.quality_gate.arch_constraints as arch
+    import core.quality_gate.gate_thresholds as thresholds
+    from core.quality_gate.constitution.profile import DimensionConfig, GateConfig
+    from harness.harness_bridge import GateBlockedError, GateContext, HarnessBridge
+
+    cfg = _write(tmp_path, "cfg.yaml", yaml.dump({"gate": gate, "dimensions": [{"name": "linting", "threshold": 75}]}))
+    monkeypatch.setattr(thresholds, "gate_config_path", lambda g: cfg)
+    seen = []
+    monkeypatch.setattr(arch, "broken_contract_blocking_reason",
+                        lambda project: seen.append(project) or "layers BROKEN")
+    breakdown = {"linting": {"score": 90.0, "threshold": 75.0, "score_source": "framework"}}
+    for name in (f"gate{gate}_result.json", f"gate{gate}_FR-01_result.json"):
+        _write(tmp_path, f".sessi-work/{name}", json.dumps({
+            "overall_score": 90.0, "quality_complete": True, "open_critical_count": 0,
+            "open_high_count": 0, "breakdown": breakdown}))
+    _write(tmp_path, ".methodology/state.json", json.dumps({"state": "ACTIVE", "current_phase": 3}))
+    ctx = GateContext(
+        gate_num=gate, config=GateConfig(gate_num=gate, score_gate=80.0, max_rounds=3,
+                                         dimensions=[DimensionConfig(name="linting", threshold=75.0)]),
+        project_root=str(tmp_path), phase=3, fr_id="FR-01" if gate == 1 else None,
+        ssi_scripts_dir="", ssi_prompts_dir="", ssi_schemas_dir="",
+        work_dir=str(tmp_path / ".sessi-work"), sab_data={})
+    try:
+        HarnessBridge().finalize_gate(ctx)
+        details = {}
+    except GateBlockedError as exc:
+        details = exc.details
+    assert bool(seen) is asked
+    assert ("arch_contract_broken" in details) is asked, details
+
+
+def test_the_block_names_a_way_out():
+    from core.quality_gate.block_reason import _DETAIL_REGISTRY
+
+    assert "arch_contract_broken" in _DETAIL_REGISTRY

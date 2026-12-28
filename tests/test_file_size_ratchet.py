@@ -1108,7 +1108,7 @@ _LINE_CEILING.update({
     # `_precheck_stray_files` (a file in the root the suite does not run)
     # with its comment. Previous: 2318.
     "cli/phase_cmds.py": 2334,  # 2026-12-28: +10 — Round 132 站6/7: two precheck call sites. Previous: 2324.
-    "core/quality_gate/arch_constraints.py": 760,
+    "core/quality_gate/arch_constraints.py": 786,  # 2026-12-28: +26 — Round 134 站3: `broken_contract_blocking_reason`, beside the coverage reason it mirrors. Previous: 760.
     "core/quality_gate/import_contracts.py": 313,
     # 2026-10-03: +42 — Round 113 站5: `cases_observing_nothing` (a case whose
     # predicates all read its own Inputs states nothing the product must do;
