@@ -2528,6 +2528,17 @@ test('round127: an agent that answers after a silent one is believed', async () 
   assert.equal(result.session_limit_blocked, undefined)
   assert.equal(result.halt_step, 'preflight')
 })
+test('round132: a medium gap is for the author to close and for the reviewer to check first', async () => {
+  const gap = { severity: 'medium', issue: 'AC-1.7 has no citation', evidence_type: 'real_invention' }
+  const { events } = await runWorkflow(WF('phase1-requirements.js'), makeHappyResponder([
+    { match: /^sbr-1-r1$/, respond: JSON.stringify({ ...JSON.parse(SBR_JSON), gaps: [gap, { severity: 'low', issue: 'nit-xyz' }], escalation_action: 'retry' }) },
+    ...happyOverrides()]))
+  const prompt = (l) => events.agents.find((a) => a.label === l).prompt
+  assert.match(prompt('a-srs-r2'), /Close EVERY high and medium gap/)
+  assert.ok(prompt('b-srs-r2').includes('AC-1.7 has no citation') && !prompt('b-srs-r2').includes('nit-xyz'))
+  assert.ok(!prompt('b-srs-r1').includes('GAPS THE PREVIOUS ROUND'))
+})
+
 test('round132: a p3-mid milestone that did not land is said, and does not stop the FRs', async () => {
   const { result, events } = await runWorkflow(WF('phase3-implementation.js'), makeHappyResponder([
     { match: /^load-ctx/, respond: { fr_ids: ['FR-01', 'FR-02', 'FR-03'], fr_count: 3 } },

@@ -607,7 +607,7 @@ A 已經從 on-disk 讀檔返回正確內容,B 的高 severity gaps 是 reviewer
 
 **正確解法**:
 1. Loop 滿 `MAX_B_ROUNDS` 時 **ESCALATE**(return error),不要再 continue
-2. A agent 在 round > 1 必須 review previous B-2 review JSON 並**套用 HIGH severity 修正**(surgical Edit,不是 rewrite)
+2. A agent 在 round > 1 必須 review previous B-2 review JSON 並**修完每一個 high 與 medium gap**(surgical Edit,不是 rewrite)。任何非 low 的 gap 都會讓 `enforce_escalation` 再開一輪,只修 HIGH 就收斂不了(Round 132)
 
 ### 8.4 P4 ❌ `schema:` 讓 B-review agent fail
 
@@ -707,7 +707,7 @@ try {
 ### 9.3 A self-check pattern
 
 - Round 1: A 先 `test -f <deliverable>`,如果存在就 Read + return JSON(快速通過)
-- Round > 1: A 先 review previous B-2 review JSON,套用 HIGH severity 修正,surgical Edit
+- Round > 1: A 先 review previous B-2 review JSON,修完每一個 high 與 medium gap,surgical Edit;B 拿到同一份 gap 清單,先逐項驗證
 - 避免 A 每次都 overwrite 整個檔案(surgical 才不會破壞既有合約)
 
 ### 9.4 B-2 loop logic(HR-12 + phase1_plan.md B-2)

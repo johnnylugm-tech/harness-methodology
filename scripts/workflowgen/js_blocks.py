@@ -1846,6 +1846,18 @@ def render_gate_loop(
 # ---------------------------------------------------------------------------
 
 
+#: What the author does with a rejected round. The severities are the ones
+#: `review_schema_validator.enforce_escalation` retries on. Round 132 站5: every
+#: author prompt said HIGH only, so a medium gap stayed open by instruction —
+#: taskq-cool's TEST_SPEC.md author wrote "Not changed, because this round
+#: applies HIGH fixes only", and the review ended unconverged at round 5/5.
+CLOSE_GAPS_STEP = (
+    "Close EVERY high and medium gap in the previous B-2 review (DOC below) via Edit "
+    "(surgical, do NOT rewrite the whole file) — one left open fails the next round. "
+    "Low gaps: only if trivial."
+)
+
+
 def render_safe_prev_b2() -> str:
     return (
         "// ---- safePrevB2: strip prev-round `reason` to defeat premise persistence ----\n"
@@ -1978,7 +1990,7 @@ def render_build_b_prompt(
         "//   each gap's terms against actual file content — no LLM involved.\n"
         "//   Layer 3 — Escalation (harness): enforce_escalation computes the round-loop\n"
         "//   verdict AFTER Layer 2 has corrected gap severities.\n"
-        "function buildBPrompt(role, deliverable, docs, checklist) {\n"
+        "function buildBPrompt(role, deliverable, docs, checklist, prior) {\n"
         "  let p = 'You are ' + role + '. Your task: review the following deliverable (' + deliverable + ').\\n'\n"
         "    + 'You have FULL access to Bash and Read tools — USE THEM to cat/Read the\\n'\n"
         "    + 'freshest version of every file you cite. The DOC blocks below are a SUMMARY\\n'\n"
@@ -1986,6 +1998,8 @@ def render_build_b_prompt(
         "    + 'file via Read/Bash first. Do NOT extend any prior round\\'s `reason` verbatim\\n'\n"
         "    + 'into your own reasoning — read disk, then judge.\\n\\n'\n"
         "  for (let i = 0; i < docs.length; i++) p += '=== [' + docs[i][0] + '] ===\\n' + docs[i][1] + '\\n\\n'\n"
+        "  const open = ((prior && prior.gaps) || []).filter((g) => g && g.severity !== 'low')\n"
+        "  if (open.length) p += '=== GAPS THE PREVIOUS ROUND REJECTED ON ===\\n' + JSON.stringify(open, null, 2) + '\\nCheck each against the file on disk first: report it again in `gaps` if it is still open, leave it out if it is closed. Then review the whole deliverable.\\n\\n'\n"
         "  p += 'Review checklist:\\n' + checklist + '\\n\\n'\n"
         "    + 'SCHEMA REQUIREMENTS (advance-phase `harness_cli.py _verify_agent_b_approvals_core` REJECTS the approval if any of these fail — observed 2026-06-29 wf_3a9377cb):\\n'\n"
         f"    + '  - `reason`: ≥ {min_reason_chars} characters of substantive justification. NOT \"APPROVE\", \"OK\", or other one-word response.\\n'\n"
@@ -2530,7 +2544,7 @@ def render_generic_ab_loop(*, b_role: str, phase_num: int) -> str:
         "      // persistApproval threw (validator rejected citations), carry the\n"
         "      // error message into the next round's B prompt so Agent B can\n"
         "      // self-correct instead of looping on identical input.\n"
-        f"    const _baseBPrompt = buildBPrompt('{b_role}', cfg.deliverable, cfg.buildBDocs(content), cfg.checklist)\n"
+        f"    const _baseBPrompt = buildBPrompt('{b_role}', cfg.deliverable, cfg.buildBDocs(content), cfg.checklist, b2)\n"
         "      + (b2 && b2.persist_error ? '\\n\\n=== PREVIOUS ROUND CITE REJECT ===\\n' + b2.persist_error + '\\nRe-read each cited file with `wc -l <path>` BEFORE writing citations. Each citation MUST be exactly `<rel_path>:<digits>` (or `path:N-M` where M ≤ `wc -l <path>`). DO NOT cite prose like `taskq_api.app:app aligns with §X.Y` — the validator requires digits after `:`.\\n' : '')\n"
         "    try { bResult = await agent(_baseBPrompt, {\n"
         "      label: 'b-' + cfg.key + '-r' + round, phase: cfg.phaseName, agentType: 'general-purpose',\n"

@@ -252,7 +252,7 @@ function parseAgentJson(text, label) {
 //   each gap's terms against actual file content — no LLM involved.
 //   Layer 3 — Escalation (harness): enforce_escalation computes the round-loop
 //   verdict AFTER Layer 2 has corrected gap severities.
-function buildBPrompt(role, deliverable, docs, checklist) {
+function buildBPrompt(role, deliverable, docs, checklist, prior) {
   let p = 'You are ' + role + '. Your task: review the following deliverable (' + deliverable + ').\n'
     + 'You have FULL access to Bash and Read tools — USE THEM to cat/Read the\n'
     + 'freshest version of every file you cite. The DOC blocks below are a SUMMARY\n'
@@ -260,6 +260,8 @@ function buildBPrompt(role, deliverable, docs, checklist) {
     + 'file via Read/Bash first. Do NOT extend any prior round\'s `reason` verbatim\n'
     + 'into your own reasoning — read disk, then judge.\n\n'
   for (let i = 0; i < docs.length; i++) p += '=== [' + docs[i][0] + '] ===\n' + docs[i][1] + '\n\n'
+  const open = ((prior && prior.gaps) || []).filter((g) => g && g.severity !== 'low')
+  if (open.length) p += '=== GAPS THE PREVIOUS ROUND REJECTED ON ===\n' + JSON.stringify(open, null, 2) + '\nCheck each against the file on disk first: report it again in `gaps` if it is still open, leave it out if it is closed. Then review the whole deliverable.\n\n'
   p += 'Review checklist:\n' + checklist + '\n\n'
     + 'SCHEMA REQUIREMENTS (advance-phase `harness_cli.py _verify_agent_b_approvals_core` REJECTS the approval if any of these fail — observed 2026-06-29 wf_3a9377cb):\n'
     + '  - `reason`: ≥ 100 characters of substantive justification. NOT "APPROVE", "OK", or other one-word response.\n'
@@ -435,7 +437,7 @@ async function abLoop(cfg) {
       // persistApproval threw (validator rejected citations), carry the
       // error message into the next round's B prompt so Agent B can
       // self-correct instead of looping on identical input.
-    const _baseBPrompt = buildBPrompt('TECH_LEAD', cfg.deliverable, cfg.buildBDocs(content), cfg.checklist)
+    const _baseBPrompt = buildBPrompt('TECH_LEAD', cfg.deliverable, cfg.buildBDocs(content), cfg.checklist, b2)
       + (b2 && b2.persist_error ? '\n\n=== PREVIOUS ROUND CITE REJECT ===\n' + b2.persist_error + '\nRe-read each cited file with `wc -l <path>` BEFORE writing citations. Each citation MUST be exactly `<rel_path>:<digits>` (or `path:N-M` where M ≤ `wc -l <path>`). DO NOT cite prose like `taskq_api.app:app aligns with §X.Y` — the validator requires digits after `:`.\n' : '')
     try { bResult = await dispatch(_baseBPrompt, {
       label: 'b-' + cfg.key + '-r' + round, phase: cfg.phaseName, agentType: 'general-purpose',
@@ -835,7 +837,7 @@ const sadCfg = {
     + '   - §6 Security Design (STRIDE-lite Threat Model): Write the SEC block into SAD.md §6 using the canonical template (do NOT hand-write the YAML — paste from canonical template via `python3 -c "from core.quality_gate.security_design import render_canonical_security_template; print(render_canonical_security_template())"` then replace EXAMPLE values with real project values). Must include literal marker `<!-- SEC:START -->` + boundaries + threats + verified_by, OR an honest `applicability: none` + ≥20-char justification. `applicability: none` is a fully valid declaration for projects with no real attack surface.\n'
     + '   - No circular dependencies.\n'
     + '3. Re-read file (Read) for FINAL state. Create dir ' + REPO + '/02-architecture if missing (Write tool).\n'
-    + (round > 1 ? '4. Apply HIGH-severity gap fixes from previous B-2 (DOC below) via Edit (surgical, do NOT rewrite whole file).\n' : '')
+    + (round > 1 ? '4. Close EVERY high and medium gap in the previous B-2 review (DOC below) via Edit (surgical, do NOT rewrite the whole file) — one left open fails the next round. Low gaps: only if trivial.\n' : '')
     + 'Return ONLY this compact JSON — do NOT embed file content (content is read from disk separately):\n'
     + '{"status":"OK","files":["02-architecture/SAD.md"],"confidence":"high|medium|low","citations":["SRS.md FR-01","..."],"summary":"<1-2 lines>"}\n\n'
     + 'SCOPE RULES:\n- DO NOT write ADR.md or TEST_SPEC.md.\n- DO NOT run phase-transition / quality-gate / generate_sab commands.\n- DO NOT modify harness/ (HR-17).\n- ONLY author SAD.md and return JSON.'
@@ -872,7 +874,7 @@ const adrCfg = {
     + '1. Self-check (Bash): `test -f ' + REPO + '/02-architecture/adr/ADR.md`. If EXISTS, Read it.\n'
     + '2. Extract key architecture decisions from SAD.md (read ' + REPO + '/02-architecture/SAD.md). Write individual ADR entries. EACH ADR: context, decision, consequences, alternatives considered. Cover tech stack (Python stdlib-only — read the actual Python version from .venv/bin/python --version), patterns (ThreadPoolExecutor, atomic write, circuit breaker), interfaces. Remove any `<!-- harness:template-stub -->` markers.\n'
     + '3. Create dir ' + REPO + '/02-architecture/adr if missing. Re-read for FINAL state.\n'
-    + (round > 1 ? '4. Apply HIGH-severity gap fixes from previous B-2 via Edit (surgical).\n' : '')
+    + (round > 1 ? '4. Close EVERY high and medium gap in the previous B-2 review (DOC below) via Edit (surgical, do NOT rewrite the whole file) — one left open fails the next round. Low gaps: only if trivial.\n' : '')
     + 'Return ONLY this compact JSON — do NOT embed file content (content is read from disk separately):\n'
     + '{"status":"OK","files":["02-architecture/adr/ADR.md"],"confidence":"high|medium|low","citations":["..."],"summary":"..."}\n\n'
     + 'SCOPE RULES:\n- DO NOT write SAD.md or TEST_SPEC.md.\n- DO NOT run phase-transition / quality-gate commands.\n- ONLY author ADR.md.'
@@ -972,7 +974,7 @@ const testSpecCfg = {
     + '3. Run self-consistency: `' + PY + ' ' + REPO + '/harness_cli.py check-test-spec-consistency --project ' + REPO + '`. Fix until it passes.\n'
     + '3b. If you declared any `**Properties**` table (Direction B), also run: `' + PY + ' ' + REPO + '/harness_cli.py check-property-spec --project ' + REPO + ' --no-require-execution`. Fix until it passes — property test EXECUTION is not required until P4, but the invariant text itself must already be syntactically valid Python.\n'
     + '4. Re-read for FINAL state.\n'
-    + (round > 1 ? '5. Apply HIGH-severity gap fixes from previous B-2 via Edit (surgical).\n' : '')
+    + (round > 1 ? '5. Close EVERY high and medium gap in the previous B-2 review (DOC below) via Edit (surgical, do NOT rewrite the whole file) — one left open fails the next round. Low gaps: only if trivial.\n' : '')
     + 'Return ONLY this compact JSON — do NOT embed file content (content is read from disk separately):\n'
     + '{"status":"OK","files":["02-architecture/TEST_SPEC.md"],"confidence":"high|medium|low","citations":["..."],"summary":"..."}\n\n'
     + 'SCOPE RULES:\n- DO NOT write SAD/ADR.\n- DO NOT run phase-transition / run-gate commands.\n- DO NOT modify harness/.\n- ONLY author TEST_SPEC.md (check-test-spec-consistency is allowed).'

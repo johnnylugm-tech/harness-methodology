@@ -12073,3 +12073,10 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **缺陷(harness)**:CLI 知道每個 exit code,ledger 只從 agent 的文字得到它,advance/milestone 的中止因此記為 unknown。
 - **正解**:heartbeat 記下每個指令最近一次失敗的 exit code 與 phase;`record-block` 沒收到 exit code 時,取該步驟對應指令的那一筆。指明 owner 的仍以指明者為準。
 
+### 站5 — 作者被指示留下 medium,下一輪又被同一條退回
+
+- **缺陷(workflow JS)**:`enforce_escalation` 對 medium 也會再開一輪,而 P1/P2 六個作者 prompt 都只叫他修 HIGH。taskq-cool 的 TEST_SPEC 作者寫下「this round applies HIGH fixes only」,第 5 輪未收斂。
+- **正解**:作者修完每個 high 與 medium;審查者拿到上一輪退回的 gap,先逐項核對,再審全文。
+- **量測**:taskq-cool 的 TEST_SPEC 五輪共 16 筆 medium/high。第 1 輪留下的 2 筆 medium 在第 4 輪再被退回,其中一筆升為 high;其餘多為每輪新提出的問題。
+- **誠實邊界**:本站只消除重複退回。每輪都有新 gap 的情形不受影響,第 5 輪仍可能未收斂而停下。
+

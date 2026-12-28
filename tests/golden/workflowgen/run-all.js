@@ -665,7 +665,7 @@ async function loadFileViaPython(relPath, expectPrefix, phaseName, opts) {
   return 'ERROR: LOADER_FAILED_AFTER_' + maxAttempts + '_ATTEMPTS: ' + relPath + ' (last: ' + lastFailReason + ')'
 }
 
-function buildBPrompt(role, deliverable, docs, checklist) {
+function buildBPrompt(role, deliverable, docs, checklist, prior) {
   let p = 'You are ' + role + '. Your task: review the following deliverable (' + deliverable + ').\n'
     + 'You have FULL access to Bash and Read tools — USE THEM to cat/Read the\n'
     + 'freshest version of every file you cite. The DOC blocks below are a SUMMARY\n'
@@ -673,6 +673,8 @@ function buildBPrompt(role, deliverable, docs, checklist) {
     + 'file via Read/Bash first. Do NOT extend any prior round\'s `reason` verbatim\n'
     + 'into your own reasoning — read disk, then judge.\n\n'
   for (let i = 0; i < docs.length; i++) p += '=== [' + docs[i][0] + '] ===\n' + docs[i][1] + '\n\n'
+  const open = ((prior && prior.gaps) || []).filter((g) => g && g.severity !== 'low')
+  if (open.length) p += '=== GAPS THE PREVIOUS ROUND REJECTED ON ===\n' + JSON.stringify(open, null, 2) + '\nCheck each against the file on disk first: report it again in `gaps` if it is still open, leave it out if it is closed. Then review the whole deliverable.\n\n'
   p += 'Review checklist:\n' + checklist + '\n\n'
     + 'SCHEMA REQUIREMENTS (advance-phase `harness_cli.py _verify_agent_b_approvals_core` REJECTS the approval if any of these fail — observed 2026-06-29 wf_3a9377cb):\n'
     + '  - `reason`: ≥ 40 characters of substantive justification. NOT "APPROVE", "OK", or other one-word response.\n'
@@ -828,7 +830,7 @@ async function runSubTask(cfg) {
     log('  A status=' + (a && a.status ? a.status : 'assumed-OK') + ' | ' + cfg.diskPath + ' loaded: ' + content.length + ' chars')
 
     const bDocs = await cfg.buildBDocs(round, content, b2)
-    const bPrompt = buildBPrompt('BUSINESS_ANALYST', cfg.name, bDocs, cfg.bChecklist)
+    const bPrompt = buildBPrompt('BUSINESS_ANALYST', cfg.name, bDocs, cfg.bChecklist, b2)
     let bResult
     try { bResult = await dispatch(bPrompt, {
       label: 'b-' + cfg.idx + '-r' + round,
@@ -865,7 +867,7 @@ async function runSubTask(cfg) {
       log('  MAX ROUNDS reached without convergence — ESCALATING')
       return halt('review-no-convergence', { error: cfg.name + ': B review did not converge in ' + MAX_B_ROUNDS + ' rounds (HR-12 escalation)', lastB2: b2 })
     }
-    log('  Continue to round ' + (round + 1) + ' (A will fix high-severity gaps or REJECT issues)')
+    log('  Continue to round ' + (round + 1) + ' (A closes the high and medium gaps)')
   }
   return halt('review-loop-exhausted', { error: cfg.name + ': loop exited unexpectedly' })
 }
@@ -1177,7 +1179,7 @@ function srsAPrompt(round, prevB2) {
     + '   - Each FR section MUST start with the heading `### FR-XX: <title>` (e.g. `### FR-01: Task submission`) — do not use TOC-numbered subsections like `### 3.1 FR-01`; each NFR section likewise `### NFR-XX: <title>`.\n'
     + '   - **MANDATORY FR Block (machine-readable) — append after §9 Glossary**: a final `## FR Block (machine-readable)` section containing ONE fenced ```json``` code block with two top-level arrays: `functional_requirements` (one entry per `### FR-NN:` written above, with `id` / `description` / `implementation_functions` / `verification_method`) and `non_functional_requirements` (one entry per `### NFR-NN:`, with `id` / `type` / `description` / `test_method`; `type` MUST be one of: documentation|integration|layering|licensing|maintainability|mutation|performance|reliability|security|testability|verifiability|deployability|scalability|usability). Shape reference: `harness/templates/SRS.md:78` (the `## 7. FR Block (machine-readable)` block; you put it at the END of your SRS, not at §7). Every `### FR-NN` and `### NFR-NN` in the canonical SPEC.md MUST appear in the JSON arrays; omission is a P1 exit-checklist failure (`check_srs_structure` reports `SRS-FR-BLOCK` for any FR-NN heading whose id is missing from `functional_requirements`). Downstream consumers (`check-spec-alignment`, `scripts/plangen/artifact_parsers.srs_machine_block`, P2 SAB generator) reject any SRS missing this block — without it, the SRS reads as declaring no FR metadata and the entire pipeline stalls at P1 Forward Ref Check. // @rule R-SRS-FR-BLOCK-001\n'
     + '   - Create directory ' + REPO + '/01-requirements if missing. Use Write tool to create the file.\n'
-    + '4. If round > 1: review previous B-2 review JSON (DOC below). Apply HIGH-severity gap fixes to SRS.md via Edit (surgical; do NOT rewrite the whole file). MED/LOW gaps: log but skip unless trivial.\n'
+    + '4. If round > 1: Close EVERY high and medium gap in the previous B-2 review (DOC below) via Edit (surgical, do NOT rewrite the whole file) — one left open fails the next round. Low gaps: only if trivial.\n'
     + '5. (Re-)read file via Read tool to capture its FINAL on-disk state after any edits.\n'
     + '6. Verify file exists on disk: `test -f ' + REPO + '/01-requirements/SRS.md && wc -l ' + REPO + '/01-requirements/SRS.md`\n'
     + '7. Return ONLY this compact JSON — do NOT embed file content (content is read from disk separately):\n'
@@ -1252,7 +1254,7 @@ function specTrackAPrompt(round, prevB2) {
     + LEGAL_ARTIFACTS_HINT + '\n'
     + '   **CANONICAL_SPEC SOURCE PATH (SPEC path guard — completes 914ec62 coverage)**: any reference to the canonical spec source within the matrix MUST use the project-root `SPEC.md` path (i.e. `' + REPO + '/SPEC.md`, written in rows as bare `SPEC.md` without any directory prefix). The harness `check_forward_refs` gate treats `01-requirements/SPEC.md` as an ILLEGAL source path (canonical_spec = root `SPEC.md` per harness SSOT). Anti-pattern: writing `01-requirements/SPEC.md` because the deliverable directory is `01-requirements/` — that path does not exist; the canonical spec lives at the repo root. Specifically: every Ownership / Source / Citation / Reference cell that points back to the spec source MUST use bare `SPEC.md` (root), NOT `01-requirements/SPEC.md`.\n'
     + '3. (Re-)read file via Read for final state.\n'
-    + '4. If round > 1: review previous B-2 review JSON (DOC below). Apply HIGH-severity gap fixes via Edit (surgical).\n'
+    + '4. If round > 1: Close EVERY high and medium gap in the previous B-2 review (DOC below) via Edit (surgical, do NOT rewrite the whole file) — one left open fails the next round. Low gaps: only if trivial.\n'
     + '5. (Re-)read file for final state.\n'
     + '6. Verify file exists on disk: `test -f ' + REPO + '/01-requirements/SPEC_TRACKING.md && wc -l ' + REPO + '/01-requirements/SPEC_TRACKING.md`\n'
     + '7. Return ONLY this compact JSON — do NOT embed file content:\n'
@@ -1320,7 +1322,7 @@ function testInvAPrompt(round, prevB2) {
     + '     - by_layer.<L>.count MUST equal count(tc_ids in tests block with layer=<L>).\n'
     + '     - These two MUST equal total_test_cases (no arithmetic drift).\n'
     + '3. (Re-)read file via Read for final state.\n'
-    + '4. If round > 1: review previous B-2 review JSON (DOC below). Apply HIGH-severity gap fixes via Edit (surgical).\n'
+    + '4. If round > 1: Close EVERY high and medium gap in the previous B-2 review (DOC below) via Edit (surgical, do NOT rewrite the whole file) — one left open fails the next round. Low gaps: only if trivial.\n'
     + '5. (Re-)read file for final state.\n'
     + '6. Verify file exists on disk: `test -f ' + REPO + '/TEST_INVENTORY.yaml && wc -l ' + REPO + '/TEST_INVENTORY.yaml`\n'
     + '7. Verify internal arithmetic: enumerate tc_ids in tests block → must equal by_fr_total AND by_layer_total AND total_test_cases.\n'
@@ -1590,7 +1592,7 @@ function parseAgentJson(text, label) {
   throw new Error('PARSE_FAIL [' + label + ']: no balanced JSON. tail=' + (text ?? '').toString().slice(-200))
 }
 
-function buildBPrompt(role, deliverable, docs, checklist) {
+function buildBPrompt(role, deliverable, docs, checklist, prior) {
   let p = 'You are ' + role + '. Your task: review the following deliverable (' + deliverable + ').\n'
     + 'You have FULL access to Bash and Read tools — USE THEM to cat/Read the\n'
     + 'freshest version of every file you cite. The DOC blocks below are a SUMMARY\n'
@@ -1598,6 +1600,8 @@ function buildBPrompt(role, deliverable, docs, checklist) {
     + 'file via Read/Bash first. Do NOT extend any prior round\'s `reason` verbatim\n'
     + 'into your own reasoning — read disk, then judge.\n\n'
   for (let i = 0; i < docs.length; i++) p += '=== [' + docs[i][0] + '] ===\n' + docs[i][1] + '\n\n'
+  const open = ((prior && prior.gaps) || []).filter((g) => g && g.severity !== 'low')
+  if (open.length) p += '=== GAPS THE PREVIOUS ROUND REJECTED ON ===\n' + JSON.stringify(open, null, 2) + '\nCheck each against the file on disk first: report it again in `gaps` if it is still open, leave it out if it is closed. Then review the whole deliverable.\n\n'
   p += 'Review checklist:\n' + checklist + '\n\n'
     + 'SCHEMA REQUIREMENTS (advance-phase `harness_cli.py _verify_agent_b_approvals_core` REJECTS the approval if any of these fail — observed 2026-06-29 wf_3a9377cb):\n'
     + '  - `reason`: ≥ 100 characters of substantive justification. NOT "APPROVE", "OK", or other one-word response.\n'
@@ -1736,7 +1740,7 @@ async function abLoop(cfg) {
     log('  A status=' + (a && a.status ? a.status : 'assumed-OK') + ' | disk loaded: ' + content.length + ' chars, confidence=' + (a && a.confidence ? a.confidence : '?'))
 
     let bResult
-    const _baseBPrompt = buildBPrompt('TECH_LEAD', cfg.deliverable, cfg.buildBDocs(content), cfg.checklist)
+    const _baseBPrompt = buildBPrompt('TECH_LEAD', cfg.deliverable, cfg.buildBDocs(content), cfg.checklist, b2)
       + (b2 && b2.persist_error ? '\n\n=== PREVIOUS ROUND CITE REJECT ===\n' + b2.persist_error + '\nRe-read each cited file with `wc -l <path>` BEFORE writing citations. Each citation MUST be exactly `<rel_path>:<digits>` (or `path:N-M` where M ≤ `wc -l <path>`). DO NOT cite prose like `taskq_api.app:app aligns with §X.Y` — the validator requires digits after `:`.\n' : '')
     try { bResult = await dispatch(_baseBPrompt, {
       label: 'b-' + cfg.key + '-r' + round, phase: 'P2 · ' + cfg.phaseName, agentType: 'general-purpose',
@@ -2029,7 +2033,7 @@ const sadCfg = {
     + '   - §6 Security Design (STRIDE-lite Threat Model): Write the SEC block into SAD.md §6 using the canonical template (do NOT hand-write the YAML — paste from canonical template via `python3 -c "from core.quality_gate.security_design import render_canonical_security_template; print(render_canonical_security_template())"` then replace EXAMPLE values with real project values). Must include literal marker `<!-- SEC:START -->` + boundaries + threats + verified_by, OR an honest `applicability: none` + ≥20-char justification. `applicability: none` is a fully valid declaration for projects with no real attack surface.\n'
     + '   - No circular dependencies.\n'
     + '3. Re-read file (Read) for FINAL state. Create dir ' + REPO + '/02-architecture if missing (Write tool).\n'
-    + (round > 1 ? '4. Apply HIGH-severity gap fixes from previous B-2 (DOC below) via Edit (surgical, do NOT rewrite whole file).\n' : '')
+    + (round > 1 ? '4. Close EVERY high and medium gap in the previous B-2 review (DOC below) via Edit (surgical, do NOT rewrite the whole file) — one left open fails the next round. Low gaps: only if trivial.\n' : '')
     + 'Return ONLY this compact JSON — do NOT embed file content (content is read from disk separately):\n'
     + '{"status":"OK","files":["02-architecture/SAD.md"],"confidence":"high|medium|low","citations":["SRS.md FR-01","..."],"summary":"<1-2 lines>"}\n\n'
     + 'SCOPE RULES:\n- DO NOT write ADR.md or TEST_SPEC.md.\n- DO NOT run phase-transition / quality-gate / generate_sab commands.\n- DO NOT modify harness/ (HR-17).\n- ONLY author SAD.md and return JSON.'
@@ -2063,7 +2067,7 @@ const adrCfg = {
     + '1. Self-check (Bash): `test -f ' + REPO + '/02-architecture/adr/ADR.md`. If EXISTS, Read it.\n'
     + '2. Extract key architecture decisions from SAD.md (read ' + REPO + '/02-architecture/SAD.md). Write individual ADR entries. EACH ADR: context, decision, consequences, alternatives considered. Cover tech stack (Python stdlib-only — read the actual Python version from .venv/bin/python --version), patterns (ThreadPoolExecutor, atomic write, circuit breaker), interfaces. Remove any `<!-- harness:template-stub -->` markers.\n'
     + '3. Create dir ' + REPO + '/02-architecture/adr if missing. Re-read for FINAL state.\n'
-    + (round > 1 ? '4. Apply HIGH-severity gap fixes from previous B-2 via Edit (surgical).\n' : '')
+    + (round > 1 ? '4. Close EVERY high and medium gap in the previous B-2 review (DOC below) via Edit (surgical, do NOT rewrite the whole file) — one left open fails the next round. Low gaps: only if trivial.\n' : '')
     + 'Return ONLY this compact JSON — do NOT embed file content (content is read from disk separately):\n'
     + '{"status":"OK","files":["02-architecture/adr/ADR.md"],"confidence":"high|medium|low","citations":["..."],"summary":"..."}\n\n'
     + 'SCOPE RULES:\n- DO NOT write SAD.md or TEST_SPEC.md.\n- DO NOT run phase-transition / quality-gate commands.\n- ONLY author ADR.md.'
@@ -2154,7 +2158,7 @@ const testSpecCfg = {
     + '3. Run self-consistency: `' + PY + ' ' + REPO + '/harness_cli.py check-test-spec-consistency --project ' + REPO + '`. Fix until it passes.\n'
     + '3b. If you declared any `**Properties**` table (Direction B), also run: `' + PY + ' ' + REPO + '/harness_cli.py check-property-spec --project ' + REPO + ' --no-require-execution`. Fix until it passes — property test EXECUTION is not required until P4, but the invariant text itself must already be syntactically valid Python.\n'
     + '4. Re-read for FINAL state.\n'
-    + (round > 1 ? '5. Apply HIGH-severity gap fixes from previous B-2 via Edit (surgical).\n' : '')
+    + (round > 1 ? '5. Close EVERY high and medium gap in the previous B-2 review (DOC below) via Edit (surgical, do NOT rewrite the whole file) — one left open fails the next round. Low gaps: only if trivial.\n' : '')
     + 'Return ONLY this compact JSON — do NOT embed file content (content is read from disk separately):\n'
     + '{"status":"OK","files":["02-architecture/TEST_SPEC.md"],"confidence":"high|medium|low","citations":["..."],"summary":"..."}\n\n'
     + 'SCOPE RULES:\n- DO NOT write SAD/ADR.\n- DO NOT run phase-transition / run-gate commands.\n- DO NOT modify harness/.\n- ONLY author TEST_SPEC.md (check-test-spec-consistency is allowed).'
