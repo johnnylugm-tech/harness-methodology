@@ -412,15 +412,22 @@ def scan_test_fr_coverage(
 
 
 def scan_sad_fr_modules(sad_path: Path) -> Dict[str, List[str]]:
-    """Extract FR→module mappings from SAD.md component table rows.
+    """FR→modules as SAD.md declares them.
 
-    Matches patterns like:
+    Round 134 站2: from the SAB block's `fr_module_traceability`, the mapping
+    Phase 2 writes and validates; it names dotted modules, so the row pattern
+    below found nothing in 11 of 24 projects whose SAB maps every FR. A SAD
+    whose block has no mapping is read from its component table rows:
       | `module.py` | FR-01 | ...
       FR-01 → `module.py`
     """
     fr_to_modules: Dict[str, List[str]] = {}
     if not sad_path.exists():
         return fr_to_modules
+    from core.quality_gate.sab_parser import declared_fr_modules
+    declared = declared_fr_modules(sad_path)
+    if declared:
+        return {_norm_fr(fr[3:]): mods for fr, mods in declared.items() if fr[3:].isdigit()}
     text = sad_path.read_text(encoding="utf-8", errors="replace")
     for line in text.splitlines():
         if "|" not in line:

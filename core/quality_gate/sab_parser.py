@@ -330,6 +330,23 @@ def _load_sab_mapping(sad_path) -> "Optional[dict]":
     return sab_data if isinstance(sab_data, dict) else None
 
 
+def declared_fr_modules(sad_path) -> "dict[str, list[str]]":
+    """{FR: [module, …]} the SAB block declares; {} when it declares none.
+
+    An unparseable block is `validate_sab_block`'s finding, not this reader's.
+    """
+    try:
+        raw = (_load_sab_mapping(sad_path) or {}).get("fr_module_traceability")
+    except RuntimeError:
+        return {}
+    out: "dict[str, list[str]]" = {}
+    for fr, modules in (raw.items() if isinstance(raw, dict) else ()):
+        names = [str(m) for m in (modules if isinstance(modules, list) else [modules]) if m]
+        if names:
+            out[str(fr).upper()] = names
+    return out
+
+
 def extract_sab_from_sad(sad_path) -> Optional[SABSpec]:
     """
     Parse SAD.md and return a SABSpec from the <!-- SAB:START/END --> block.

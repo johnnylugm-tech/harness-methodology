@@ -12125,3 +12125,8 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **缺陷(harness)**:帶 `pragma: no error-handling` 的檔案一律不評,即使檔案裡就有 handler。標記的意思是「這裡沒有錯誤要處理」,有 handler 就自相矛盾。
 - **正解**:有 handler 的檔案照評,標記只對沒有 handler 的檔案有效。24 個專案只有 omnibot 分數改變(75.6 → 66.2,兩個檔案各藏一個吞掉例外的 handler)。
 - **不採用**:「含 I/O 就拒絕豁免」與「比例上限」。Round 128 老闆裁定只揭露。
+
+### 站2 — FR 對應的模組寫在 SAB,矩陣卻讀散文表格
+
+- **缺陷(harness)**:`scan_sad_fr_modules` 與 `parse_sad_modules` 各自解析 SAD 的表格,都不讀 SAB 的 `fr_module_traceability`。11 個以上專案的模組欄全是「—」。
+- **正解**:兩者共用一個讀取,先讀 SAB,沒有才讀表格。檔案路徑用 `sab_module_to_path_variants` 換算,模組是套件或原始碼不在 `03-development/src` 時指向實際檔案。

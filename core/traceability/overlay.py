@@ -192,8 +192,7 @@ def atomic_to_dict(rt) -> Dict[str, Any]:
             "srs_section": req.srs_section,
             "code_files": list(meta.get("code_files", [])),
             "test_files": list(meta.get("test_files", [])),
-            "sad_module": (meta.get("sad_modules") or ["—"])[0]
-                          if meta.get("sad_modules") else "—",
+            "sad_module": _fmt_files(meta.get("sad_modules")),
             "priority": req.priority,
         }
     return {

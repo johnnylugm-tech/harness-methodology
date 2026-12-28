@@ -7326,6 +7326,14 @@
   bug: "the survivor query named statuses mutmut does not write, so timed-out mutants left the score"
   fixed_in: "Round 133"
 
+- test: tests/test_a_declaration_reaches_its_judge.py::test_the_modules_come_from_the_sab_block
+  bug: "the matrix and the plans read the SAD's prose table, never the SAB's fr_module_traceability, so the module column was a dash in 11+ projects"
+  fixed_in: "Round 134"
+
 - test: tests/test_error_handling_quality.py::TestPythonAntiPatterns::test_a_file_that_has_a_handler_is_judged_despite_the_pragma
   bug: "a pragma took a file out of the error_handling score even when it holds handlers, hiding a broad swallow"
+  fixed_in: "Round 134"
+
+- test: tests/test_a_declaration_reaches_its_judge.py::test_a_module_that_is_a_package_names_its_real_file
+  bug: "FR module paths assumed <module>.py under 03-development/src, so packages and root layouts named files that do not exist"
   fixed_in: "Round 134"

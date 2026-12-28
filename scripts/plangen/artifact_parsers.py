@@ -376,71 +376,30 @@ def parse_srs_fr_sections(srs_path) -> List[Dict]:
 
 
 def parse_sad_modules(repo_path: Path) -> Dict:
-    """Parse SAD.md to get FR -> module mapping"""
-    layout = ProjectLayout(repo_path)
-    sad_paths = [
-        layout.sad_path,
-    ]
+    """FR -> {module, file}, from the mapping the traceability matrix reads.
 
-    for sad_path in sad_paths:
-        if not sad_path.exists():
-            continue
+    Round 134 站2: two patterns of its own matched none of 24 projects' SADs.
+    """
+    from core.traceability.scanner import scan_sad_fr_modules
+    from detection.drift_detector import sab_module_to_path_variants
 
-        content = sad_path.read_text(encoding='utf-8')
+    def file_of(module: str) -> str:
+        variants = [v for v in sab_module_to_path_variants(module, "03-development/src") if v.endswith(".py")]
+        for rel in variants:
+            for path in (rel, f"03-development/{rel}", f"03-development/src/{rel}"):
+                if (repo_path / path).is_file():
+                    return path
+        # Phase 2: nothing is written yet
+        rel = module if module.endswith(".py") else f"{module.replace('.', '/')}.py"
+        return rel if rel.startswith("03-development/") else f"03-development/src/{rel}"
 
-        # Method 1: inline pattern — FR-01 ... `app/models/schema.py`
-        simple_pattern = re.compile(r'FR-(\d+)[^\n]*?`?(?:app/|03-development/src/)([^\s`]+)`?', re.DOTALL)
-        modules = {}
-        seen = set()
-
-        for m in simple_pattern.finditer(content):
-            fr_num = m.group(1)
-            if fr_num in seen:
-                continue
-            file_path = m.group(2) or ""
-            seen.add(fr_num)
-
-            if '/' in file_path:
-                filename = file_path.split('/')[-1].replace('.py', '')
-                if not file_path.startswith('03-development'):
-                    file_path = f"03-development/src/{file_path}"
-                modules[f"FR-{fr_num}"] = {
-                    'module': filename,
-                    'file': file_path
-                }
-
-        if modules:
-            return modules
-
-        # Method 2: JSON SAB block — "FR-01": "app.models"
-        sab_match = re.search(r'"FR-\d+":\s*"([^"]+)"', content)
-        if sab_match:
-            sab_pattern = re.compile(r'"(FR-\d+)":\s*"([^"]+)"')
-            for m in sab_pattern.finditer(content):
-                fr_key = m.group(1)
-                if fr_key in seen:
-                    continue
-                seen.add(fr_key)
-                module_path = m.group(2)
-                # Handle "a.b + c.d" style multi-module entries — take the last one
-                if ' + ' in module_path:
-                    print(
-                        f"[generate_full_plan] WARNING: FR {fr_key} maps to multiple modules ({module_path}).\n"
-                        f"  Only the last module ({module_path.split(' + ')[-1]}) will be assigned to Agent A.",
-                        file=sys.stderr,
-                    )
-                    module_path = module_path.split(' + ')[-1]
-                modules[fr_key] = {
-                    'module': module_path.split('.')[-1] if '.' in module_path else module_path,
-                    'file': f"03-development/src/{module_path.replace('.', '/')}.py"
-                        if '.' in module_path
-                        else f"03-development/src/{module_path}.py",
-                }
-
-        if modules:
-            return modules
-
-    return {}
+    return {
+        fr: {
+            "module": ", ".join(modules),
+            "file": ", ".join(map(file_of, modules)),
+        }
+        for fr, modules in scan_sad_fr_modules(ProjectLayout(repo_path).sad_path).items()
+    }
 
 
 def parse_test_plan(repo_path: Path) -> List[Dict]:
