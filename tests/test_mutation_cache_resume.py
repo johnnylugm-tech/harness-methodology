@@ -15,12 +15,13 @@ project-root cache by hand ("plugins.py targeted run: 100 mutants" →
 "Cumulative cache: 548 mutants"), because every framework retry restarted from
 zero and never finished inside the 60-minute cap.
 
-Inheriting the cache is safe for the reason mutmut's own design gives:
-`get_cached_mutation_statuses` looks a mutant up by its source LINE CONTENT and
-compares `tested_against_hash` against the current test suite; a changed line
-produces a different Line row and a changed suite forces UNTESTED. Only still-
-valid work is inherited. `run_mutation_precheck` is deliberately excluded — its
-contract is a fresh verdict every time, and its docstring says so.
+Round 133: this docstring used to say mutmut discards whatever the current
+suite did not measure. It does not: `get_cached_mutation_statuses` returns
+OK_KILLED without looking at `tested_against_hash`, so a kill was inherited for
+good. On taskq-cool one tree scored 97.8 on the cache Gate 4 left behind and
+86.0 without it. Only a run that was cut short is resumed, and only on the
+source, tests and setup.cfg it was cut short on. `run_mutation_precheck` never
+resumes — its contract is a fresh verdict every time.
 """
 from __future__ import annotations
 
@@ -103,13 +104,60 @@ def _run_capturing_workdir(monkeypatch, project, *, cache_bytes: "bytes | None")
     return seen
 
 
-def test_a_prior_cache_is_carried_into_the_workdir(project, monkeypatch, tmp_path):
-    payload = _real_mutmut_cache(tmp_path / "prior.sqlite")
-    seen = _run_capturing_workdir(monkeypatch, project, cache_bytes=payload)
-    assert seen.get("inherited") == payload, (
+def _interrupt(monkeypatch, project, payload: bytes):
+    """Cut a run short with *payload* as the partial cache it leaves behind."""
+    def _fake_run(cmd, **kwargs):
+        if cmd[:2] == ["mutmut", "run"]:
+            (Path(kwargs["cwd"]) / ".mutmut-cache").write_bytes(payload)
+            raise subprocess.TimeoutExpired(cmd, 3600)
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(me, "run_isolated", _fake_run)
+    ok, score, _msg = me.compute_mutation_score(project)
+    assert (ok, score) == (False, None)
+
+
+def test_a_prior_cache_is_carried_into_the_workdir(
+    project, monkeypatch, tmp_path
+):
+    _interrupt(monkeypatch, project, _real_mutmut_cache(tmp_path / "p.sqlite"))
+    seen = _run_capturing_workdir(monkeypatch, project, cache_bytes=None)
+    assert seen.get("inherited"), (
         "mutmut ran in a workdir with no .mutmut-cache — the timeout branch "
         "promises the next run resumes, and it cannot"
     )
+
+
+@pytest.mark.parametrize("changed", [
+    "03-development/src/app/core.py",
+    "03-development/tests/test_core.py",
+    "setup.cfg",
+])
+def test_an_interrupted_run_is_not_resumed_on_other_inputs(
+    project, monkeypatch, tmp_path, changed
+):
+    """mutmut keeps a kill whatever happens to the suite, so nothing below
+    this check would notice."""
+    _interrupt(monkeypatch, project, _real_mutmut_cache(tmp_path / "p.sqlite"))
+    with open(project / changed, "a", encoding="utf-8") as fh:
+        fh.write("\n# edited\n")
+    seen = _run_capturing_workdir(monkeypatch, project, cache_bytes=None)
+    assert seen.get("inherited") is None
+
+
+def test_a_finished_run_is_not_resumed(project, monkeypatch, tmp_path):
+    """The cache a completed run publishes is there to be read. Resuming from
+    it repeated the old verdict: taskq-cool, 97.8 against a measured 86.0."""
+    payload = _real_mutmut_cache(tmp_path / "prior.sqlite")
+    seen = _run_capturing_workdir(monkeypatch, project, cache_bytes=payload)
+    assert seen.get("inherited") is None
+
+
+def test_finishing_a_resumed_run_ends_the_resuming(project, monkeypatch, tmp_path):
+    _interrupt(monkeypatch, project, _real_mutmut_cache(tmp_path / "p.sqlite"))
+    assert _run_capturing_workdir(monkeypatch, project, cache_bytes=None)["inherited"]
+    assert _run_capturing_workdir(
+        monkeypatch, project, cache_bytes=None)["inherited"] is None
 
 
 def test_no_prior_cache_means_a_clean_run(project, monkeypatch):
@@ -139,10 +187,8 @@ def test_the_inherited_cache_is_the_one_the_score_is_read_from(
     """End to end: the resumed cache is a real database, and the score
     compute_mutation_score returns is the one read out of it. The header check
     must not be so strict that it rejects what it exists to accept."""
-    _real_mutmut_cache(tmp_path / "prior.sqlite", killed=9, survived=1)
-    (project / ".mutmut-cache").write_bytes(
-        (tmp_path / "prior.sqlite").read_bytes()
-    )
+    _interrupt(monkeypatch, project, _real_mutmut_cache(
+        tmp_path / "prior.sqlite", killed=9, survived=1))
 
     def _fake_run(cmd, **kwargs):
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")

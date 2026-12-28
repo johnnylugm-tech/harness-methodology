@@ -7313,3 +7313,15 @@
 - test: tests/test_suite_environment.py::test_a_commit_does_not_borrow_the_hosts_identity
   bug: "the suite inherited the host's git identity, so a fixture without one passed locally and failed in CI"
   fixed_in: "Round 132"
+
+- test: tests/test_mutation_cache_resume.py::test_a_finished_run_is_not_resumed
+  bug: "a finished mutation run was resumed from, and mutmut never re-tests a kill, so taskq-cool scored 97.8 on a tree that measures 86.0"
+  fixed_in: "Round 133"
+
+- test: tests/test_mutation_enforcer.py::test_an_exit_code_that_carries_verdicts_is_a_measurement
+  bug: "one timed-out mutant made mutmut exit 6 and the whole run was reported as unmeasurable"
+  fixed_in: "Round 133"
+
+- test: tests/test_mutation_enforcer.py::test_count_mutmut_results_timeout_and_suspicious_count_as_survived
+  bug: "the survivor query named statuses mutmut does not write, so timed-out mutants left the score"
+  fixed_in: "Round 133"

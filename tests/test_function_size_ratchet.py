@@ -323,7 +323,9 @@ _CEILINGS: dict[str, int] = {
     # version precondition, the zero-mutant refusal, and 站11's correction that
     # an UNKNOWN version is not an unsupported one. Comment-heavy on purpose —
     # each records what the branch used to return and why that was wrong.
-    "core/quality_gate/mutation_enforcer.py::_compute_mutation_score": 310,
+    # 303 at Round 133: the exit-code table moved to `_MUTMUT_VERDICT_CODES` and
+    # the resume rule to `mutation_resume`.
+    "core/quality_gate/mutation_enforcer.py::_compute_mutation_score": 303,
     "core/auto_fix/__init__.py::AutoFixEngine.fix": 248,
     # 243 at Round 115 站4, from 241: the two-line call that refuses a
     # corrupted manifest before any write (the check itself is

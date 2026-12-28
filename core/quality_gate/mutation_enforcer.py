@@ -31,6 +31,9 @@ from pathlib import Path
 from typing import Optional, Union
 
 from core.harness_config import get_timeout
+from core.quality_gate.mutation_resume import (
+    clear_mark, inputs_digest, mark_interrupted, was_interrupted_on,
+)
 from core.quality_gate.mutmut_report import format_score_message
 from core.quality_gate.mutmut_scope import mutate_dirs
 from core.quality_gate.source_tree_lock import source_tree_lock
@@ -191,6 +194,10 @@ def _detect_data_only_files(src_dirs: "list[Path]") -> list[str]:
                 excludes.append(basename)
     return sorted(set(excludes))
 
+
+#: Exit codes of a finished mutmut 2.x run, a bit mask: 1 is a fatal error,
+#: 2 / 4 / 8 = some mutant survived / timed out / was suspicious (Round 133).
+_MUTMUT_VERDICT_CODES = frozenset(range(0, 16, 2))
 
 #: SQLite's file header. mutmut 2.x's cache is a plain sqlite database.
 _SQLITE_MAGIC = b"SQLite format 3\x00"
@@ -806,9 +813,9 @@ def _count_mutmut_results(cache_path: Path) -> tuple[int, int]:
     Status mapping (mutmut 2.x sqlite schema):
       - ok_killed     → counts as killed
       - bad_survived  → counts as survived
-      - timeout       → counts as survived (per evaluate_dimension.md:
+      - bad_timeout   → counts as survived (per evaluate_dimension.md:
                        tests took too long, mutant may have escaped)
-      - suspicious    → counts as survived
+      - ok_suspicious → counts as survived
       - pending, checking, no_tests, skipped, check_failed → ignored
                        (test infrastructure issue, not a mutant verdict)
 
@@ -830,7 +837,7 @@ def _count_mutmut_results(cache_path: Path) -> tuple[int, int]:
         # counts as a survivor from the framework's perspective.
         cur.execute(
             "SELECT count(*) FROM Mutant "
-            "WHERE status IN ('bad_survived', 'timeout', 'suspicious')"
+            "WHERE status IN ('bad_survived', 'bad_timeout', 'ok_suspicious')"
         )
         survived = cur.fetchone()[0]
         db.close()
@@ -1048,7 +1055,7 @@ def run_mutation_precheck(project: Path) -> tuple[bool, str]:
                 timeout=get_timeout("mutation", project),  # 60 min hard cap — mutation testing is meaningless if it hangs
             )
 
-        if r.returncode not in (0, 2):
+        if r.returncode not in _MUTMUT_VERDICT_CODES:
             return False, (
                 f"mutmut run crashed (return code {r.returncode}).\n\n"
                 f"STDOUT:\n{r.stdout.strip()}\n\n"
@@ -1068,13 +1075,13 @@ def run_mutation_precheck(project: Path) -> tuple[bool, str]:
         _write_survivors_artifact(
             project, "mutmut", _parse_mutmut_survivors(out), raw=out
         )
-        if out:
-            m = re.search(r"Survived[^(]*\((\d+)\)", out)
-            if m and int(m.group(1)) > 0:
-                return False, (
-                    f"Mutation testing failed: {m.group(1)} surviving mutant(s) found.\n\n"
-                    f"{out}"
-                )
+        survived = sum(int(n) for n in re.findall(
+            r"^(?:Survived|Timed out|Suspicious)[^(\n]*\((\d+)\)", out, re.M))
+        if survived:
+            return False, (
+                f"Mutation testing failed: {survived} surviving mutant(s) found.\n\n"
+                f"{out}"
+            )
 
         _precheck_ok = True
         return True, ""
@@ -1344,14 +1351,13 @@ def _compute_mutation_score(project: Path) -> "tuple[bool, float | None, str]":
         # cache by hand, because the framework's own retry always started from
         # zero and never finished inside the 60-minute cap.
         #
-        # Safe because mutmut 2.x keys the cache on source-line CONTENT and
-        # `tested_against_hash` (mutmut/cache.py:get_cached_mutation_statuses):
-        # edit the source or the tests and the affected mutants go back to
-        # UNTESTED. Only work that is still valid is inherited.
+        # Round 133: only a cut-short run, on the same inputs (mutation_resume).
         # run_mutation_precheck deliberately does NOT do this — its contract is
         # a fresh verdict every time.
-        if _is_resumable_cache(cache_file):
+        inputs = inputs_digest(cwd, src_dirs, test_dir)
+        if _is_resumable_cache(cache_file) and was_interrupted_on(cache_file, inputs):
             shutil.copy2(cache_file, workdir_cache)
+            clear_mark(workdir_cache)
             print(f"  [mutation] resuming from {cache_file.stat().st_size} "
                   f"bytes of prior results")
 
@@ -1388,14 +1394,7 @@ def _compute_mutation_score(project: Path) -> "tuple[bool, float | None, str]":
                 cmd, cwd=workdir, env=_mutmut_subprocess_env(workdir),  # Bug #142: sandbox pytest plugin autoload
                 timeout=get_timeout("mutation", project),
             )
-        # mutmut 2.x exit codes:
-        #   0 = all mutants killed (rare; full pass)
-        #   1 = baseline test failed (no mutants tested) — real failure
-        #   2 = some mutants had test exceptions / timeouts — partial
-        #       success, cache is still valid, score is meaningful.
-        # We treat 0 and 2 as "ran successfully" so the actual score is
-        # reported; only 1 (and other unexpected codes) abort.
-        if r.returncode not in (0, 2):
+        if r.returncode not in _MUTMUT_VERDICT_CODES:
             return False, None, (
                 f"mutmut run failed (return code {r.returncode}).\n"
                 f"STDOUT:\n{r.stdout.strip()[-2000:]}\n"
@@ -1518,10 +1517,11 @@ def _compute_mutation_score(project: Path) -> "tuple[bool, float | None, str]":
         if workdir_cache.exists() and workdir_cache.stat().st_size > 0:
             try:
                 shutil.copy2(workdir_cache, cache_file)
+                mark_interrupted(cache_file, inputs)
                 partial_msg = (
                     f" (partial cache ({workdir_cache.stat().st_size} bytes) "
                     f"published to {cache_file.name}; the next run copies it "
-                    f"into its workdir and resumes from there)"
+                    f"into its workdir and resumes, if source and tests are unchanged)"
                 )
             except OSError as exc:
                 partial_msg = f" (partial-cache publish failed: {exc})"

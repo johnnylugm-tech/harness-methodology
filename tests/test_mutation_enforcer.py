@@ -1765,14 +1765,66 @@ def test_count_mutmut_results_timeout_and_suspicious_count_as_survived(tmp_path)
     count as survived (the test infrastructure couldn't definitively kill
     them in reasonable time).
     """
+    # Round 133: the names come from mutmut. This test used to spell them
+    # "timeout" and "suspicious", as the query did, and mutmut writes neither.
+    from mutmut import BAD_SURVIVED, BAD_TIMEOUT, OK_KILLED, OK_SUSPICIOUS
+
     cache = tmp_path / ".mutmut-cache"
     _make_fake_mutmut_cache(
-        cache,
-        ["ok_killed", "bad_survived", "timeout", "suspicious"],
+        cache, [OK_KILLED, BAD_SURVIVED, BAD_TIMEOUT, OK_SUSPICIOUS],
     )
     killed, survived = _count_mutmut_results(cache)
     assert killed == 1
     assert survived == 3
+
+
+def _run_with_exit_code(entry, tmp_path, monkeypatch, code, results=""):
+    """Call *entry* with a mutmut that exits *code*, having killed one mutant
+    and timed out on another."""
+    import core.quality_gate.mutation_enforcer as me
+
+    src = tmp_path / "03-development" / "src" / "pkg"
+    src.mkdir(parents=True)
+    (src / "mod.py").write_text("def f():\n    return 1\n")
+    tests = tmp_path / "03-development" / "tests"
+    tests.mkdir()
+    (tests / "test_x.py").write_text("def test_x(): pass\n")
+
+    def fake_run(cmd, **kwargs):
+        if cmd[:2] == ["mutmut", "run"]:
+            _make_fake_mutmut_cache(
+                Path(kwargs["cwd"]) / ".mutmut-cache", ["ok_killed", "bad_timeout"])
+            return _R(code, "", "")
+        return _R(0, results, "")
+
+    monkeypatch.setattr(me, "run_isolated", fake_run)
+    monkeypatch.setattr(
+        me.shutil, "which", lambda n: "/usr/bin/mutmut" if n == "mutmut" else None)
+    return getattr(me, entry)(tmp_path)
+
+
+@pytest.mark.parametrize("code", [2, 4, 6, 8, 14])
+def test_an_exit_code_that_carries_verdicts_is_a_measurement(tmp_path, monkeypatch, code):
+    """Round 133: mutmut ORs 2 (survived), 4 (timed out) and 8 (suspicious)."""
+    ok, score, msg = _run_with_exit_code(
+        "compute_mutation_score", tmp_path, monkeypatch, code)
+    assert (ok, score) == (True, 50.0), msg
+
+
+@pytest.mark.parametrize("code", [1, 3, 7, -9, -6, 126, 127])
+def test_an_exit_code_that_reports_a_failure_is_not_a_measurement(tmp_path, monkeypatch, code):
+    """Bit 0 is mutmut's fatal error; a signal or a shell code is not a mask."""
+    ok, score, _msg = _run_with_exit_code(
+        "compute_mutation_score", tmp_path, monkeypatch, code)
+    assert (ok, score) == (False, None)
+
+
+def test_the_precheck_does_not_pass_on_timeouts(tmp_path, monkeypatch):
+    ok, msg = _run_with_exit_code(
+        "run_mutation_precheck", tmp_path, monkeypatch, 4,
+        results="Timed out ⏰ (1)\n\n---- mod.py (1) ----\n\n2\n")
+    assert not ok
+    assert "1 surviving mutant" in msg
 
 
 def test_count_mutmut_results_ignores_pending_and_infra_failures(tmp_path):
