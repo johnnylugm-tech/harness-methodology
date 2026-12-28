@@ -52,7 +52,8 @@ def unanswered_questions(project: "str | Path") -> list[tuple[str, str]]:
     for issue_id, hits in sorted(_deferred_lines(project).items()):
         if record_line(project, ref, issue_id, ("resolved",)) is not None:
             continue
-        asked.append((issue_id.replace("-DEFERRED", "-deferred"), next((ln for ln in hits if re.search(r":\W*open\b", ln, re.I)), hits[0])))
+        written = next(m for m in _DEFERRED_ID.findall(hits[0]) if m.upper() == issue_id)
+        asked.append((written, next((ln for ln in hits if re.search(r":\W*open\b", ln, re.I)), hits[0])))
     return asked
 
 

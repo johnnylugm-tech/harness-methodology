@@ -10,6 +10,7 @@ import argparse
 import json
 import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,27 @@ def test_every_id_is_asked_with_the_line_that_names_it(tmp_path, line, issue_id)
     _write(tmp_path, "01-requirements/SRS.md", f"# SRS\n{line}\n")
     assert deferred_ids_from_srs(tmp_path) == {issue_id}
     assert [text for _, text in unanswered_questions(tmp_path)] == [line]
+
+
+def test_a_question_is_named_as_srs_writes_it(tmp_path):
+    _write(tmp_path, "01-requirements/SRS.md", "# SRS\nFR-01-deferred-Note: open — which?\n")
+    assert [i for i, _ in unanswered_questions(tmp_path)] == ["FR-01-deferred-Note"]
+
+
+def test_a_setting_above_the_project_counts_because_pytest_reads_it(tmp_path):
+    """The run starts in a temp workdir; only the tests path leads pytest to a config."""
+    from core.quality_gate.mutation_resume import inputs_digest
+
+    project, elsewhere = tmp_path / "project", tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    tests = _write(project, "tests/test_a.py", "def test_a(pytestconfig):\n    print(pytestconfig.inipath)\n").parent
+    above = _write(tmp_path, "pyproject.toml", "[tool.pytest.ini_options]\n")
+    out = subprocess.run([sys.executable, "-m", "pytest", "-q", "-s", str(tests)], cwd=elsewhere,
+                         capture_output=True, text=True).stdout
+    assert str(above.resolve()) in out
+    before = inputs_digest(project, [], tests)
+    above.write_text("[tool.pytest.ini_options]\naddopts = '-x'\n", encoding="utf-8")
+    assert inputs_digest(project, [], tests) != before
 
 
 def test_only_an_fr_key_names_an_frs_modules(tmp_path, monkeypatch):
@@ -59,7 +81,8 @@ def test_a_value_beside_chinese_text_is_owned():
     assert unowned_values("# Schema\n`tasks` table\n", "# SRS\n## FR-01 x\nsubtasks\n") == {"Schema": ["tasks"]}
 
 
-@pytest.mark.parametrize("rel", ["pyproject.toml", "pytest.ini", "conftest.py", "03-development/conftest.py"])
+@pytest.mark.parametrize("rel", ["pyproject.toml", "pytest.ini", "conftest.py", "03-development/conftest.py",
+                                 "03-development/tests/pytest.ini"])
 def test_a_changed_pytest_setting_ends_a_resumable_run(tmp_path, rel):
     from core.quality_gate.mutation_resume import inputs_digest
 
