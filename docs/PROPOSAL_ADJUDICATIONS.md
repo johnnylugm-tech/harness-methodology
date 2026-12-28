@@ -12152,3 +12152,16 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **正解**:SPEC 寫明的指令要有一個照原樣執行的案例(`launch="as_stated"`);實作者讓套件可安裝,並把 `-e .` 寫進 requirements-dev.txt。pip 以工作目錄解析 `-e .`,所以框架的安裝步驟改在 manifest 所在目錄執行。
 - **連帶(harness)**:Bug F 讓框架在 `pip install -e` 的專案上拒跑 mutation,理由是「mutmut 把變異寫到暫存目錄」。mutmut 2 其實原地改原始檔,editable 匯入的正是那份。同一專案實測:未安裝 28.6、editable 28.6;它建議的 `pip install .` 在測試沒設 pythonpath 時是 0.0(讀到舊副本)。移除這道拒跑。
 - **連帶(harness)**:editable 安裝會在原始碼目錄寫一個 `*.egg-info`,未忽略時會進 `git add -A` 並改變交付指紋;加入框架的 `.gitignore` 清單。
+
+### 站7 — 分數旁邊沒說它不涵蓋什麼
+
+- **正解**:QUALITY_REPORT 在總分下方註明分數不代表可上線,並指向 RELEASE_CHECKLIST。不新增第二個分數:清單已逐項列出未完成的人工項目。
+
+### §不做(附 re-open 條件)
+
+| 項目 | 理由 | re-open |
+|---|---|---|
+| 把 PLANNED 案例擋在 Gate 4 | 14 個以上專案只有 taskq-cool 2 筆,且都如實標示;實際對產品執行兩筆都通過 | 有 PLANNED 案例對產品執行失敗 |
+| SQLAlchemy 欄位比對器、`alembic check` | 只適用一種 ORM;站4 讓欄位有準則與測試 | 欄位已有準則,交付仍與 SPEC 不符 |
+| `lazy="raise"` 檢查 | SPEC 的條件式寫法,沒有造成缺陷 | 出現一筆 lazy load 造成的缺陷 |
+| Production Readiness 判定 | RELEASE_CHECKLIST 已標為 release candidate 與 PENDING-HUMAN | 有人把 Gate 4 分數當成上線核准 |

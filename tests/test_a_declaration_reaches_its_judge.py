@@ -259,3 +259,11 @@ def test_the_installer_runs_beside_the_manifest(tmp_path):
 
     assert install_project_dependencies(tmp_path, run=run).installed
     assert cwds == [str(tmp_path)] * 2
+
+
+# --- 站7 -------------------------------------------------------------------
+
+def test_the_score_says_it_is_not_release_readiness():
+    source = (REPO / "scripts/generate_quality_report.py").read_text(encoding="utf-8")
+    after = source.split("**Overall Score**", 1)[1][:400]
+    assert "not release readiness" in after and "RELEASE_CHECKLIST.md" in after

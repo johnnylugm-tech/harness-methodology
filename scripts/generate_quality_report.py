@@ -318,6 +318,8 @@ def generate_quality_report(project_root: str,
         f"> **Generated**: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}",
         f"> **Gate**: {gate_num or 'N/A'}",
         f"> **Overall Score**: {overall_score}/100",
+        "> The score measures the code and its tests, not release readiness: the production "
+        "environment, open risks and human approval are listed in `08-config/RELEASE_CHECKLIST.md` (Phase 8).",
         "",
         "---",
         "",

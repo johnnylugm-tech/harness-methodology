@@ -2481,3 +2481,27 @@ entries:
     item: "拉長工具探測的 10 秒上限"
     reason: "只見過一次(mypy 冷啟動),重跑即過;現在會說出工具名"
     reopen: "同一工具第二次因逾時擋下 init-project"
+  - round: 134
+    line: 12164
+    kind: table_row
+    item: "把 PLANNED 案例擋在 Gate 4"
+    reason: "14 個以上專案只有 taskq-cool 2 筆,且都如實標示;實際對產品執行兩筆都通過"
+    reopen: "有 PLANNED 案例對產品執行失敗"
+  - round: 134
+    line: 12165
+    kind: table_row
+    item: "SQLAlchemy 欄位比對器、`alembic check`"
+    reason: "只適用一種 ORM;站4 讓欄位有準則與測試"
+    reopen: "欄位已有準則,交付仍與 SPEC 不符"
+  - round: 134
+    line: 12166
+    kind: table_row
+    item: "`lazy=\"raise\"` 檢查"
+    reason: "SPEC 的條件式寫法,沒有造成缺陷"
+    reopen: "出現一筆 lazy load 造成的缺陷"
+  - round: 134
+    line: 12167
+    kind: table_row
+    item: "Production Readiness 判定"
+    reason: "RELEASE_CHECKLIST 已標為 release candidate 與 PENDING-HUMAN"
+    reopen: "有人把 Gate 4 分數當成上線核准"

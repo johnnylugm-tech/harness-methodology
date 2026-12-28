@@ -2868,3 +2868,31 @@ entries:
     guard: "manual"
     evidence: >-
       2026-12-28: 條件是「同一工具第二次因逾時擋下 init-project」。只有 taskq-cool 一次。
+
+  - round: 134
+    item: "把 PLANNED 案例擋在 Gate 4"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-28: 條件是「有 PLANNED 案例對產品執行失敗」。taskq-cool 的 2 筆實際執行都通過。
+
+  - round: 134
+    item: "SQLAlchemy 欄位比對器、`alembic check`"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-28: 條件是「欄位已有準則,交付仍與 SPEC 不符」。站4 的規則尚未在任何專案跑過。
+
+  - round: 134
+    item: "`lazy=\"raise\"` 檢查"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-28: 條件是「出現一筆 lazy load 造成的缺陷」。語料沒有實例。
+
+  - round: 134
+    item: "Production Readiness 判定"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-28: 條件是「有人把 Gate 4 分數當成上線核准」。沒有實例。
