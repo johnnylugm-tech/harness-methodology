@@ -55,7 +55,7 @@ def test_a_green_suite_passes_and_the_flag_is_opt_in(tmp_path):
 
 
 def test_the_shipped_job_asks_for_it_from_phase_4():
-    assert '["--suite-must-pass"] if phase >= 4 else []' in TEMPLATE.read_text(encoding="utf-8")
+    assert '["--suite-must-pass"] if phase >= 4 else ["--gate1-passed-only"]' in TEMPLATE.read_text(encoding="utf-8")
 
 
 def test_the_log_says_why_a_test_is_red(tmp_path, capsys):

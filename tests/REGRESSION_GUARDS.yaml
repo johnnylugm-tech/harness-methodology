@@ -7273,3 +7273,7 @@
   bug: "audit-structure required the documents of the phase in progress, so every push after an advance was red"
   fixed_in: "Round 132"
 
+- test: tests/test_phase3_coverage_judges_finished_frs.py::test_an_fr_still_being_built_does_not_fail_the_push
+  bug: "CI scored a mid-Phase-3 push against the whole TEST_SPEC, which no such push can satisfy"
+  fixed_in: "Round 132"
+

@@ -12062,3 +12062,9 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **正解**:只稽核已關閉的 phase。文件缺漏仍在該 phase 出口與其後每次推送被抓到。
 - `init-project` 因工具沒有回應而失敗時,說出是哪個工具。
 
+### 站3 — P3 期間的推送被要求整份 TEST_SPEC 的 60%
+
+- **缺陷(harness/CI 模板)**:workflow 在 FR 做到約一半時推送 p3-mid,CI 卻對整份計畫計分。taskq-cool 81/197,不可能綠。
+- **正解**:`--gate1-passed-only`,還有 FR 沒過 Gate 1 時只計已通過的 FR;全部通過後照舊判整份。重放:cool 81/81、final 26/26、retry 44/45、open 48/48。
+- p3-mid 的推送結果改由 schema 回報並寫進 log(原本沒人讀)。
+

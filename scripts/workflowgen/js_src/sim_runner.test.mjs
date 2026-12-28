@@ -2528,3 +2528,11 @@ test('round127: an agent that answers after a silent one is believed', async () 
   assert.equal(result.session_limit_blocked, undefined)
   assert.equal(result.halt_step, 'preflight')
 })
+test('round132: a p3-mid milestone that did not land is said, and does not stop the FRs', async () => {
+  const { result, events } = await runWorkflow(WF('phase3-implementation.js'), makeHappyResponder([
+    { match: /^load-ctx/, respond: { fr_ids: ['FR-01', 'FR-02', 'FR-03'], fr_count: 3 } },
+    { match: /^milestone-p3-mid/, respond: { pass: false, reason: 'CI red: 41.1%' } }, ...happyOverrides()]))
+  assert.ok(labelsOf(events).includes('milestone-p3-mid'))
+  assert.match(events.logs.join(' '), /p3-mid NOT on a green build.*41\.1%/)
+  assert.notEqual(result.halt_step, 'milestone')
+})

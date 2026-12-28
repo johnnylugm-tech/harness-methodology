@@ -60,7 +60,9 @@ def cmd_spec_coverage_check(args: argparse.Namespace) -> int:
     project = Path(args.project).resolve()
     threshold = getattr(args, "threshold", 80.0)
     fr_id = getattr(args, "fr_id", None)
-    code, _ = _run_spec_coverage_check(project, threshold, fr_id=fr_id, verbose=True)
+    code, _ = _run_spec_coverage_check(
+        project, threshold, fr_id=fr_id, verbose=True,
+        gate1_passed_only=getattr(args, "gate1_passed_only", False))
     if getattr(args, "suite_must_pass", False):
         # Coverage of the declared names is a ratio, and a suite that cannot be
         # collected degrades it to presence-only: with two red tests, and with an
@@ -437,6 +439,9 @@ def register(sub) -> None:
                      help="Check only a specific FR (e.g. FR-03)")
     scc.add_argument("--suite-must-pass", action="store_true", dest="suite_must_pass",
                      help="Also exit 1 when the product's own test suite is not green")
+    scc.add_argument("--gate1-passed-only", action="store_true", dest="gate1_passed_only",
+                     help="While some FR has no Gate 1 PASS, score only the FRs that do "
+                          "(Phase 3 pushes while FRs are still being built)")
     scc.set_defaults(func=cmd_spec_coverage_check)
 
     # undelivered-tests (Round 114 站5 — the Phase 4 step and its deadline)

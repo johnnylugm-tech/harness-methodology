@@ -687,17 +687,18 @@ for (const frId of frIds) {
   if (!p3MidPushed && gate1Pass.length >= p3MidThreshold && gate1Pass.length < frIds.length) {
     p3MidPushed = true
     log('  ≥1/3 FRs Gate 1 PASS (' + gate1Pass.length + '/' + frIds.length + ') — pushing p3-mid milestone')
-    await dispatch(
+    const mid = await dispatch(
       'YOU ARE THE P3 MID-MILESTONE PUSHER (≥1/3 FRs Gate 1 PASS).\n'
       + 'REPO: ' + REPO + '\nPYTHON: ' + PY + '\n\n'
-      + '0. GUARD: `git -C ' + REPO + ' log --oneline --grep="P3-mid)" -1`. If a p3-mid commit already exists, report "MILESTONE: PASS (already pushed)" and stop — do NOT push again.\n'
+      + '0. GUARD: `jq -r --arg t p3-mid \'.last_milestone_head[$t] // empty\' ' + REPO + '/.methodology/state.json`. If it prints a sha, the milestone is on a green build: report pass=true and stop.\n'
       + '1. Command: `' + PY + ' ' + REPO + '/harness_cli.py push-milestone --type p3-mid --project ' + REPO
       + ' --fr-done ' + gate1Pass.length + ' --fr-total ' + frIds.length + ' --fr-ids ' + gate1Pass.join(',') + '`\n'
       + '   Writes HANDOVER.md + commits + pushes. If a hook blocks, its output names what is wrong: fix that (NOT --no-verify), retry.\n\n'
-      + 'Report: "MILESTONE: PASS|FAIL — <details>".\n\n'
+      + 'Report via the StructuredOutput tool: pass = true ONLY if push-milestone exited 0; reason = its last lines.\n\n'
       + 'SCOPE RULES:\n- DO NOT run run-gate / advance-phase / implement FRs.\n- ONLY push-milestone p3-mid.',
-      { label: 'milestone-p3-mid', phase: 'Per-FR TDD', agentType: 'general-purpose' },
+      { label: 'milestone-p3-mid', phase: 'Per-FR TDD', agentType: 'general-purpose', schema: VERDICT_SCHEMA },
     )
+    if (!(mid && mid.pass === true)) log('  p3-mid NOT on a green build — p3-pre-gate2 will ask again: ' + String((mid && mid.reason) || 'no answer').slice(-300))
   }
 }
 if (gate1Fail.length) {

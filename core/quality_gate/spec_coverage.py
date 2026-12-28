@@ -634,6 +634,7 @@ def _run_spec_coverage_check(
     *,
     fr_id: str | None = None,
     verbose: bool = True,
+    gate1_passed_only: bool = False,
 ) -> tuple[int, float]:
     """Check TEST_SPEC.md items against actual test function implementations.
 
@@ -651,6 +652,8 @@ def _run_spec_coverage_check(
         threshold: Minimum percentage of spec items that must be implemented.
         fr_id: If set, check only items for that FR (e.g. "FR-03").
         verbose: Print detailed results.
+        gate1_passed_only: While some FR has no Gate 1 PASS, score only the FRs
+            that do (Round 132 站3) — see `_unfinished_frs`.
 
     Returns:
         (exit_code, coverage_pct). 0 = pass, 1 = below threshold.
@@ -794,7 +797,17 @@ def _run_spec_coverage_check(
         if _moved and verbose:
             print(movement_report(_moved))
 
-    outcomes = _live_test_outcomes(project)
+    unfinished = _unfinished_frs(project, items) if gate1_passed_only else set()
+    if unfinished:
+        declared = len(items)
+        items = [i for i in items if _FR_ROW.fullmatch(i["fr_id"]) and i["fr_id"] not in unfinished]
+        if verbose:
+            print(f"[spec-coverage] Phase 3 in progress: scoring {len(items)} of {declared} "
+                  f"declared tests — no Gate 1 PASS yet for {', '.join(sorted(unfinished))}")
+        if not items:
+            return (0, 100.0)
+
+    outcomes = _live_test_outcomes(project, per_fr=bool(unfinished))
     report = spec_coverage_report(
         project, fr_id=fr_id, test_outcomes=outcomes, _items=items
     )
@@ -845,7 +858,22 @@ def undelivered_declared_tests(
     return missing
 
 
-def _live_test_outcomes(project: Path) -> "dict[str, str] | None":
+def _unfinished_frs(project: Path, items: "list[dict]") -> "set[str]":
+    """The FRs TEST_SPEC declares tests for that have no recorded Gate 1 PASS.
+
+    Round 132 站3. Phase 3 delivers one FR at a time and the workflow pushes at
+    a third of them, while CI asked every Phase 3 push for 60% of the whole
+    file: taskq-cool's p3-mid (5 of 10 FRs) scored 81/197 and could not be
+    green. Empty once the last FR passes, so the P3 exit is judged as before.
+    """
+    from core.state_io import load_quality_manifest
+
+    gate1 = (load_quality_manifest(project, lenient=True).get("gate_results") or {}).get("gate1") or {}
+    return {i["fr_id"] for i in items if _FR_ROW.fullmatch(i["fr_id"])
+            and (gate1.get(i["fr_id"]) or {}).get("quality_complete") is not True}
+
+
+def _live_test_outcomes(project: Path, *, per_fr: bool = False) -> "dict[str, str] | None":
     """This run's per-test outcomes, or None when the suite was not measured.
 
     Round 87 站1. Fetched here rather than passed in by each of the seven
@@ -892,9 +920,10 @@ def _live_test_outcomes(project: Path) -> "dict[str, str] | None":
     everyone, including the caller who meant it.
     """
     try:
-        from core.quality_gate.test_suite_run import run_suite
+        from core.quality_gate.test_suite_run import run_suite, run_suite_for_fr
 
-        result = run_suite(project)
+        # An FR still in RED may not import; that is no answer about the others.
+        result = run_suite_for_fr(project) if per_fr else run_suite(project)
         if result.ran and result.test_outcomes:
             return result.test_outcomes
         print(f"[WARN] spec_coverage: suite outcomes unavailable "
