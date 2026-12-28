@@ -58,6 +58,7 @@ from pathlib import Path  # noqa: E402
 from core.quality_gate.claims_verifier import ClaimsVerifier  # noqa: E402
 from core.phase_topology import VALID_PHASES  # noqa: E402
 from core.quality_gate.phase_config import PHASE_CONFIG  # noqa: E402
+from core.quality_gate.test_suite_run import NO_FAIL_FAST_FLAG  # noqa: E402
 from core.utils.project_layout import ProjectLayout  # noqa: E402
 
 VERSION = "1.1.0"
@@ -258,7 +259,7 @@ class IntegratedStagePassGenerator:
         try:
             # Bug #117 ext: see note above.
             result = subprocess.run(  # nosec B603 B607
-                [sys.executable, "-m", "pytest", test_target, "--cov", "--cov-report=term-missing"],
+                [sys.executable, "-m", "pytest", test_target, NO_FAIL_FAST_FLAG, "--cov", "--cov-report=term-missing"],
                 cwd=self.project_root,
                 capture_output=True,
                 text=True,

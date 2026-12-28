@@ -121,7 +121,7 @@ TOOL_SPECS: dict[str, ToolSpec] = {
     ),
     "pytest-cov": ToolSpec(
         tool_id="pytest-cov",
-        cmd=("pytest", "{test_target}", "--cov={cov_target}", "--cov-report=term-missing",
+        cmd=("pytest", "{test_target}", "--maxfail=0", "--cov={cov_target}", "--cov-report=term-missing",
              "-q", "--tb=no", "--no-header"),
         timeout=120,
         check_cmd="pytest --version 2>&1 && coverage --version 2>&1",
@@ -131,7 +131,7 @@ TOOL_SPECS: dict[str, ToolSpec] = {
     ),
     "pytest": ToolSpec(
         tool_id="pytest",
-        cmd=("pytest", "{test_target}", "-q", "--tb=no", "--no-header"),
+        cmd=("pytest", "{test_target}", "--maxfail=0", "-q", "--tb=no", "--no-header"),
         timeout=120,
         check_cmd="pytest --version 2>&1",
         human_name="pytest",
@@ -219,7 +219,7 @@ TOOL_SPECS: dict[str, ToolSpec] = {
     # to read lives in gate_evidence/ (Round 50 站6).
     "pytest-benchmark": ToolSpec(
         tool_id="pytest-benchmark",
-        cmd=("pytest", "{root}", "--benchmark-only", "--benchmark-disable-gc",
+        cmd=("pytest", "{root}", "--maxfail=0", "--benchmark-only", "--benchmark-disable-gc",
              "--benchmark-columns", "mean,max",
              "--benchmark-json=.sessi-work/benchmark_report.json",
              # Round 115 站8: raw rounds, so a declared p95 target can be computed.
@@ -241,7 +241,7 @@ TOOL_SPECS: dict[str, ToolSpec] = {
         # Round 116 站3: the measured roots, like pytest-cov and the JS
         # integration tools — the hard-coded 03-development paths made
         # taskq-final mirror its root tests/ to be measured at all.
-        cmd=("pytest", "{test_target}/integration",
+        cmd=("pytest", "{test_target}/integration", "--maxfail=0",
              "--cov={cov_target}", "--cov-report=term-missing",
              "-q", "--tb=no", "--no-header"),
         timeout=180,

@@ -12045,3 +12045,14 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **修法**:`SuiteResult.red_messages` 由同一份 junit 取「哪個測試 — 說了什麼」(每行上限 500 字元),紅燈時印出。判定與 exit code 不變。
 - **不改**:`check_pytest` 的 `details` 字串(其他報告在讀)。
 - **語料**:taskq-cool 在 Round 130 之後走出 P3,條目由 unmeasured 轉為量測值;其他專案數字不動。
+
+## Round 132 — taskq-cool P1–P8 稽核:紅燈與停點的來源(2026-12-28)
+
+- **來源**:稽核 taskq-cool 的執行紀錄,並回查 Round 119–131 的修復。前幾輪的修復在該專案上查得到痕跡的都有生效;例外是 Round 119 的沿用規則在 P6 出口留有死結(見站6)。以下是新發現。
+- **量測**:taskq-cool 109 次 CI 有 65 次紅;final 63/93、retry 104/153、open 65/112。cool、final、open、retry 四個專案共 297 次紅,約 132 次是 P3 的 D4。
+
+### 站1 — 一支紅測試讓所有量測只剩前半段
+
+- **缺陷(harness)**:改寫 mutmut runner 時拿掉了 mutmut 自己預設的 `-x`,每個變異都要跑完整套測試。taskq-cool 因此把 `addopts = -x` 寫進 setup.cfg,框架的其他量測也跟著在第一個失敗處停止:223 支只量到 14 支,覆蓋率讀不到,attestation 報「code changed」而程式沒有變。
+- **正解**:mutmut runner 恢復 `-x`;框架自己的量測一律帶 `--maxfail=0`;attestation 不符時列出哪裡不同、哪些測試是紅的。
+

@@ -293,6 +293,14 @@ def _scrubbed_env() -> dict:
     return env
 
 
+#: Round 132 站1. A measurement has to see every test. A project's own
+#: `addopts = -x` (or `--maxfail=N`) is prepended to this command line, so the
+#: later option wins. taskq-cool at 6b51f101, one red perf test: 14 of 223
+#: tests ran, coverage unreadable, and the trace attestation read the 209
+#: tests that never ran as "code changed".
+NO_FAIL_FAST_FLAG = "--maxfail=0"
+
+
 def _measure(project: Path, test_target: str, cov_target: str,
              *, tolerate_collection_errors: bool = False) -> SuiteResult:
     timeout = suite_timeout(project)
@@ -302,7 +310,7 @@ def _measure(project: Path, test_target: str, cov_target: str,
         cmd = [
             sys.executable, "-m", "pytest", test_target,
             *((COLLECTION_TOLERANT_FLAG,) if tolerate_collection_errors else ()),
-            "--tb=short", "-q",
+            NO_FAIL_FAST_FLAG, "--tb=short", "-q",
             f"--cov={cov_target}",
             "--cov-report=term-missing",
             f"--cov-report=json:{json_path}",

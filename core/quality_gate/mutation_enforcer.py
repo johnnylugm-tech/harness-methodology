@@ -368,7 +368,12 @@ def _copy_setup_cfg_to_workdir(
         or any(existing_runner.startswith(p + " ") for p in _WELL_KNOWN_RUNNERS)
     )
     if _is_well_known:
-        mut["runner"] = f"{sys.executable} -m pytest"
+        # Round 132 站1: `-x` is part of mutmut's own default runner
+        # ("python -m pytest -x --assert=plain"), and a mutant is dead at its
+        # first failure. Without it every mutant paid for the whole suite, and
+        # taskq-cool answered by putting `-x` in the project's addopts — where
+        # it cut short every OTHER measurement at the first red test.
+        mut["runner"] = f"{sys.executable} -m pytest -x"
     else:
         print(f"[WARN] setup.cfg [mutmut] runner is custom ({existing_runner!r}); "
               f"not overriding. Ensure your runner picks up tests_dir={abs_test_dir}.",

@@ -732,6 +732,7 @@ def check_coverage_report(project_root: Path, _phase: int) -> List[Dict[str, str
     import sys
 
     from core.quality_gate.source_tree_lock import run_against_source_tree
+    from core.quality_gate.test_suite_run import NO_FAIL_FAST_FLAG
 
     _live_env = _os.environ.get("HARNESS_CROSS_ARTIFACT_COV")
     if _live_env is not None:
@@ -750,7 +751,7 @@ def check_coverage_report(project_root: Path, _phase: int) -> List[Dict[str, str
             # could be measured against a tree mutmut was mid-way through
             # mutating, and a slow suite left its xdist workers behind.
             result = run_against_source_tree(
-                [sys.executable, "-m", "pytest", test_target, "--cov=.", "--cov-report=term-missing", "-q"],
+                [sys.executable, "-m", "pytest", test_target, NO_FAIL_FAST_FLAG, "--cov=.", "--cov-report=term-missing", "-q"],
                 project=project_root,
                 timeout=120,
             )

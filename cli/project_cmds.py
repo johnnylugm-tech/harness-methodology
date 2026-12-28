@@ -600,6 +600,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         # Round 66: and through the primitive, so this waits out a mutation
         # window and its budget reaps the run's workers.
         from core.quality_gate.source_tree_lock import run_against_source_tree
+        from core.quality_gate.test_suite_run import NO_FAIL_FAST_FLAG
         try:
             r = run_against_source_tree([sys.executable, "-m", "pytest", "--collect-only", "-q", "--no-header"],
                                         project=project, timeout=30)
@@ -610,7 +611,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             print(f"[WARN] effort: pytest --collect-only failed, test_count stays "
                   f"unknown: {exc}", file=sys.stderr)
         try:
-            r = run_against_source_tree([sys.executable, "-m", "pytest", "--cov=.", "--cov-report=term", "--tb=no", "-q"],
+            r = run_against_source_tree([sys.executable, "-m", "pytest", NO_FAIL_FAST_FLAG, "--cov=.", "--cov-report=term", "--tb=no", "-q"],
                                         project=project, timeout=120)
             m = re.search(r"TOTAL\s+\d+\s+\d+\s+(\d+)%", r.stdout + r.stderr)
             if m:

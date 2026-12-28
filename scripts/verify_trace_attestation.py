@@ -7,8 +7,8 @@ is the "claim"; the re-derivation is the "proof".
 
 Exit codes (must match harness_cli.cmd_verify_trace wrapper):
   0 — attestation matches re-derived matrix (clean)
-  1 — SHA mismatch (code changed since last attestation; re-run
-      `python harness_cli.py build-trace-attestation --write`)
+  1 — SHA mismatch (code, tests or test RESULTS moved since the attestation;
+      the message names what, and which tests are red)
   2 — attestation.json not found (first run; prompt user to run
       `build-trace-attestation --write`)
   3 — schema error or re-derive failure (framework-side issue)
@@ -40,6 +40,40 @@ EXIT_CLEAN = 0
 EXIT_MISMATCH = 1
 EXIT_MISSING = 2
 EXIT_SCHEMA = 3
+
+
+def _what_moved(stored: object, current: object, path: str = "") -> str:
+    """The first few leaves that differ, as ` at <path>: <was> -> <now>`.
+
+    Round 132 站1. An FR is "tested" only while its test passes, so a red or
+    unrun test moves this hash with no line of code changed. "Code changed"
+    sent taskq-cool's operator to re-attest a tree whose suite had stopped at
+    its first failure.
+    """
+    def leaves(a: object, b: object, at: str) -> "list[str]":
+        if a == b:
+            return []
+        if isinstance(a, dict) and isinstance(b, dict):
+            return [d for k in sorted(set(a) | set(b), key=str)
+                    for d in leaves(a.get(k), b.get(k), f"{at}.{k}" if at else str(k))]
+        return [f"{at}: {str(a)[:80]} -> {str(b)[:80]}"]
+
+    moved = leaves(stored, current, path)
+    if not moved:
+        return ""
+    more = f" (+{len(moved) - 4} more)" if len(moved) > 4 else ""
+    return " at\n    " + "\n    ".join(moved[:4]) + more
+
+
+def _red_tests(project: Path) -> str:
+    """The failing tests of the run the matrix was derived from (memoised)."""
+    from core.quality_gate.test_suite_run import run_suite
+
+    red = run_suite(project).red_messages
+    if not red:
+        return ""
+    return ("The test suite is red, and a requirement whose test fails counts as untested. "
+            "Fix these first:\n" + "".join(f"  [red] {line}\n" for line in red[:5]))
 
 
 def verify_attestation(
@@ -74,9 +108,11 @@ def verify_attestation(
 
     if stored.get("content_sha256") != rederived["content_sha256"]:
         return EXIT_MISMATCH, (
-            f"SHA mismatch — code changed since last attestation.\n"
+            f"SHA mismatch — the matrix differs from the attested one"
+            f"{_what_moved(stored.get('matrix'), rederived['matrix'])}.\n"
             f"  stored:  {stored.get('content_sha256')}\n"
             f"  current: {rederived['content_sha256']}\n"
+            f"{_red_tests(project)}"
             f"Re-run: python harness_cli.py build-trace-attestation "
             f"--project {project} --write"
         )

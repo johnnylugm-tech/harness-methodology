@@ -261,7 +261,7 @@ def test_copy_setup_cfg_to_workdir(tmp_path):
     cp = configparser.ConfigParser()
     cp.read(str(workdir / "setup.cfg"), encoding="utf-8")
     assert cp["mutmut"]["paths_to_mutate"] == "03-development/src"
-    assert cp["mutmut"]["runner"] == f"{sys.executable} -m pytest"
+    assert cp["mutmut"]["runner"] == f"{sys.executable} -m pytest -x"
     assert cp["mutmut"]["tests_dir"] == "/abs/tests"
 
 
@@ -280,7 +280,7 @@ def test_copy_setup_cfg_to_workdir_no_setup_cfg(tmp_path):
     _copy_setup_cfg_to_workdir(tmp_path, str(workdir))
     cp = configparser.ConfigParser()
     cp.read(str(workdir / "setup.cfg"), encoding="utf-8")
-    assert cp["mutmut"]["runner"] == f"{sys.executable} -m pytest"
+    assert cp["mutmut"]["runner"] == f"{sys.executable} -m pytest -x"
     assert "tool:pytest" not in cp
 
 
@@ -296,7 +296,7 @@ def test_copy_setup_cfg_no_project_cfg_writes_both_sections(tmp_path):
     assert (workdir / "setup.cfg").exists(), "setup.cfg must be generated"
     cp = configparser.ConfigParser()
     cp.read(str(workdir / "setup.cfg"), encoding="utf-8")
-    assert cp["mutmut"]["runner"] == f"{sys.executable} -m pytest"
+    assert cp["mutmut"]["runner"] == f"{sys.executable} -m pytest -x"
     assert cp["mutmut"]["tests_dir"] == "/abs/path/tests"
     assert cp["tool:pytest"]["testpaths"] == "/abs/path/tests"
 
@@ -315,7 +315,7 @@ def test_copy_setup_cfg_rewrites_runner_pytest(tmp_path):
     _copy_setup_cfg_to_workdir(tmp_path, str(workdir), "/abs/path/tests")
     cp = configparser.ConfigParser()
     cp.read(str(workdir / "setup.cfg"), encoding="utf-8")
-    assert cp["mutmut"]["runner"] == f"{sys.executable} -m pytest"
+    assert cp["mutmut"]["runner"] == f"{sys.executable} -m pytest -x"
 
 
 @pytest.mark.parametrize("project_runner", ["pytest", ""])
@@ -344,8 +344,8 @@ def test_copy_setup_cfg_runner_uses_sys_executable_bug_91(tmp_path, project_runn
     assert not runner.startswith("python "), (
         f"runner still hardcoded to 'python ...' form (Bug #91 not fixed): {runner!r}"
     )
-    assert runner == f"{sys.executable} -m pytest", (
-        f"runner must be sys.executable + ' -m pytest', got {runner!r}"
+    assert runner == f"{sys.executable} -m pytest -x", (
+        f"runner must be sys.executable + ' -m pytest -x', got {runner!r}"
     )
 
 
@@ -398,7 +398,7 @@ def test_copy_setup_cfg_runner_prefix_match_bug_116(tmp_path, project_runner):
     cp = configparser.ConfigParser()
     cp.read(str(workdir / "setup.cfg"), encoding="utf-8")
     runner = cp["mutmut"]["runner"]
-    assert runner == f"{sys.executable} -m pytest", (
+    assert runner == f"{sys.executable} -m pytest -x", (
         f"Bug #116: well-known-prefix runner was not normalised to sys.executable; "
         f"input={project_runner!r} output={runner!r}"
     )
@@ -589,7 +589,7 @@ def test_copy_setup_cfg_adds_mutmut_section_if_missing(tmp_path):
     cp = configparser.ConfigParser()
     cp.read(str(workdir / "setup.cfg"), encoding="utf-8")
     assert "mutmut" in cp
-    assert cp["mutmut"]["runner"] == f"{sys.executable} -m pytest"
+    assert cp["mutmut"]["runner"] == f"{sys.executable} -m pytest -x"
     assert cp["mutmut"]["tests_dir"] == "/abs/tests"
 
 
