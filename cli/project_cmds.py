@@ -396,6 +396,10 @@ def cmd_init_project(args: argparse.Namespace) -> int:
     if _report.still_missing_imports:
         print("   [BLOCKED] still not importable in that interpreter: "
               + ", ".join(_report.still_missing_imports))
+    if _report.still_missing_tools:
+        print("   [BLOCKED] not answering `--version` after the install: "
+              + ", ".join(_report.still_missing_tools)
+              + " — a cold first start can exceed the probe's time limit; re-run init-project")
     if not _report.ok:
         return 1
     print("   OK — installed and importable in the project's own interpreter")
@@ -1328,8 +1332,12 @@ def cmd_kill_switch(args: argparse.Namespace) -> int:
 def cmd_audit_structure(args: argparse.Namespace) -> int:
     """Audit target project directory structure and artifact completeness.
 
-    Only checks phases up to current_phase — future-phase directories are
-    not required to exist yet and should not be created as empty stubs.
+    Round 132 站2: the directories and deliverables of CLOSED phases. This runs
+    on every push, and each advance commit moves `current_phase` on before the
+    new phase has written anything, so requiring the phase in progress made
+    every push red until its last document existed (taskq-retry 36 runs, cool
+    25, final 23, open 22). `verify_phase_chain` below already knew the
+    difference. Phase 9 never closes, and its log is there from the start.
     """
     import json as _json
     import re as _re
@@ -1337,12 +1345,13 @@ def cmd_audit_structure(args: argparse.Namespace) -> int:
 
     project = Path(args.project).resolve()
 
-    # Read current phase from state.json — only audit up to this phase.
-    # (missing or corrupt both fall back to auditing all phases)
-    current_phase = int(load_state(project, lenient=True).get("current_phase", 8))
+    # (missing or corrupt both fall back to auditing P1-P8)
+    _state_phase = load_state(project, lenient=True).get("current_phase")
+    current_phase = int(_state_phase or 8)
+    last_closed = current_phase - 1 if _state_phase and current_phase < 9 else current_phase
 
     # Canonical phase directory names, filtered to the audited range
-    phase_dirs = {k: v for k, v in PHASE_DIRS.items() if k <= current_phase}
+    phase_dirs = {k: v for k, v in PHASE_DIRS.items() if k <= last_closed}
 
     # Required artifacts per phase (aligned with phase_artifact_enforcer.py)
     _ALL_PHASE_ARTIFACTS = {
@@ -1357,14 +1366,14 @@ def cmd_audit_structure(args: argparse.Namespace) -> int:
         8: ["08-config/CONFIG_RECORDS.md", "08-config/RELEASE_CHECKLIST.md"],
         9: ["09-maintenance/MAINTENANCE_LOG.md"],
     }
-    PHASE_ARTIFACTS = {k: v for k, v in _ALL_PHASE_ARTIFACTS.items() if k <= current_phase}
+    PHASE_ARTIFACTS = {k: v for k, v in _ALL_PHASE_ARTIFACTS.items() if k <= last_closed}
 
     results: dict[str, Any] = {
         "project": str(project),
         "dimensions": {},
     }
 
-    # --- Dimension 1: Directory existence (≤ current_phase only) ---
+    # --- Dimension 1: Directory existence (closed phases only) ---
     dir_status = {}
     for num, dname in phase_dirs.items():
         dpath = project / dname
@@ -1374,12 +1383,12 @@ def cmd_audit_structure(args: argparse.Namespace) -> int:
             "path": str(dpath),
         }
     results["dimensions"]["directory_existence"] = {
-        "label": f"Directory Existence (up to P{current_phase})",
+        "label": f"Directory Existence (up to P{last_closed})",
         "passed": all(v["exists"] for v in dir_status.values()),
         "details": dir_status,
     }
 
-    # --- Dimension 2: Artifact completeness (≤ current_phase only) ---
+    # --- Dimension 2: Artifact completeness (closed phases only) ---
     artifact_status = {}
     for phase_num, paths in PHASE_ARTIFACTS.items():
         phase_key = f"P{phase_num}"

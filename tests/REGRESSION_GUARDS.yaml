@@ -7269,3 +7269,7 @@
   bug: "a project's addopts = -x cut every framework measurement at the first red test (14 of 223)"
   fixed_in: "Round 132"
 
+- test: tests/test_ci_audits_closed_phases.py::test_the_phase_in_progress_is_not_asked_for
+  bug: "audit-structure required the documents of the phase in progress, so every push after an advance was red"
+  fixed_in: "Round 132"
+

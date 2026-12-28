@@ -12056,3 +12056,9 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **缺陷(harness)**:改寫 mutmut runner 時拿掉了 mutmut 自己預設的 `-x`,每個變異都要跑完整套測試。taskq-cool 因此把 `addopts = -x` 寫進 setup.cfg,框架的其他量測也跟著在第一個失敗處停止:223 支只量到 14 支,覆蓋率讀不到,attestation 報「code changed」而程式沒有變。
 - **正解**:mutmut runner 恢復 `-x`;框架自己的量測一律帶 `--maxfail=0`;attestation 不符時列出哪裡不同、哪些測試是紅的。
 
+### 站2 — CI 每次進入新 phase 就要求該 phase 的文件
+
+- **缺陷(harness)**:`audit-structure` 稽核到 `current_phase`,而 advance 的 commit 先把它往前推。四個專案 P2–P7 期間的推送都因此紅。
+- **正解**:只稽核已關閉的 phase。文件缺漏仍在該 phase 出口與其後每次推送被抓到。
+- `init-project` 因工具沒有回應而失敗時,說出是哪個工具。
+
