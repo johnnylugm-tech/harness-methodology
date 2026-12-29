@@ -202,3 +202,28 @@ def test_snapshot_refuses_a_sub_floor_score_and_says_so(tmp_path: Path) -> None:
     assert not (project / ".methodology" / "crg_baseline_p6.json").exists()
     ledger = (project / ".methodology" / "degradations.jsonl")
     assert ledger.is_file() and "77.8" in ledger.read_text(encoding="utf-8")
+
+
+def test_an_existing_graph_is_rebuilt_not_updated(tmp_path: Path) -> None:
+    """Same files, same contents, different score: community partition depends
+    on the graph's build history, so only a full build matches CI's."""
+    from subprocess import CompletedProcess
+    from unittest.mock import patch
+
+    from harness.crg_independent import run_independent_crg
+
+    (tmp_path / ".code-review-graph").mkdir()
+    _graph_db(tmp_path / ".code-review-graph", [])
+    calls: list[str] = []
+
+    def fake_run(cmd, **_kw):
+        if len(cmd) == 2 and cmd[0].endswith("code-review-graph"):
+            calls.append(cmd[1])
+        out = '{"communities": [], "flows": [], "dead_code": [], "total_nodes": 0}'
+        return CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    with patch("harness.crg_independent.shutil.which",
+               return_value="/bin/code-review-graph"), \
+         patch("harness.crg_independent.subprocess.run", side_effect=fake_run):
+        run_independent_crg(str(tmp_path), str(tmp_path / ".sessi-work"))
+    assert calls == ["build", "postprocess"]

@@ -7397,3 +7397,7 @@
 - test: tests/test_ac_deferral_is_not_coverage.py::test_a_missing_test_named_beside_a_dimension_is_still_an_error
   bug: "a dimension name was reported as a missing test beside the real one"
   fixed_in: "Round 136"
+
+- test: tests/test_crg_scope.py::test_an_existing_graph_is_rebuilt_not_updated
+  bug: "the local architecture score depended on the code graph's build history, so a local PASS failed in CI"
+  fixed_in: "Round 137"

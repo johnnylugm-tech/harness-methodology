@@ -190,37 +190,15 @@ def run_independent_crg(project_root: str, work_dir: str) -> dict:
     # 0. Keep the graph DB out of version control.
     _ensure_gitignored(root)
 
-    # 1. Build (first time) or incremental update (only re-parses changed files), then
-    #    post-process to (re)compute communities. Using `update` when a graph already
-    #    exists keeps re-finalize cheap — important under the Gate 4 auto-fix loop, which
-    #    re-runs finalize_gate (and thus this) every round.
-    #
-    #    Round 37: cheap is only worth having if it is also true. taskq-renew's
-    #    graph.db read last_build_type=incremental with 11 files / 165 nodes /
-    #    12 communities while the project delivered 47 files; a full build on a
-    #    clean clone gave 47 files / 802 nodes / 32 communities and
-    #    architecture_score 57.1 — exactly CI's number, against the 77.8 the
-    #    incremental graph produced and Gate 4 folded into a passing composite.
-    #    So the update result is reconciled against the delivered tree and a
-    #    full build is forced when it does not cover it. Once — if the sets
-    #    still differ afterwards (a file CRG cannot parse), that residue is
-    #    recorded rather than looped on.
+    # 1. Full build, every time, then post-process to (re)compute communities.
+    #    `update` cannot stand in for it: it only re-parses what `git diff HEAD~1`
+    #    names, and even an incremental graph with identical nodes and edges is
+    #    partitioned differently (communities depend on build history). One tree
+    #    scored 66.7, 83.3 and 100.0 by history; a full build, over an existing
+    #    graph.db or none, gave 66.7 every time -- CI's number.
     _graph_db = Path(root) / ".code-review-graph" / "graph.db"
-    _sub = "update" if _graph_db.exists() else "build"
-    _run([binary, _sub], cwd=root, timeout=_BUILD_TIMEOUT, label=f"code-review-graph {_sub}")
-
+    _run([binary, "build"], cwd=root, timeout=_BUILD_TIMEOUT, label="code-review-graph build")
     _sources = _delivered_sources(root)
-    _stale, _missing = needs_full_rebuild(graph_file_set(_graph_db), _sources)
-    if _stale and _sub == "update":
-        record_degradation(
-            root, "crg:graph-scope",
-            f"incremental graph covered {len(graph_file_set(_graph_db))} of "
-            f"{len(_sources)} delivered source file(s) — rebuilding in full",
-            why=f"{len(_missing)} file(s) missing from the graph", owner="harness"
-        )
-        _run([binary, "build"], cwd=root, timeout=_BUILD_TIMEOUT,
-             label="code-review-graph build (forced: stale graph)")
-        _sub = "build"
 
     _run([binary, "postprocess"], cwd=root, timeout=_POST_TIMEOUT, label="code-review-graph postprocess")
 
@@ -309,7 +287,7 @@ def run_independent_crg(project_root: str, work_dir: str) -> dict:
             else str(p)
             for p in _residual_missing
         ),
-        "_build_type": _sub,
+        "_build_type": "build",
     }
     out = Path(work_dir) / "crg_metrics.json"
     out.parent.mkdir(parents=True, exist_ok=True)

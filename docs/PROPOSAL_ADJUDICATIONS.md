@@ -12193,3 +12193,12 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **正解**:兩個讀者共用 `deferral_test_fns`,排除 `DIMENSION_TOOLS` 登記的維度名稱;同一行寫的真實測試名稱照查。
 - **判定影響**:corpus replay 修改前後的量測向量相同。
 - **限制**:專案裡若有函式恰好叫維度名稱,寫在 `Deferred:` 行時不再被查。
+
+## Round 137 — 本機 architecture 分數取決於程式碼圖的建立歷史(2026-12-29)
+
+- **來源**:taskq-shop 的 Phase 3 出口,本機 Gate 2 量到 85.7 通過,CI 量到 66.7 失敗。
+- **缺陷(harness)**:`run_independent_crg` 只要 `graph.db` 存在就 `update`,僅在檔案清單不一致時全量重建(Round 37)。`update` 只看 `git diff HEAD~1`;而且節點與邊和全量建圖完全相同時,community 分組仍不同。
+- **量測**:同一棵樹,增量更新依起點得 66.7、83.3、100.0;全量建圖(空目錄或覆蓋舊圖)都是 66.7,與 CI 相同。`update --base <建圖時的 commit>` 內容相同但得 83.3,否決。
+- **正解**:每次評分都 `build`。
+- **成本**:994 檔的 repo 全量 7.4 秒。
+- **判定影響**:先前用增量圖過關的專案,本機分數可能下降到 CI 的數字。用增量圖寫下的 drift baseline 可能出現落差(未量測)。
