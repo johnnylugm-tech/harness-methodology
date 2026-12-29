@@ -12185,3 +12185,11 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 |---|---|---|
 | P6/P8 出口再查 Proposed ADR | 語料 4 筆 Proposed 都在 P2 就寫下,P2 出口會攔;再查等於對已過 P2 的專案重判 | 出現一筆 P2 之後才寫成 Proposed 的 ADR |
 | 忽略程式碼區塊裡的值、deferred id 與 ADR 狀態 | SPEC 程式碼區塊裡的 28 個反引號值全是規格(SQL 註解、docstring),沒有一個是 shell;忽略會靜默漏掉真需求。id 與狀態在程式碼區塊裡 0 次 | 出現一次範例文字擋下 P1 或 P2 |
+
+## Round 136 — `Deferred:` 行裡的維度名稱被當成測試函式(2026-12-29)
+
+- **來源**:taskq-shop 的 Phase 2 停在 Phase 3 進入條件。TEST_SPEC 寫 `Deferred: AC-N10.4 — harness test_coverage dimension`,`check_ac_deferral_targets` 回報 `test_coverage [absent]`。
+- **缺陷(harness)**:`_DEFERRAL_TEST_FN` 把子句中所有 `test_*` 都當成測試函式,`test_coverage` 與 `test_assertion_quality` 這兩個 gate 維度也符合。NFR 綁定(`ac_case_binding`)讀同一個 pattern。
+- **正解**:兩個讀者共用 `deferral_test_fns`,排除 `DIMENSION_TOOLS` 登記的維度名稱;同一行寫的真實測試名稱照查。
+- **判定影響**:corpus replay 修改前後的量測向量相同。
+- **限制**:專案裡若有函式恰好叫維度名稱,寫在 `Deferred:` 行時不再被查。
