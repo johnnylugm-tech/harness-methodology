@@ -204,3 +204,39 @@ def test_the_new_rows_are_documented_where_their_siblings_are() -> None:
     doc = Path("docs/OBSERVABILITY.md").read_text(encoding="utf-8")
     assert "ac_deferred" in doc
     assert "ac_deferral_unattributed" in doc
+
+
+def test_a_dimension_name_in_a_deferral_is_not_a_test_function(tmp_path: Path) -> None:
+    """`test_coverage` and `test_assertion_quality` are gate dimensions that
+    happen to start with `test_`. A deferral naming the dimension that measures
+    a criterion was blocked as "deferred to a test nobody wrote"."""
+    from core.quality_gate.artifact_consistency import check_ac_deferral_targets
+
+    spec = (
+        "# TEST_SPEC.md\n\n| 1 | `test_no_gpl_dependency` | AC-N7.1 |\n\n"
+        "Deferred: AC-N7.2 — harness test_coverage dimension (pytest-cov), "
+        "not a TEST_SPEC case.\n"
+        "Deferred: AC-N7.3 — harness test_assertion_quality dimension, "
+        "not a TEST_SPEC case.\n"
+    )
+    project = _with_tests(_project(tmp_path, spec), "test_no_gpl_dependency")
+    assert check_ac_deferral_targets(project) == []
+
+
+def test_a_missing_test_named_beside_a_dimension_is_still_an_error(
+    tmp_path: Path,
+) -> None:
+    """Counterexample: skipping dimension names must not skip the real test
+    name written on the same line."""
+    from core.quality_gate.artifact_consistency import check_ac_deferral_targets
+
+    spec = (
+        "# TEST_SPEC.md\n\n| 1 | `test_no_gpl_dependency` | AC-N7.1 |\n\n"
+        "Deferred: AC-N7.2 — test_coverage dimension and test_sbom_exists, "
+        "not a TEST_SPEC case.\n"
+    )
+    project = _with_tests(_project(tmp_path, spec), "test_no_gpl_dependency")
+    violations = check_ac_deferral_targets(project)
+    assert [v.rule_id for v in violations] == ["AC-N7.2"]
+    assert "test_sbom_exists" in violations[0].message
+    assert "test_coverage" not in violations[0].message

@@ -7389,3 +7389,11 @@
 - test: tests/test_a_written_value_is_read_one_way.py::test_a_value_stated_in_a_code_block_is_listed
   bug: "skipping SPEC.md code blocks, as a review proposed, would drop values the SPEC states in SQL comments and docstrings"
   fixed_in: "Round 135"
+
+- test: tests/test_ac_deferral_is_not_coverage.py::test_a_dimension_name_in_a_deferral_is_not_a_test_function
+  bug: "a Deferred: line naming the test_coverage dimension was blocked as a test nobody wrote"
+  fixed_in: "Round 136"
+
+- test: tests/test_ac_deferral_is_not_coverage.py::test_a_missing_test_named_beside_a_dimension_is_still_an_error
+  bug: "a dimension name was reported as a missing test beside the real one"
+  fixed_in: "Round 136"

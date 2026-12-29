@@ -32,6 +32,7 @@ from core.quality_gate import Violation
 from core.quality_gate.legal_artifacts import LEGAL_ARTIFACTS
 from core.traceability.scanner import extract_nfr_ids_from_srs
 from core.utils.project_layout import ProjectLayout
+from harness.toolchains.registry import DIMENSION_TOOLS
 
 __all__ = ["ac_deferral_shape", "ac_label_shape", "check_ac_deferral_targets",
            "acceptance_criteria_from_text", "srs_acceptance_criteria",
@@ -760,6 +761,17 @@ def check_ac_verifier_is_nameable(project: "str | Path") -> list[Violation]:
 _DEFERRAL_TEST_FN = re.compile(r"\b(test_[A-Za-z0-9_]+)\b")
 
 
+def deferral_test_fns(clause: str) -> list[str]:
+    """The test functions a deferral clause names.
+
+    Gate dimensions are not among them: `test_coverage` and
+    `test_assertion_quality` match the `test_*` shape, and a clause naming the
+    dimension that measures a criterion was blocked as a test nobody wrote.
+    """
+    dimensions = {d for tools in DIMENSION_TOOLS.values() for d in tools}
+    return [n for n in _DEFERRAL_TEST_FN.findall(clause) if n not in dimensions]
+
+
 def check_ac_deferral_targets(project: "str | Path") -> list[Violation]:
     """A deferral that points at a test nobody wrote verifies nothing.
 
@@ -811,7 +823,7 @@ def check_ac_deferral_targets(project: "str | Path") -> list[Violation]:
         clauses, _unattributed = _parse_deferrals(
             test_spec.read_text(encoding="utf-8", errors="replace"))
         named = {ac: fns for ac, clause in clauses.items()
-                 if (fns := _DEFERRAL_TEST_FN.findall(clause))}
+                 if (fns := deferral_test_fns(clause))}
         if not named:
             return []
         lang = project_language(project)

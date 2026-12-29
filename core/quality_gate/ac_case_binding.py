@@ -26,8 +26,8 @@ from pathlib import Path
 from core.quality_gate.artifact_consistency import (
     _AC_ID,
     _AC_ID_CITED,
-    _DEFERRAL_TEST_FN,
     _parse_deferrals,
+    deferral_test_fns,
     _with_dash,
     srs_acceptance_criteria,
 )
@@ -116,7 +116,7 @@ def nfr_case_coverage(project, test_outcomes=None) -> dict:
     spec = ProjectLayout(project).test_spec_path
     clauses, _unattributed = _parse_deferrals(
         spec.read_text(encoding="utf-8", errors="replace")) if spec.exists() else ({}, set())
-    named = {_with_dash(ac): set(_DEFERRAL_TEST_FN.findall(clause)) for ac, clause in clauses.items()}
+    named = {_with_dash(ac): set(deferral_test_fns(clause)) for ac, clause in clauses.items()}
     named_why = _deferral_target_outcomes(project, {fn for fns in named.values() for fn in fns}, test_outcomes)
     criteria = declared_acs(project)
     per_nfr: dict = {}
