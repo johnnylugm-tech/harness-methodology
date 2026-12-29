@@ -93,7 +93,10 @@ COMMUNITY_MIN_SIZE = 5
 #: reported (`low_cohesion`), and no longer scored — see
 #: compute_community_cohesion_score. Carried in every result so a drift
 #: comparison can refuse two numbers taken with different rulers.
-ARCHITECTURE_FORMULA = "size<=50; cohesion reported, not scored (Round 113)"
+ARCHITECTURE_FORMULA = "per-file nodes<=50 (Round 138)"
+#: The ruler of `compute_community_cohesion_score`, which since Round 138 only
+#: supplies `low_cohesion` to the gate. The `metrics` CLI still reports it.
+COMMUNITY_FORMULA = "size<=50; cohesion reported, not scored (Round 113)"
 
 
 # ---------- Severity map for get_suggested_questions output ----------
@@ -327,7 +330,7 @@ def compute_community_cohesion_score(
         "excluded_test_communities": _excluded,
         "unhealthy": unhealthy,
         "low_cohesion": low_cohesion,
-        "_formula": ARCHITECTURE_FORMULA,
+        "_formula": COMMUNITY_FORMULA,
         "_cohesion_threshold": _thr,
         "_community_oversized": COMMUNITY_OVERSIZED,
         "_community_min_size": COMMUNITY_MIN_SIZE,
@@ -340,6 +343,47 @@ def compute_community_cohesion_score(
         # pointed at a directory that does not exist.
         "excludes_matched": dict(_communities_matched),
         "excludes_files_matched": dict(_files_matched),
+    }
+
+
+def compute_file_size_score(
+    node_counts: "dict[str, int]", language: str,
+    extra_excludes: Optional[list] = None,
+) -> dict:
+    """Score architecture per product source file (Round 138).
+
+    `node_counts` maps a repo-relative path to its number of graph nodes. A
+    file over COMMUNITY_OVERSIZED is a god module. The score is 100 with none,
+    and 80 - 10 per offender otherwise, so it is under the floor however large
+    the project is and still rises as offenders are fixed. A file's node count
+    depends on that file alone, unlike a Leiden community's size.
+    """
+    import fnmatch
+
+    from core.utils.lang_patterns import is_test_file
+
+    globs = [g for g in (extra_excludes or []) if isinstance(g, str)]
+
+    def _product(rel: str) -> bool:
+        anchored = "/" + rel
+        return not (
+            is_test_file(rel, language)
+            or any(d in anchored for d in ("/tests/", "/__tests__/", "/.methodology/"))
+            or any(fnmatch.fnmatch(rel, g) for g in globs)
+        )
+
+    product = {f: n for f, n in node_counts.items() if _product(f)}
+    over = sorted(
+        ((n, f) for f, n in product.items() if n > COMMUNITY_OVERSIZED), reverse=True
+    )
+    return {
+        "score": max(0, 80 - 10 * len(over)) if over else 100,
+        "healthy": len(product) - len(over),
+        "total": len(product),
+        "unhealthy": [
+            {"name": f, "size": n, "issues": [f"oversized({n})"]} for n, f in over
+        ],
+        "_formula": ARCHITECTURE_FORMULA,
     }
 
 

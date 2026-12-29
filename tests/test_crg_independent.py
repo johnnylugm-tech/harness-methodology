@@ -6,6 +6,8 @@ calls are mocked so these tests never require code-review-graph to be installed.
 """
 
 import json
+import sqlite3
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -36,6 +38,18 @@ class TestCrgBinary:
             assert crg_binary() == "/opt/bin/code-review-graph"
 
 
+def _graph(root: Path, counts: dict) -> None:
+    """A graph.db holding `counts[path]` function nodes for each file."""
+    db = root / ".code-review-graph" / "graph.db"
+    db.parent.mkdir(exist_ok=True)
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE nodes (file_path TEXT, kind TEXT)")
+    con.executemany("INSERT INTO nodes VALUES (?, 'Function')",
+                    [(str(root / f),) for f, n in counts.items() for _ in range(n)])
+    con.commit()
+    con.close()
+
+
 class TestRunIndependentCrg:
     def test_writes_framework_owned_metrics(self, tmp_path):
         communities = {"communities": [
@@ -48,19 +62,20 @@ class TestRunIndependentCrg:
                 return _proc(stdout=json.dumps(communities))
             return _proc()  # build / postprocess
 
+        _graph(tmp_path, {"src/ok.py": 10, "src/god.py": 51})
         with patch("harness.crg_independent.shutil.which", return_value="/bin/code-review-graph"), \
              patch("harness.crg_independent._crg_interpreter", return_value="/bin/py"), \
              patch("harness.crg_independent.subprocess.run", side_effect=fake_run):
             metrics = run_independent_crg(str(tmp_path), str(tmp_path / ".sessi-work"))
 
         assert metrics["_source"] == "framework-independent"
-        # 1 healthy / 2 communities → 50.0; no large_fn_penalty → architecture_score = 50.0
-        assert metrics["community_cohesion"]["score"] == 50.0
+        # one file over the cap -> 70; the communities above do not score
+        assert metrics["community_cohesion"]["score"] == 70
         assert metrics["large_functions_penalty"] == 0
-        assert metrics["architecture_score"] == 50.0
+        assert metrics["architecture_score"] == 70
         written = json.loads((tmp_path / ".sessi-work" / "crg_metrics.json").read_text())
-        assert written["community_cohesion"]["score"] == 50.0
-        assert written["architecture_score"] == 50.0
+        assert written["community_cohesion"]["score"] == 70
+        assert written["architecture_score"] == 70
 
     def test_large_function_penalty_applied(self, tmp_path):
         """Phase 1 gatekeeper: 2 critical functions (≥500 lines) → -10 penalty."""
@@ -278,6 +293,7 @@ class TestPerProjectCrgCalibration:
             "crg_excludes": [".claude/*"],
         }))
 
+        _graph(tmp_path, {"src/ok.py": 3, ".claude/god.py": 99})
         with patch("harness.crg_independent.shutil.which", return_value="/bin/code-review-graph"), \
              patch("harness.crg_independent._crg_interpreter", return_value="/bin/py"), \
              patch("harness.crg_independent.subprocess.run", side_effect=fake_run):

@@ -120,6 +120,28 @@ def graph_file_set(graph_db: Path) -> set[str]:
     return {str(Path(r[0]).resolve()) for r in rows if r[0]}
 
 
+def graph_node_counts(graph_db: Path, root: str) -> "dict[str, int]":
+    """Repo-relative path -> number of non-File nodes the graph holds for it."""
+    base = Path(root).resolve()
+    try:
+        con = sqlite3.connect(f"file:{graph_db}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    try:
+        rows = con.execute(
+            "SELECT file_path, COUNT(*) FROM nodes WHERE kind != 'File' GROUP BY 1"
+        ).fetchall()
+    except sqlite3.Error:
+        return {}
+    finally:
+        con.close()
+    return {
+        str(p.relative_to(base)): n
+        for p, n in ((Path(f).resolve(), n) for f, n in rows if f)
+        if p.is_relative_to(base)
+    }
+
+
 def needs_full_rebuild(
     graph_files: set[str], source_files: set[str],
 ) -> tuple[bool, set[str]]:
@@ -246,6 +268,16 @@ def run_independent_crg(project_root: str, work_dir: str) -> dict:
         extra_excludes=_crg_cfg["excludes"],
         project_root=root,
     )
+
+    # Round 138: the scored number is per file; community cohesion above is
+    # kept for `low_cohesion` reporting only.
+    from crg_analysis import compute_file_size_score
+    from core.utils.lang_patterns import project_language
+
+    cohesion.update(compute_file_size_score(
+        graph_node_counts(_graph_db, root), project_language(root),
+        extra_excludes=_crg_cfg["excludes"],
+    ))
 
     # 4. Large-function penalty (Phase 1 gatekeeper).
     #    crg_dump_communities.py includes large_functions_critical when

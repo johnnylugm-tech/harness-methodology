@@ -614,7 +614,7 @@ structural analysis — call graphs, community detection, flow analysis, dead co
 | # | Signal | Formula | Where |
 |---|--------|---------|-------|
 | 1 | `risk_score` | `eval_depth` gate | `evaluate_dimension.md` |
-| 2 | `community_cohesion` | Architecture base score — framework-owned (`crg_independent.py`) | `harness_bridge.finalize_gate` |
+| 2 | `community_cohesion` | Architecture base score, per-file size cap (Round 138) — framework-owned (`crg_independent.py`) | `harness_bridge.finalize_gate` |
 | 3 | ~~`flow_coverage`~~ | **Removed** — `error_handling` is now `ast-error-handling` (file-level try/except) | `tool_runners.py` |
 | 4 | `find_large_functions` (≥500 lines) | **Phase 1 gatekeeper** — architecture_score = cohesion − (count×5, cap 20). Subprocess path: always deterministic. | `crg_independent.run_independent_crg` |
 | 5 | `get_hub_nodes` (fan_in≥15) | Architecture findings HIGH (evidence only) | `harness_bridge._crg_enrich_gate_findings` |

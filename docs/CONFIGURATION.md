@@ -97,10 +97,12 @@ local PASS and a red build. `harness_config.json` is committed, so a
 calibration written here applies to CI, to the local gates, and to
 `crg-arch-check` alike.
 
-What they cannot do: excuse a genuinely oversized community. A ~100-member
-community is a finding, and `_community_oversized` is deliberately not
-calibratable. The floor itself (80) lives in `harness/gate_configs/*.yaml` and
-is not a per-project setting.
+What they cannot do: raise the size cap. Round 138: `architecture` is scored per
+source file (more than 50 graph nodes is oversized). The cap is
+`COMMUNITY_OVERSIZED`, deliberately not calibratable, and the floor (80) lives in
+`harness/gate_configs/*.yaml`. A generated or tooling file is excluded by listing
+it in `crg_excludes`; `crg_cohesion_healthy` only changes which communities are
+listed as low cohesion.
 
 Round 40 站3 made that paragraph true. It was written in Round 38 while
 `crg_analysis.py` still read all three of the constants behind those numbers —

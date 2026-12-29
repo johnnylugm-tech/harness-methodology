@@ -438,18 +438,14 @@ requirement to count as covered (traceability 4c, Round 117).
 
 **Scored by the framework's OWN independent CRG run — not the LLM, not the agent.**
 At finalize-gate the harness itself runs `code-review-graph build` + `postprocess`
-(via `harness/crg_independent.py`) and computes `community_cohesion.score` — percent of
-healthy communities. Round 113 站L: a community is healthy when `size <= 50`; that is
-the whole score. Cohesion is still computed and listed (`low_cohesion`, floor
-`crg_cohesion_healthy`, default 0.3; communities with `size < 5` are not listed), but
-not scored — CRG counts every library call as an external edge, so it measures
-library-call density. Never add calls between files to move it.
-Non-product communities are excluded from scoring when the name starts with
-`tests`/`test`, OR >50 % of files are under `tests/`/`.methodology/`, OR >50 % of
-files match a `crg_excludes` glob (below) — test files and project tooling have no
-structural dependency edges with each other and always form zero-cohesion blobs
-under directory-based grouping. Whatever value you record is **overwritten** by this
-framework-computed score, so do not fabricate it.
+(via `harness/crg_independent.py`) and computes `community_cohesion.score` (the key name
+is kept; it no longer measures communities). Round 138: a product source file is oversized
+when the graph holds more than 50 nodes for it (functions, classes, tests). No oversized
+file scores 100; otherwise `80 - 10 x oversized files`, under the floor.
+Community cohesion is still listed (`low_cohesion`), but not scored. Test files, files under
+`tests/`, `__tests__/`, `.methodology/`, and files matching a `crg_excludes` glob are not
+scored. Whatever value you record is **overwritten** by this framework-computed score, so do
+not fabricate it.
 
 **Per-project calibration** (top-level keys in `.methodology/harness_config.json`,
 committed and reproducible — beats `CRG_*` env vars):
@@ -459,8 +455,8 @@ committed and reproducible — beats `CRG_*` env vars):
   "crg_excludes": [".claude/*", "*.mjs"]
 }
 ```
-- `crg_cohesion_healthy` — lower the healthy floor for small packages (≤ ~10 source
-  files) where Leiden over-fragments and per-community cohesion estimates are noisy.
+- `crg_cohesion_healthy` — the floor below which a community is listed as low cohesion.
+  It does not change the score.
 - `crg_excludes` — fnmatch globs over repo-relative file paths; workflow scripts and
   root driver scripts are tooling, not product code.
 
@@ -483,17 +479,6 @@ at finalize-gate — visible in `.sessi-work/gate{N}_result.json`):
 These are **advisory findings only** — they enrich the evidence but do NOT change the
 `community_cohesion.score`. The architecture score remains fully framework-controlled.
 
-#### ⚠ Orchestrator Pattern False Positive (Expected CRG Score: 0)
-
-If your project has a single hub module (`pipeline.py`, `main.py`, `app.py`, etc.)
-that imports from ≥5 sub-packages, CRG Leiden algorithm will report `score = 0` because:
-- The hub creates a star topology → Leiden treats the whole codebase as one large community
-- `cohesion < 0.3` is expected (hub fan_out >> leaf fan_in ≤ 1)
-- This is **NOT** architectural debt — it is a valid hub-and-spoke / orchestrator design
-
-**Detection**: `list_communities` shows 1 large community (size > 50) AND
-`get_hub_nodes` shows 1 node with fan_out > 8, all other nodes fan_in ≤ 2.
-
 **Gate 3 / Gate 4 path**: there is no waiver. Round 38 removed it, and a
 request is now refused at gate-prerequisite time.
 
@@ -507,14 +492,11 @@ communities that existed only in a truncated 11-of-47-file CRG graph.
 
 Two routes remain, in this order:
 
-1. **Fix the structure.** Split an oversized community; reduce cross-package
-   coupling so CRG detects sub-communities. A ~100-member community is a
-   finding, not a measurement artifact.
-2. **Calibrate, for a genuine false positive** (workflow tooling counted as
-   product code, small-package Leiden over-fragmentation): set `crg_excludes`
-   and/or `crg_cohesion_healthy` in `.methodology/harness_config.json`. That
-   file is committed, so the same calibration reaches CI — which is exactly
-   what a waiver never did.
+1. **Fix the structure.** Split the oversized file into focused modules. A file of
+   ~100 nodes is a finding, not a measurement artifact.
+2. **Calibrate, for a genuine false positive** (tooling or generated code counted as
+   product code): set `crg_excludes` in `.methodology/harness_config.json`. That file is
+   committed, so the same calibration reaches CI — which is exactly what a waiver never did.
 
 The architecture **score itself** has always come from the framework
 independently re-running CRG (`harness/crg_independent.py`), never from the

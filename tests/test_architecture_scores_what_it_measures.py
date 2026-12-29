@@ -26,6 +26,8 @@ from pathlib import Path
 
 from harness.ssi.scripts.crg_analysis import (
     ARCHITECTURE_FORMULA,
+    COMMUNITY_FORMULA,
+    compute_file_size_score,
     compute_community_cohesion_score,
     structural_drift,
 )
@@ -52,7 +54,8 @@ def test_a_god_cluster_is_what_scores_down():
 def test_the_result_names_its_ruler():
     assert compute_community_cohesion_score([])["score"] == 100  # unchanged empty case
     out = compute_community_cohesion_score([{"name": "a", "cohesion": 0.5, "size": 5}])
-    assert out["_formula"] == ARCHITECTURE_FORMULA
+    assert out["_formula"] == COMMUNITY_FORMULA
+    assert compute_file_size_score({}, "python")["_formula"] == ARCHITECTURE_FORMULA
 
 
 def test_drift_refuses_scores_taken_with_different_rulers():

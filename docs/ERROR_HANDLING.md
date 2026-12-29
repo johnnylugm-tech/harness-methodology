@@ -812,7 +812,7 @@ gone; `tests/test_ci_install_steps_hard_fail.py` keeps them gone.
 
 | the finding | route | what to do |
 |---|---|---|
-| a community is oversized (> 50 nodes) | **CODE-FIX** | split it into focused subdirectories. Low cohesion is reported, not scored (Round 113) — do not add calls to move it |
+| a source file is oversized (> 50 graph nodes, Round 138) | **CODE-FIX** | split it into focused modules. Low cohesion is reported, not scored (Round 113) — do not add calls to move it |
 | CRG scores workflow tooling as product code | **CONFIG-FIX** | list it in `crg_excludes` in `.methodology/harness_config.json` |
 | the threshold feels wrong for this project | *not a route* | the floor lives in `harness/gate_configs/*.yaml` and is the same one CI applies |
 

@@ -7401,3 +7401,11 @@
 - test: tests/test_crg_scope.py::test_an_existing_graph_is_rebuilt_not_updated
   bug: "the local architecture score depended on the code graph's build history, so a local PASS failed in CI"
   fixed_in: "Round 137"
+
+- test: tests/test_architecture_file_size.py::test_one_god_file_is_below_every_floor_however_large_the_project
+  bug: "a god module was diluted by the project's size and passed the architecture floor"
+  fixed_in: "Round 138"
+
+- test: tests/test_architecture_file_size.py::test_test_files_and_excluded_files_are_not_scored
+  bug: "a large test or excluded file would be scored as a god module"
+  fixed_in: "Round 138"

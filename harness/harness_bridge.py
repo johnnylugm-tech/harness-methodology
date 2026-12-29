@@ -2572,36 +2572,20 @@ class HarnessBridge(_FinalizeStages):
                             _d, score=_new,
                             score_source=_d.score_source or SCORE_SOURCE_FRAMEWORK,
                         ))
-                        # Print unhealthy communities so the agent knows what to fix
+                        # Print the oversized files so the agent knows what to fix
                         _coh_data = _crg_m.get("community_cohesion", {})
                         _unhealthy = _coh_data.get("unhealthy", [])
-                        _excluded = _coh_data.get("excluded_test_communities", 0)
                         if _unhealthy and _new < (_dim_thresholds.get("architecture") or 80):
-                            print(f"\n[harness] CRG community diagnostics — {len(_unhealthy)} unhealthy community(ies):")
-                            print(f"  Scored: size ≤ {_coh_data.get('_community_oversized', '?')} (cohesion is reported, not scored — Round 113)")
-                            if _excluded:
-                                print(f"  Test-only communities excluded: {_excluded}")
+                            print(f"\n[harness] CRG architecture — {len(_unhealthy)} oversized file(s):")
+                            print(f"  Scored: graph nodes per file ≤ {_coh_data.get('_community_oversized', '?')} (Round 138)")
                             for _u in _unhealthy[:8]:  # cap at 8 to avoid flooding
-                                _issues = ", ".join(_u.get("issues", []))
-                                print(f"  ❌ {_u['name']:<35} cohesion={_u['cohesion']:.3f}  size={_u['size']}  [{_issues}]")
-                                # Round 42 站5: when the community is one
-                                # file's internals, say so and say where. The
-                                # three code-level remedies below all assume a
-                                # community is a set of modules; none of them
-                                # can act on this shape, which is how
-                                # calibration became the only lever left.
-                                if _u.get("dominant_file"):
-                                    print(f"       ↳ this community is mostly {_u['dominant_file']} — "
-                                          "its internals, not a module boundary. Split that file "
-                                          "along the clusters, or connect them.")
+                                print(f"  ❌ {_u['name']}  size={_u['size']}")
                             if len(_unhealthy) > 8:
                                 print(f"  ... +{len(_unhealthy) - 8} more (see .sessi-work/crg_metrics.json)")
                             print()
-                            print("  Fix: an oversized community is a god cluster —")
-                            print("  - Split it into focused subdirectories (one responsibility each)")
-                            print("  - Do NOT add calls between files to move a number: cohesion is")
-                            print("    not scored (Round 113), and coupling added for it is a cost.")
-                            print("  - If CRG counts tooling as product code, list it in crg_excludes")
+                            print("  Fix: an oversized file is a god module —")
+                            print("  - Split it into focused modules (one responsibility each)")
+                            print("  - If it is tooling or generated code, list it in crg_excludes")
                             print("    in harness_config.json — committed, so CI applies it too.")
                     else:
                         _new_dims.append(_d)

@@ -12202,3 +12202,12 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **正解**:每次評分都 `build`。
 - **成本**:994 檔的 repo 全量 7.4 秒。
 - **判定影響**:先前用增量圖過關的專案,本機分數可能下降到 CI 的數字。用增量圖寫下的 drift baseline 可能出現落差(未量測)。
+
+## Round 138 — 架構分數改按檔案大小評,不再按 Leiden 社群(2026-12-29)
+
+- **來源**:Round 137 之後 taskq-shop 量到 66.7;實驗發現在任一檔案加一個空函式,分數就在 60、83.3、100 之間跳,換 Leiden 種子(12 組)在 66.7–100 之間。
+- **缺陷(harness)**:社群分組對整張圖敏感,「size <= 50」量的是分組結果。21 個專案各塞一個 80 函式的神級檔案,只有 2 個掉到 80 以下。
+- **正解**:每個產品原始碼檔案的圖節點數 <= 50;全數達標 100,否則 `80 - 10 × 超標檔案數`。測試檔、`tests/`、`__tests__/`、`.methodology/`、`crg_excludes` 不計。`community_cohesion` 鍵名保留,社群只用來列 `low_cohesion`。
+- **量測**:21 個專案神級檔案全部抓到;空函式沒有造成通過/失敗翻轉(分數只在某檔跨過 50 時變動);finalize-gate 端到端:乾淨案例通過得 100,超標案例得 70 並列出檔案。
+- **判定影響(老闆接受)**:抓不到跨檔案糾纏(同一段程式拆成兩個互相呼叫的檔案得 100);本 repo 的 `phase_auditor.py`(68)、`project_layout.py`(60)、`phase_hooks.py`(51)超標,本 repo 分數 100 → 50(本 repo CI 不跑此檢查);omnibot 的 `webui.py`(53)超標。
+- **限制**:TypeScript 的 `interface` 不成為節點;JS/TS 只用 fixture 驗過。舊公式的 drift baseline 依 `_formula` 拒絕比較。
