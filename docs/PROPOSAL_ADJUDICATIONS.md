@@ -12232,3 +12232,10 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 |---|---|---|
 | 圖裡的相對路徑以專案根目錄解析 | 27 個 graph.db 沒有一筆相對路徑;CRG 以 `repo_root / rel_path` 寫入,框架又固定在專案根目錄建圖 | 出現一個存相對路徑的 graph.db |
 | 把 `is_test_file` 改由呼叫端注入 | 契約是「模組可獨立匯入」,用 CRG 的直譯器實測可匯入;呼叫這個函式的只有框架自己的直譯器 | 有程式在 CRG 的直譯器下呼叫 `compute_file_size_score` |
+
+## Round 140 — benchmark 掃專案根目錄,收進了 vendored harness 的測試(2026-12-31)
+
+- **來源**:taskq-shop Gate 3,`performance` 三輪都是 infra_fail;pytest rc=2,`harness/tests/test_delayed_blocking_members_can_fire.py` 收集時 FileNotFoundError。
+- **缺陷(harness)**:`pytest-benchmark` 的指令是唯一用 `{root}` 的 pytest 指令。evaluate_dimension.md 要 agent 跑的是測試目錄,兩邊分母不同(Round 31 站6 同一類)。
+- **正解**:改用 `{test_target}`。
+- **判定影響**:放在測試目錄以外的 benchmark 不再被量到(本機 corpus 只有 taskq-final 的 `tests/bench/`,其測試目錄是 `03-development/tests`)。

@@ -219,7 +219,7 @@ TOOL_SPECS: dict[str, ToolSpec] = {
     # to read lives in gate_evidence/ (Round 50 站6).
     "pytest-benchmark": ToolSpec(
         tool_id="pytest-benchmark",
-        cmd=("pytest", "{root}", "--maxfail=0", "--benchmark-only", "--benchmark-disable-gc",
+        cmd=("pytest", "{test_target}", "--maxfail=0", "--benchmark-only", "--benchmark-disable-gc",
              "--benchmark-columns", "mean,max",
              "--benchmark-json=.sessi-work/benchmark_report.json",
              # Round 115 站8: raw rounds, so a declared p95 target can be computed.

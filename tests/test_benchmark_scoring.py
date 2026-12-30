@@ -225,3 +225,33 @@ def test_the_prompt_hands_the_agent_the_same_command_the_framework_runs():
         f"evaluate_dimension.md does not give the agent {flag!r}, so the "
         f"command it runs produces no report while the framework's does"
     )
+
+
+def test_benchmarks_are_collected_from_the_test_directory_not_the_whole_root(
+    tmp_path, monkeypatch
+):
+    """The harness is vendored at <project>/harness with a test suite of its own.
+
+    Pointed at the project root, pytest collects that suite too, and one module
+    in it that only imports from the harness's own root stops the whole run:
+    the dimension scores nothing on a project whose benchmarks pass.
+    """
+    from harness import tool_runners
+
+    # Under `-n` the child pytest would inherit these and disable benchmarking.
+    for name in ("PYTEST_XDIST_WORKER", "PYTEST_XDIST_WORKER_COUNT"):
+        monkeypatch.delenv(name, raising=False)
+
+    tests = tmp_path / "03-development" / "tests"
+    tests.mkdir(parents=True)
+    (tests / "test_perf.py").write_text(
+        "def test_add(benchmark):\n    assert benchmark(sum, [1, 2]) == 3\n"
+    )
+    vendored = tmp_path / "harness" / "tests"
+    vendored.mkdir(parents=True)
+    (vendored / "test_vendored.py").write_text("open('core/phase_hooks.py')\n")
+
+    out, rc = tool_runners.run_tool("pytest-benchmark", str(tmp_path))
+
+    assert rc == 0, out
+    assert tool_runners.compute_tool_score("pytest-benchmark", out, rc) == 100.0
