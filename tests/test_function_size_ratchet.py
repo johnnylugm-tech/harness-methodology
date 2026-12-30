@@ -349,7 +349,7 @@ _CEILINGS: dict[str, int] = {
     # 2026-10-03: +10 — Round 113 站L: the score keeps only the size cap and
     # lists low cohesion unscored; most of the growth is the comment carrying
     # the three measured definitions of cohesion and why none is scored.
-    "harness/ssi/scripts/crg_analysis.py::compute_community_cohesion_score": 216,
+    "harness/ssi/scripts/crg_analysis.py::compute_community_cohesion_score": 208,  # 2026-12-30: 216 -> 208 harvested — Round 139: the no-op exclude warning moved to compute_file_size_score. Previous: 216.
     "scripts/plangen/blocks.py::_gate_exit_checkpoint": 204,
     # 210 at Round 81 站4, from 202: check 14b (`_check_hook_wiring`) and the
     # comment recording why it sits beside check 14 rather than at the end —

@@ -29,7 +29,7 @@ def _graph_db(tmp_path: Path, files: list[str]) -> Path:
     """A minimal graph.db shaped like code-review-graph's own schema."""
     db = tmp_path / "graph.db"
     con = sqlite3.connect(db)
-    con.execute("CREATE TABLE nodes (id INTEGER PRIMARY KEY, file_path TEXT)")
+    con.execute("CREATE TABLE nodes (id INTEGER PRIMARY KEY, file_path TEXT, kind TEXT)")
     con.executemany("INSERT INTO nodes (file_path) VALUES (?)",
                     [(f,) for f in files])
     con.commit()

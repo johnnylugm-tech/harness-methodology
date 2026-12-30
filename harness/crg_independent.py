@@ -20,6 +20,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 from core.degradation_ledger import record_degradation
@@ -100,6 +101,12 @@ def _ensure_gitignored(project_root: str) -> None:
         pass
 
 
+def _open_graph(graph_db: Path) -> sqlite3.Connection:
+    """The graph, read-only. `as_uri` escapes a `#` or `?` in the path, which
+    sqlite would otherwise read as the end of the file name."""
+    return sqlite3.connect(f"{graph_db.resolve().as_uri()}?mode=ro", uri=True)
+
+
 def graph_file_set(graph_db: Path) -> set[str]:
     """The distinct source files the graph actually covers, resolved.
 
@@ -108,7 +115,7 @@ def graph_file_set(graph_db: Path) -> set[str]:
     direction, since the response is to rebuild rather than to trust it.
     """
     try:
-        con = sqlite3.connect(f"file:{graph_db}?mode=ro", uri=True)
+        con = _open_graph(graph_db)
     except sqlite3.Error:
         return set()
     try:
@@ -121,20 +128,19 @@ def graph_file_set(graph_db: Path) -> set[str]:
 
 
 def graph_node_counts(graph_db: Path, root: str) -> "dict[str, int]":
-    """Repo-relative path -> number of non-File nodes the graph holds for it."""
+    """Repo-relative path -> number of non-File nodes the graph holds for it.
+
+    Round 139: a graph that cannot be read raises. It returned {}, and no files
+    means no oversized file, so a failed measurement scored 100.
+    """
     base = Path(root).resolve()
     try:
-        con = sqlite3.connect(f"file:{graph_db}?mode=ro", uri=True)
-    except sqlite3.Error:
-        return {}
-    try:
-        rows = con.execute(
-            "SELECT file_path, COUNT(*) FROM nodes WHERE kind != 'File' GROUP BY 1"
-        ).fetchall()
-    except sqlite3.Error:
-        return {}
-    finally:
-        con.close()
+        with closing(_open_graph(graph_db)) as con:
+            rows = con.execute(
+                "SELECT file_path, SUM(kind != 'File') FROM nodes GROUP BY 1"
+            ).fetchall()
+    except sqlite3.Error as exc:
+        raise CrgIndependentError(f"node counts could not be read from {graph_db}: {exc}") from exc
     return {
         str(p.relative_to(base)): n
         for p, n in ((Path(f).resolve(), n) for f, n in rows if f)
@@ -262,7 +268,7 @@ def run_independent_crg(project_root: str, work_dir: str) -> dict:
     except ImportError:
         _crg_cfg = {"cohesion_healthy": None, "excludes": []}
 
-    cohesion = compute_community_cohesion_score(
+    communities = compute_community_cohesion_score(
         recon.get("communities", []),
         cohesion_healthy=_crg_cfg["cohesion_healthy"],
         extra_excludes=_crg_cfg["excludes"],
@@ -270,14 +276,18 @@ def run_independent_crg(project_root: str, work_dir: str) -> dict:
     )
 
     # Round 138: the scored number is per file; community cohesion above is
-    # kept for `low_cohesion` reporting only.
+    # kept for `low_cohesion` reporting only. Round 139: so only that list and
+    # its ruler are carried over, not counts of communities beside counts of files.
     from crg_analysis import compute_file_size_score
     from core.utils.lang_patterns import project_language
 
-    cohesion.update(compute_file_size_score(
+    cohesion = {
+        k: v for k, v in communities.items()
+        if k in ("low_cohesion", "_cohesion_threshold", "_community_min_size", "_extra_excludes")
+    } | compute_file_size_score(
         graph_node_counts(_graph_db, root), project_language(root),
         extra_excludes=_crg_cfg["excludes"],
-    ))
+    )
 
     # 4. Large-function penalty (Phase 1 gatekeeper).
     #    crg_dump_communities.py includes large_functions_critical when

@@ -7409,3 +7409,19 @@
 - test: tests/test_architecture_file_size.py::test_test_files_and_excluded_files_are_not_scored
   bug: "a large test or excluded file would be scored as a god module"
   fixed_in: "Round 138"
+
+- test: tests/test_an_unread_graph_is_not_a_score.py::test_a_path_sqlite_would_misread_still_counts_the_god_file
+  bug: "a project path holding # or ? made the graph unreadable and its architecture score 100"
+  fixed_in: "Round 139"
+
+- test: tests/test_an_unread_graph_is_not_a_score.py::test_a_graph_that_cannot_be_read_blocks
+  bug: "a graph.db that could not be read scored architecture 100"
+  fixed_in: "Round 139"
+
+- test: tests/test_an_unread_graph_is_not_a_score.py::test_ci_refuses_a_graph_that_misses_a_delivered_file
+  bug: "crg-arch-check passed a graph finalize-gate refuses for missing delivered files"
+  fixed_in: "Round 139"
+
+- test: tests/test_an_unread_graph_is_not_a_score.py::test_a_live_exclude_is_not_reported_as_a_no_op
+  bug: "a crg_excludes entry that worked was reported as a no-op to delete"
+  fixed_in: "Round 139"

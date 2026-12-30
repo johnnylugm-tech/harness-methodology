@@ -94,6 +94,7 @@ class TestRunIndependentCrg:
                 return _proc(stdout=json.dumps(dump_data))
             return _proc()
 
+        _graph(tmp_path, {"src/ok.py": 10})
         with patch("harness.crg_independent.shutil.which", return_value="/bin/code-review-graph"), \
              patch("harness.crg_independent._crg_interpreter", return_value="/bin/py"), \
              patch("harness.crg_independent.subprocess.run", side_effect=fake_run):
@@ -120,6 +121,7 @@ class TestRunIndependentCrg:
                 return _proc(stdout=json.dumps(dump_data))
             return _proc()
 
+        _graph(tmp_path, {"src/ok.py": 10})
         with patch("harness.crg_independent.shutil.which", return_value="/bin/code-review-graph"), \
              patch("harness.crg_independent._crg_interpreter", return_value="/bin/py"), \
              patch("harness.crg_independent.subprocess.run", side_effect=fake_run):
@@ -137,6 +139,7 @@ class TestRunIndependentCrg:
                 return _proc(stdout=json.dumps(dump_data))
             return _proc()
 
+        _graph(tmp_path, {"src/ok.py": 10})
         with patch("harness.crg_independent.shutil.which", return_value="/bin/code-review-graph"), \
              patch("harness.crg_independent._crg_interpreter", return_value="/bin/py"), \
              patch("harness.crg_independent.subprocess.run", side_effect=fake_run):

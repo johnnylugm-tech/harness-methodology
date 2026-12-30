@@ -87,7 +87,7 @@ an explicit CLI flag is long-standing run-fr-step behavior, locked by
 | Key | Default | Effect |
 |---|---|---|
 | `crg_cohesion_healthy` | unset (scorer default 0.3) | floor below which a community is LISTED as low cohesion, float in (0, 1]. Round 113: cohesion is reported, not scored — this moves the list, not the architecture score. |
-| `crg_excludes` | `[]` | fnmatch globs; majority-matched communities are excluded from architecture scoring. |
+| `crg_excludes` | `[]` | fnmatch globs over repo-relative paths; a matched file is not scored for architecture. |
 
 **These two keys are the only way to adjust the architecture dimension**
 (Round 38). A Devil's-Advocate waiver used to zero its threshold; it was read

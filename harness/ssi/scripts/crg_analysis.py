@@ -278,14 +278,6 @@ def compute_community_cohesion_score(
             _files_matched[g] += n
             if n > len(_files) / 2:
                 _communities_matched[g] += 1
-    for g in _excl_globs:
-        if _files_matched[g] == 0:
-            print(
-                f"[crg] crg_excludes: {g!r} matched no community file — this "
-                f"calibration entry is a no-op. Fix the path it was written "
-                f"against, or delete it.",
-                file=sys.stderr,
-            )
 
     _scored_communities = [c for c in communities if not _is_non_product(c)]
     _excluded = len(communities) - len(_scored_communities)
@@ -363,6 +355,17 @@ def compute_file_size_score(
     from core.utils.lang_patterns import is_test_file
 
     globs = [g for g in (extra_excludes or []) if isinstance(g, str)]
+    # Round 139: asked of every file in the graph. It was asked of the communities,
+    # which list at most 30 files each, so a live entry could read as a no-op.
+    matched = {g: sum(fnmatch.fnmatch(f, g) for f in node_counts) for g in globs}
+    for g, n in matched.items():
+        if n == 0:
+            print(
+                f"[crg] crg_excludes: {g!r} matched no file in the graph — this "
+                f"calibration entry is a no-op. Fix the path it was written "
+                f"against, or delete it.",
+                file=sys.stderr,
+            )
 
     def _product(rel: str) -> bool:
         anchored = "/" + rel
@@ -383,6 +386,8 @@ def compute_file_size_score(
         "unhealthy": [
             {"name": f, "size": n, "issues": [f"oversized({n})"]} for n, f in over
         ],
+        "excludes_files_matched": matched,
+        "_community_oversized": COMMUNITY_OVERSIZED,
         "_formula": ARCHITECTURE_FORMULA,
     }
 

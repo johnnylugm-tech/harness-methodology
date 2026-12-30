@@ -2517,3 +2517,15 @@ entries:
     item: "忽略程式碼區塊裡的值、deferred id 與 ADR 狀態"
     reason: "SPEC 程式碼區塊裡的 28 個反引號值全是規格(SQL 註解、docstring),沒有一個是 shell;忽略會靜默漏掉真需求。id 與狀態在程式碼區塊裡 0 次"
     reopen: "出現一次範例文字擋下 P1 或 P2"
+  - round: 139
+    line: 12233
+    kind: table_row
+    item: "圖裡的相對路徑以專案根目錄解析"
+    reason: "27 個 graph.db 沒有一筆相對路徑;CRG 以 `repo_root / rel_path` 寫入,框架又固定在專案根目錄建圖"
+    reopen: "出現一個存相對路徑的 graph.db"
+  - round: 139
+    line: 12234
+    kind: table_row
+    item: "把 `is_test_file` 改由呼叫端注入"
+    reason: "契約是「模組可獨立匯入」,用 CRG 的直譯器實測可匯入;呼叫這個函式的只有框架自己的直譯器"
+    reopen: "有程式在 CRG 的直譯器下呼叫 `compute_file_size_score`"

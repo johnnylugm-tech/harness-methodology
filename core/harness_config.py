@@ -38,8 +38,7 @@ architecture score (see ``get_crg_settings``):
   11 corpus projects had lowered this floor (Round 97) to pass a gate it no
   longer decides. Moving it changes the list, not the architecture score.
 * ``crg_excludes`` — fnmatch globs over repo-relative file paths; a
-  community whose files are majority-matched is excluded from scoring
-  (project tooling such as workflow scripts is not product code).
+  matched file is not scored for architecture (project tooling such as workflow scripts is not product code).
 
 Missing file or malformed JSON → hardcoded defaults (no crash). Unknown
 keys warn once per process and are otherwise ignored (Round 9: the audit

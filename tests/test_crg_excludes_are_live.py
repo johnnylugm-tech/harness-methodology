@@ -104,12 +104,11 @@ def test_a_glob_that_matches_nothing_is_reported_to_the_operator(capsys):
     import sys
 
     sys.path.insert(0, str(_REPO / "harness" / "ssi" / "scripts"))
-    from crg_analysis import compute_community_cohesion_score
+    from crg_analysis import compute_file_size_score
 
-    compute_community_cohesion_score(
-        [{"name": "core", "cohesion": 0.9, "members": ["/proj/src/a.py::f"]}],
+    compute_file_size_score(
+        {"src/a.py": 1}, "python",
         extra_excludes=["03-development/tests/integration/*"],
-        project_root="/proj",
     )
     captured = capsys.readouterr()
     assert "03-development/tests/integration/*" in (captured.out + captured.err)

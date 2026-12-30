@@ -291,10 +291,16 @@ def cmd_crg_arch_check(args: argparse.Namespace) -> int:
     # graph-coverage refusal), not a score nobody took.
     work_dir = project / ".sessi-work"
     try:
-        from harness.crg_independent import run_independent_crg
+        from harness.crg_independent import graph_coverage_gap, run_independent_crg
         metrics = run_independent_crg(str(project), str(work_dir))
     except Exception as exc:  # CrgIndependentError / import → CRG is mandatory, block
         print(f"[crg-arch-check] BLOCKED: CRG architecture score unavailable: {exc}")
+        return 1
+
+    unparsed = graph_coverage_gap(metrics)
+    if unparsed:  # finalize-gate refuses the same graph (Round 44 站3)
+        print(f"[crg-arch-check] BLOCKED: the graph does not cover {len(unparsed)} delivered file(s), "
+              f"so no score covers this tree: {', '.join(unparsed[:10])}")
         return 1
 
     arch = metrics.get("architecture_score")

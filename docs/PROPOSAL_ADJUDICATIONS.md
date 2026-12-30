@@ -12211,3 +12211,24 @@ parity 項目與 SAD.md 五處說明(−77 行)。舊 manifest 留下的 `{}` �
 - **量測**:21 個專案神級檔案全部抓到;空函式沒有造成通過/失敗翻轉(分數只在某檔跨過 50 時變動);finalize-gate 端到端:乾淨案例通過得 100,超標案例得 70 並列出檔案。
 - **判定影響(老闆接受)**:抓不到跨檔案糾纏(同一段程式拆成兩個互相呼叫的檔案得 100);本 repo 的 `phase_auditor.py`(68)、`project_layout.py`(60)、`phase_hooks.py`(51)超標,本 repo 分數 100 → 50(本 repo CI 不跑此檢查);omnibot 的 `webui.py`(53)超標。
 - **限制**:TypeScript 的 `interface` 不成為節點;JS/TS 只用 fixture 驗過。舊公式的 drift baseline 依 `_formula` 拒絕比較。
+
+## Round 139 — 沒讀到圖的架構分數是 100(2026-12-30)
+
+- **來源**:對 Round 136–138 的 code review,Round 138 的 3 項。逐項用真的 code-review-graph 在舊碼上重現。
+
+### 已修
+
+- **#1(harness)**:`graph_node_counts` 讀不到圖就回 `{}`,沒有檔案等於沒有超標檔案,得 100。專案路徑含 `#` 或 `?` 時,sqlite 把它當成檔名結尾,80 函式的神級檔案得 100。改成讀不到就 raise `CrgIndependentError`;路徑用 `as_uri()` 轉義,`graph_file_set` 共用同一個開檔函式。空專案的圖讀得到、沒有檔案,照舊不擋。
+- **#1 的另一半(harness)**:圖漏掉交付檔案時,`finalize-gate` 會拒絕(Round 44 站3),CI 的 `crg-arch-check` 只印降級訊息就放行。兩邊改用同一個 `graph_coverage_gap` 判定。
+- **#3 前半(harness)**:`crg_excludes` 的 no-op 警告問的是社群,而社群最多列 30 個檔。45 檔的專案裡,一條有效的排除被說成 no-op 並建議刪除;照做分數會從 100 變 70。改成問圖裡的每個檔案。`community_cohesion` 不再帶入以社群計數的欄位(沒有讀者),只保留 `low_cohesion` 與它的門檻。
+
+### 量測
+
+27 個有 graph.db 的專案,分數與超標清單前後完全相同;27 個專案的副本以真 CRG 全量建圖跑 `crg-arch-check`,新舊結果與 exit code 完全相同。5 個專案共 17 條排除會印 no-op,逐條核對,圖裡都沒有符合的檔案。
+
+### §不做(附 re-open 條件)
+
+| 項目 | 理由 | re-open |
+|---|---|---|
+| 圖裡的相對路徑以專案根目錄解析 | 27 個 graph.db 沒有一筆相對路徑;CRG 以 `repo_root / rel_path` 寫入,框架又固定在專案根目錄建圖 | 出現一個存相對路徑的 graph.db |
+| 把 `is_test_file` 改由呼叫端注入 | 契約是「模組可獨立匯入」,用 CRG 的直譯器實測可匯入;呼叫這個函式的只有框架自己的直譯器 | 有程式在 CRG 的直譯器下呼叫 `compute_file_size_score` |

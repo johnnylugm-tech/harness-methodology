@@ -2910,3 +2910,17 @@ entries:
     guard: "tests/test_a_written_value_is_read_one_way.py::test_a_value_stated_in_a_code_block_is_listed"
     evidence: >-
       2026-12-28: 條件是「出現一次範例文字擋下 P1 或 P2」。24 個專案的 SRS 與 ADR 都沒有這種範例。
+
+  - round: 139
+    item: "圖裡的相對路徑以專案根目錄解析"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-30: 條件是「出現一個存相對路徑的 graph.db」。唯讀查了 27 個 graph.db 的 nodes.file_path,相對路徑 0 筆。
+
+  - round: 139
+    item: "把 `is_test_file` 改由呼叫端注入"
+    verdict: NOT_MET
+    guard: "manual"
+    evidence: >-
+      2026-12-30: 條件是「有程式在 CRG 的直譯器下呼叫 compute_file_size_score」。全 repo 只有 harness/crg_independent.py 呼叫;在 CRG 直譯器下跑的 crg_dump_communities.py 不匯入 crg_analysis。
